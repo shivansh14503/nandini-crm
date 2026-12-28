@@ -1,11 +1,13 @@
 import { prisma } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
-import { presentContext } from '../audit/auditAdmin.service.js';
-import { toListItem, type AuditRowLike } from '../audit/auditAdmin.present.js';
+import { parseChanges } from '../audit/audit.format.js';
+import { buildLabeler, presentContext } from '../audit/auditAdmin.service.js';
+import { cellValue, fieldRows, toListItem, type AuditRowLike } from '../audit/auditAdmin.present.js';
+import { companyFormatsService } from '../company-formats/companyFormats.service.js';
 import { isRecordModule } from './pulse.places.js';
 import { recordNames } from './pulse.records.js';
-import type { PulseEvent } from './pulse.types.js';
+import type { PulseChangedField, PulseEvent, PulseMoment } from './pulse.types.js';
 
 /**
  * What people did in the CRM (Pulse, CRM-688), read from the audit log: changes to records, not sign-ins or settings, and
@@ -55,6 +57,23 @@ export async function presentEvents(rows: readonly AuditRowLike[], viewer: AuthU
         return { id: item.id, at: item.createdAt, username: row.changedBy, action: item.actionLabel, summary: record.id ? item.summary : null, record };
     });
 }
+
+/** What each of `rows` changed in its record, field by field, by entry. A record that was made or deleted has none: all of it was. */
+export async function changedFields(rows: readonly AuditRowLike[]): Promise<Map<string, PulseChangedField[]>> {
+    if (rows.length === 0) return new Map();
+    const labeler = await buildLabeler(await companyFormatsService.load());
+    const empty = cellValue(null);
+    const textOf = (value: string) => (value === empty ? null : value);
+    return new Map(rows.map((row) => [String(row.id), fieldRows(row.action, row.module, parseChanges(row.changesJson), labeler).flatMap(({ label, before, after }) => (before === null || after === null ? [] : [{ label, before: textOf(before), after: textOf(after) }]))]));
+}
+
+/** One thing a person did. */
+export const momentOf = (kind: PulseMoment['kind'], id: string, at: Date, over: Partial<PulseMoment> = {}): PulseMoment => ({ id: `${kind}:${id}`, kind, at: at.toISOString(), to: null, action: null, text: null, record: null, ...over });
+
+/** What `presentEvents` tells, among the other things they did. */
+export const changeMoment = ({ id, at, action, summary, record }: PulseEvent): PulseMoment => momentOf('change', id, new Date(at), { action, text: summary, record });
+
+export const changesById = (ids: readonly bigint[]): Promise<AuditRowLike[]> => prisma.auditLog.findMany({ where: { id: { in: [...ids] } }, orderBy: { id: 'desc' } });
 
 /** Entries read to find `count` things done. */
 const SCAN = 12;

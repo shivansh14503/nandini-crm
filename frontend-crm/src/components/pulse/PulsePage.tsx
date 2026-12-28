@@ -17,6 +17,7 @@ import { NeglectedTab } from './neglected/NeglectedTab';
 import { RightNowTab } from './now/RightNowTab';
 import { OverviewTab } from './overview/OverviewTab';
 import { PulseSettingsTab } from './settings/PulseSettingsTab';
+import { SignedInAsTab } from './signedInAs/SignedInAsTab';
 import { TeamTab } from './team/TeamTab';
 import { tabsFor, USUAL_PERIOD, type NeglectedDays, type TeamPeriodPick } from './tabs';
 import { UsageTab } from './usage/UsageTab';
@@ -36,7 +37,7 @@ export interface PulsePageProps {
 
 /**
  * The Pulse page (CRM-685): everybody on one page, who is using what right now, where they are, the team's work over days,
- * how much everybody uses the CRM, what they took out of it, the records nobody touches, who looked at it, and the settings.
+ * how much everybody uses the CRM, what they took out of it, who was in somebody else's account, the records nobody touches, who looked at it, and the settings.
  * Whose activity somebody sees is up to their role (Admin › Roles); the view log and the settings are the admin area Pulse.
  */
 export function PulsePage({ tab, team, period, level, days }: PulsePageProps) {
@@ -72,6 +73,7 @@ export function PulsePage({ tab, team, period, level, days }: PulsePageProps) {
     if (open === 'location') return <LocationTab tabs={tabs} me={me} team={team} />;
     if (open === 'neglected') return <NeglectedTab tabs={tabs} me={me} team={team} days={days} />;
     if (open === 'exports') return <ExportsTab tabs={tabs} me={me} team={team} period={period ?? USUAL_PERIOD.exports} />;
+    if (open === 'signed-in-as') return <SignedInAsTab tabs={tabs} me={me} team={team} period={period ?? USUAL_PERIOD['signed-in-as']} />;
     if (open === 'usage') return <UsageTab tabs={tabs} me={me} team={team} period={period ?? USUAL_PERIOD.usage} level={level} />;
     if (open === 'overview') return <OverviewTab tabs={tabs} me={me} team={team} period={period ?? USUAL_PERIOD.overview} />;
     return open === 'team' ? <TeamTab tabs={tabs} me={me} team={team} period={period ?? USUAL_PERIOD.team} /> : <RightNowTab tabs={tabs} me={me} team={team} />;

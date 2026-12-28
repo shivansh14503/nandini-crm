@@ -63,7 +63,7 @@ export function PersonDayPage({ username, days, back }: PersonDayPageProps) {
             </Box>
             {isError && <FailNote onRetry={() => void refetch()}>{errorMessage(error, 'Couldn’t read these days.')}</FailNote>}
             {data ? (
-                <PersonDay data={data} stale={isPlaceholderData} openDay={{ href: (day) => personHref(username, { days: day === data.today ? null : { from: day, to: day }, back }) }} />
+                <PersonDay data={data} back={back} stale={isPlaceholderData} openDay={{ href: (day) => personHref(username, { days: day === data.today ? null : { from: day, to: day }, back }) }} />
             ) : (
                 !isError && (
                     <>

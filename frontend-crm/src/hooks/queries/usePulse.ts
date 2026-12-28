@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
-import { pulseService, type PulseExportsQuery, type PulseNeglectedQuery, type PulseTeamQuery, type PulseViewsFilter } from '@/services/pulse.service';
+import { pulseService, type PulseExportsQuery, type PulseNeglectedQuery, type PulseSignedInAsQuery, type PulseTeamQuery, type PulseViewsFilter } from '@/services/pulse.service';
 import type { GoalTargetInput } from '@/types/dashboard.types';
 import type { LocationScreen } from '@/types/pulseLocation.types';
 import type { PulseDays, PulseGoalKey, PulseNeglected, PulseNow, PulsePersonDay, PulseTeamWork } from '@/types/pulseScreens.types';
@@ -15,6 +15,7 @@ export const pulseKeys = {
     team: ['pulse', 'team'] as const,
     usage: ['pulse', 'usage'] as const,
     exports: ['pulse', 'exports'] as const,
+    signedInAs: ['pulse', 'signed-in-as'] as const,
     neglected: ['pulse', 'neglected'] as const,
     views: ['pulse', 'views'] as const,
     goals: ['pulse', 'goals'] as const,
@@ -70,6 +71,10 @@ export const usePulseUsage = (query: PulseTeamQuery, enabled: boolean) => useQue
 /** What people exported, made PDFs of and printed over some days. */
 export const usePulseExports = (query: PulseExportsQuery, enabled: boolean) =>
     useInfiniteQuery({ queryKey: [...pulseKeys.exports, query], queryFn: ({ pageParam }) => pulseService.exports(query, pageParam), initialPageParam: 0, getNextPageParam: (last) => last.next, enabled, placeholderData: keepPreviousData });
+
+/** Who was signed in as whom over some days, and what they did then. */
+export const usePulseSignedInAs = (query: PulseSignedInAsQuery, enabled: boolean) =>
+    useInfiniteQuery({ queryKey: [...pulseKeys.signedInAs, query], queryFn: ({ pageParam }) => pulseService.signedInAs(query, pageParam), initialPageParam: 0, getNextPageParam: (last) => last.next, enabled, placeholderData: keepPreviousData });
 
 /** Open leads and opportunities nothing has happened on for days. */
 export const usePulseNeglected = (query: PulseNeglectedQuery, enabled: boolean) =>

@@ -22,7 +22,7 @@ export const PULSE_VIEW_ENTITY = 'PulseView';
 const SEVERAL = '*';
 
 /** The screens about several people. */
-const SEVERAL_SCREENS = ['overview', 'now', 'team', 'usage', 'exports', 'neglected', 'location'] as const;
+const SEVERAL_SCREENS = ['overview', 'now', 'team', 'usage', 'exports', 'signed-in-as', 'neglected', 'location'] as const;
 /** The screens about one person: their day, their places on a day, and a ping for where they are. */
 const PERSON_SCREENS = ['day', 'places', 'ping'] as const;
 type PersonScreen = (typeof PERSON_SCREENS)[number];
@@ -35,7 +35,7 @@ interface Viewed {
 /** What was opened. `day` = one person's day, or several of them; `places` = where they were on one. */
 export type PulseScreenView =
     | { screen: 'now' | 'neglected' | 'location'; team: string | null; people: number }
-    | { screen: 'overview' | 'team' | 'usage' | 'exports'; team: string | null; people: number; from: string; to: string }
+    | { screen: 'overview' | 'team' | 'usage' | 'exports' | 'signed-in-as'; team: string | null; people: number; from: string; to: string }
     | { screen: 'day' | 'places'; person: Viewed; from: string; to: string };
 
 /** Asking for the same again within this long is still the same visit: an open Right now asks each 30 seconds. */

@@ -3,10 +3,10 @@ import { describe, it } from 'node:test';
 import { byPerson, byThing, exportsQuerySchema } from './pulse.exports.js';
 import { printSchema } from './pulse.prints.js';
 import { countKinds, isThing, type TakenCount } from './pulse.taken.js';
-import type { PulseTakenPerson } from './pulse.types.js';
+import type { PulseListedPerson } from './pulse.types.js';
 
 const row = (over: Partial<TakenCount>): TakenCount => ({ username: 'asha', kind: 'export', module: 'leads', name: null, count: 1, rows: 0, ...over });
-const person = (username: string, over: Partial<PulseTakenPerson> = {}): [string, PulseTakenPerson] => [username, { username, name: username, photoUrl: null, active: true, ...over }];
+const person = (username: string, over: Partial<PulseListedPerson> = {}): [string, PulseListedPerson] => [username, { username, name: username, photoUrl: null, active: true, ...over }];
 
 const TAKEN = [
     row({ count: 3, rows: 900 }),

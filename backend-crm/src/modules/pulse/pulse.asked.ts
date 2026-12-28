@@ -1,15 +1,16 @@
 import { z } from 'zod';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
-import { addDays, daysBetween } from '../../utils/zonedTime.js';
+import { addDays, daysBetween, zonedStartOfDay } from '../../utils/zonedTime.js';
 import { daySchema, resolvePeriod, type PeriodRange } from '../dashboards/dashboard.filters.js';
 import { clockAt, type Clock } from '../dashboards/screens/screen.context.js';
 import { assertSeesPeople, sightOf, type Sight } from './pulse.access.js';
 import { assertDaysKept, firstDayKept } from './pulse.days.js';
 import { inTeam, peopleOf, type PulseUser } from './pulse.people.js';
 import { loadPulse, type PulseSettings } from './pulse.setting.js';
+import type { PulseDays } from './pulse.types.js';
 
-/** What the screens about several people over some days are asked for (Overview, Team, CRM usage, Exports and prints). */
+/** What the screens about several people over some days are asked for (Overview, Team, CRM usage, Exports and prints, Signed in as). */
 
 const PRESETS = ['today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'custom'] as const;
 
@@ -31,6 +32,9 @@ export function periodAsked({ period, from, to }: Pick<DaysQuery, 'period' | 'fr
     const before = period === 'custom' ? { from: addDays(days.from, -(daysBetween(days.from, days.to) + 1)), to: addDays(days.from, -1) } : previous;
     return { period: days, previous: before.from < firstDay ? null : before };
 }
+
+/** When some days begin and end. */
+export const momentsOf = ({ from, to }: PulseDays, { timeZone }: Clock): [Date, Date] => [zonedStartOfDay(from, timeZone), zonedStartOfDay(addDays(to, 1), timeZone)];
 
 export interface Asked {
     settings: PulseSettings;

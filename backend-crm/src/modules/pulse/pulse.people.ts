@@ -4,7 +4,7 @@ import { outOfOfficeRangeOf, isOutOfOfficeToday } from '../preferences/preferenc
 import { photoUrlOf } from '../profile/profile.dto.js';
 import { reportsOf } from '../roles/roleRegistry.js';
 import { sees, type Sight } from './pulse.access.js';
-import type { PulsePerson, PulseTeam } from './pulse.types.js';
+import type { PulseListedPerson, PulsePerson, PulseTeam } from './pulse.types.js';
 
 /** The people on the Pulse screens: everybody who signs in, as far as the viewer sees them. */
 
@@ -44,6 +44,13 @@ export async function peopleOf(sight: Sight, username?: string): Promise<PulseUs
             awayOn: (day) => user.onLeave || isOutOfOfficeToday(user.preference, day),
             outUntil: outOfOfficeRangeOf(user.preference)?.to ?? null,
         }));
+}
+
+/** The people behind `usernames`, by username in lower case: also who doesn't sign in any more, or has no account left. */
+export async function listedPeople(usernames: Iterable<string>): Promise<Map<string, PulseListedPerson>> {
+    const users = await prisma.user.findMany({ select: { username: true, fullName: true, isActive: true, photo: { select: { id: true } } } });
+    const known = new Map(users.map((user) => [lower(user.username), { username: user.username, name: user.fullName.trim() || user.username, photoUrl: photoUrlOf(user.photo?.id), active: user.isActive }]));
+    return new Map([...usernames].map((username) => [lower(username), known.get(lower(username)) ?? { username, name: username, photoUrl: null, active: false }]));
 }
 
 /** The managers among `users` whose people are among them too, to narrow a screen to one team. */

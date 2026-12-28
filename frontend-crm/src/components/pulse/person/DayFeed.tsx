@@ -3,15 +3,13 @@
 import { Fragment, useState } from 'react';
 import { Box } from '@mui/material';
 import { MoreButton } from '@/components/dashboards/kit/Card';
-import { dash, ellipsis, tnum, type } from '@/components/dashboards/kit/dash';
+import { dash, type } from '@/components/dashboards/kit/dash';
 import type { PulseMoment, PulsePersonDay } from '@/types/pulseScreens.types';
 import { fmtCount, fmtShortDay } from '@/utils/formats';
 import { ChoicePills } from '../kit/ChoicePills';
 import { PulseCard } from '../kit/PulseCard';
-import { RecordName } from '../kit/RecordName';
-import { clockOf, dayOf, lengthText, secondsBetween } from '../kit/time';
-import { placeName } from '../places';
-import { didText, MOMENT_LOOK, recordOf } from './momentLook';
+import { dayOf } from '../kit/time';
+import { MomentRow } from './MomentRow';
 
 const FIRST = 14;
 
@@ -23,40 +21,6 @@ const GROUPS: readonly { key: Group; label: string; kinds: readonly PulseMoment[
     { key: 'contact', label: 'Calls, meetings, emails', kinds: ['call', 'meeting', 'visit', 'email'] },
     { key: 'taken', label: 'Exports and prints', kinds: ['export', 'pdf', 'print'] },
 ];
-
-function Moment({ moment }: { moment: PulseMoment }) {
-    const { kind, at, to, text } = moment;
-    const record = recordOf(moment);
-    const { Icon, is } = MOMENT_LOOK[kind];
-    const did = didText(moment);
-    const seconds = to ? secondsBetween(at, to) : 0;
-    const more = [record && (is ?? (record.name ? placeName(record.module) : null)), seconds >= 60 ? lengthText(seconds) : seconds > 0 ? 'under a minute' : null, kind === 'export' ? null : text].filter(Boolean).join(' · ');
-    return (
-        <Box component="li" sx={{ display: 'flex', alignItems: 'center', gap: '11px', px: '16px', py: '7px', borderTop: `1px solid ${dash.line}` }}>
-            <Box component="time" dateTime={at} sx={{ width: 62, flexShrink: 0, fontSize: '0.75rem', color: dash.ink2, whiteSpace: 'nowrap', ...tnum }}>
-                {clockOf(at)}
-            </Box>
-            <Box aria-hidden sx={{ width: 28, height: 28, borderRadius: '8px', display: 'grid', placeItems: 'center', flexShrink: 0, color: dash.ink2, backgroundColor: dash.soft }}>
-                <Icon sx={{ fontSize: 16 }} />
-            </Box>
-            <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Box sx={{ display: 'flex', gap: '4px', fontSize: '0.84rem', color: dash.ink2, minWidth: 0 }}>
-                    {did && (
-                        <Box component="span" sx={{ flexShrink: 0 }}>
-                            {did}
-                        </Box>
-                    )}
-                    {record && <RecordName record={record} />}
-                </Box>
-                {more && (
-                    <Box data-tip={more} sx={{ fontSize: '0.75rem', color: dash.ink2, ...ellipsis }}>
-                        {more}
-                    </Box>
-                )}
-            </Box>
-        </Box>
-    );
-}
 
 /** Everything a person did, the newest first, under a heading a day when there are several. */
 export function DayFeed({ data: { moments, momentsTotal, period, today }, own, stale }: { data: Pick<PulsePersonDay, 'moments' | 'momentsTotal' | 'period' | 'today'>; own: boolean; stale: boolean }) {
@@ -86,7 +50,7 @@ export function DayFeed({ data: { moments, momentsTotal, period, today }, own, s
                                         {day === today ? 'Today' : fmtShortDay(day, { weekday: true })}
                                     </Box>
                                 )}
-                                <Moment moment={moment} />
+                                <MomentRow moment={moment} />
                             </Fragment>
                         );
                     })}

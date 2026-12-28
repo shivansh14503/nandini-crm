@@ -77,7 +77,7 @@ export interface PulseViewEntry {
     /** The admin who was signed in as the viewer. */
     impersonatedBy: PulseViewPerson | null;
     /** `day` and `places` = one person's day; `ping` = asked where they are; `export` = the Team numbers as an Excel file. */
-    screen: 'overview' | 'now' | 'team' | 'usage' | 'exports' | 'neglected' | 'location' | 'day' | 'places' | 'ping' | 'export';
+    screen: 'overview' | 'now' | 'team' | 'usage' | 'exports' | 'signed-in-as' | 'neglected' | 'location' | 'day' | 'places' | 'ping' | 'export';
     person: PulseViewPerson | null;
     /** The manager it was narrowed to. */
     team: PulseViewPerson | null;

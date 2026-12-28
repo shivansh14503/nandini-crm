@@ -17,6 +17,15 @@ export interface PulsePerson {
     role: string;
 }
 
+/** Somebody in a list of what was done, who may have left since. */
+export interface PulseListedPerson {
+    username: string;
+    name: string;
+    photoUrl: string | null;
+    /** False: they no longer sign in. */
+    active: boolean;
+}
+
 /** A record somebody worked on. `id` and `name` are null when the viewer may not open it, or it is gone. */
 export interface PulseRecord {
     module: string;
@@ -156,6 +165,41 @@ export interface PulseMoment {
     record: PulseRecord | null;
 }
 
+/** A field somebody changed, with what was in it before and after; null = it was empty. */
+export interface PulseChangedField {
+    label: string;
+    before: string | null;
+    after: string | null;
+}
+
+/** Something somebody did signed in as somebody else. */
+export interface PulseSignedInAsMoment extends PulseMoment {
+    /** What they changed in a record, field by field; empty for anything else, and when the viewer may not open the record. */
+    fields: PulseChangedField[];
+}
+
+/** Somebody was signed in as somebody else for a while ("Sign in as" in Admin › Users). */
+export interface PulseSignedInAs {
+    id: string;
+    /** Who it was. */
+    by: PulseListedPerson;
+    /** Whose account they were in. */
+    as: PulseListedPerson;
+    from: string;
+    /** When they went back to their own account; null when they haven't, or it ended by itself. */
+    to: string | null;
+    /** They are still signed in as them. */
+    active: boolean;
+    /** It ends by itself at this moment, or did so by then at the latest. */
+    endsBy: string;
+    /** How many records and settings they changed. */
+    changes: number;
+    /** How much they exported, made a PDF of or printed. */
+    taken: number;
+    /** What they did, the newest first; only the last hundred. */
+    moments: PulseSignedInAsMoment[];
+}
+
 /** A number beside what is usual for the person on a day; `usual` is null until there are enough days to tell. */
 export interface PulseFigure {
     value: number;
@@ -229,6 +273,13 @@ export interface PulsePersonDay {
     moments: PulseMoment[];
     /** How many there were. */
     momentsTotal: number;
+    /**
+     * When they were signed in as somebody else, or somebody else was as them, the newest first and at most 50: only what the viewer sees of
+     * both people. What was changed then counts in nobody's numbers.
+     */
+    signedInAs: PulseSignedInAs[];
+    /** How many times it was in all. */
+    signedInAsTotal: number;
     /**
      * All added up over the days. Usual = by this time of day, for today; null for several days. Meetings count visits too;
      * calls and meetings are null when Pulse leaves them out (a setting).
@@ -409,19 +460,11 @@ export interface PulseTakenThing {
     name: string | null;
 }
 
-export interface PulseTakenPerson {
-    username: string;
-    name: string;
-    photoUrl: string | null;
-    /** False: they no longer sign in. */
-    active: boolean;
-}
-
 /** Something that left the CRM. */
 export interface PulseTaken extends PulseTakenThing {
     id: string;
     at: string;
-    person: PulseTakenPerson;
+    person: PulseListedPerson;
     /** Whom they were signed in as. */
     signedInAs: string | null;
     /** How many records the file had; null for a PDF or a page. */
@@ -438,11 +481,30 @@ export interface PulseExports {
     /** How many of each kind, of the person and the thing asked for. */
     counts: PulseTakenCounts;
     /** Who took how much of the kind and the thing asked for, the most first. `rows` = records in their files. */
-    people: (PulseTakenPerson & PulseTakenCounts & { rows: number })[];
+    people: (PulseListedPerson & PulseTakenCounts & { rows: number })[];
     /** What was taken out most, of the kind and the person asked for, and by how many people. */
     things: (PulseTakenThing & { count: number; people: number })[];
     /** One page of those asked for, the newest first. */
     taken: PulseTaken[];
+    /** How many were asked for in all. */
+    total: number;
+    /** Where the next page begins; null on the last. */
+    next: number | null;
+    teams: PulseTeam[];
+}
+
+// ── Signed in as others ──────────────────────────────────────────────────────
+
+export interface PulseSignedInAsList {
+    asOf: string;
+    today: string;
+    /** Up to today. */
+    period: PulseDays;
+    /** Who was signed in as others, and as whom, how often; each goes by the pick of the other one. */
+    by: (PulseListedPerson & { count: number })[];
+    as: (PulseListedPerson & { count: number })[];
+    /** One page of those asked for, the newest first. */
+    times: PulseSignedInAs[];
     /** How many were asked for in all. */
     total: number;
     /** Where the next page begins; null on the last. */

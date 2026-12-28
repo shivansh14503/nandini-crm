@@ -11,7 +11,7 @@ import { assertSeesDayOf, sameName } from './pulse.access.js';
 import { busyBetween, tookPlace, type Busy } from './pulse.busy.js';
 import { assertDaysKept, daysOf, firstDayKept } from './pulse.days.js';
 import { emailsBetween } from './pulse.emails.js';
-import { onePerRequest, ownChanges, presentEvents } from './pulse.events.js';
+import { changeMoment, changesById, momentOf, onePerRequest, ownChanges, presentEvents } from './pulse.events.js';
 import { loadGoalBook } from './pulse.goals.js';
 import { totalsBetween } from './pulse.history.js';
 import { calendarBack, hoursOf, nowRows, stretchesOf, workdaysBefore } from './pulse.now.js';
@@ -20,8 +20,9 @@ import { spansOf } from './pulse.record.js';
 import { recordNames, type RecordNames } from './pulse.records.js';
 import { recordReminders } from './pulse.remind.js';
 import { loadPulse } from './pulse.setting.js';
+import { signedInAsOf } from './pulse.signedInAs.js';
 import { GAP_MS, secondsOf, type Span } from './pulse.spans.js';
-import { presentTaken, takenBetween } from './pulse.taken.js';
+import { presentTaken, takenBetween, takenMoment } from './pulse.taken.js';
 import { noteView } from './pulse.views.js';
 import type { PulseDayRow, PulseDue, PulseFigure, PulseGoalFigure, PulseGoalKey, PulseMoment, PulsePersonDay, PulseTask } from './pulse.types.js';
 import { followUpMoments, openWorkOf, workOf, type PersonWork } from './pulse.work.js';
@@ -152,8 +153,6 @@ async function dayChanges(username: string, from: Date, to: Date): Promise<Audit
     return onePerRequest(await prisma.auditLog.findMany({ where: theirChanges(username, from, to), orderBy: { id: 'desc' }, take: CHANGES_READ }));
 }
 
-const changesById = (ids: readonly bigint[]): Promise<AuditRowLike[]> => prisma.auditLog.findMany({ where: { id: { in: [...ids] } }, orderBy: { id: 'desc' } });
-
 const signIns = (username: string, from: Date, to: Date) =>
     prisma.auditLog.findMany({ where: { changedBy: username, action: 'LOGIN', impersonatorId: null, createdAt: { gte: from, lt: to } }, select: { id: true, createdAt: true }, orderBy: { id: 'desc' } });
 
@@ -164,10 +163,8 @@ async function tasksOf(username: string, now: Date, viewer: AuthUser): Promise<P
     return items.map(({ module, id, due, at, late, type }) => ({ record: names(module, id), type, due, at, late, remindedAt: reminders.get(`${module}:${id}`)?.toISOString() ?? null }));
 }
 
-const moment = (kind: PulseMoment['kind'], id: string, at: Date, over: Partial<PulseMoment> = {}): PulseMoment => ({ id: `${kind}:${id}`, kind, at: at.toISOString(), to: null, action: null, text: null, record: null, ...over });
-
 const busyMoment = (names: RecordNames, now: Date) => (busy: Busy) =>
-    moment(busy.kind, busy.activityId, busy.from, { to: (busy.to < now ? busy.to : now).toISOString(), record: names('activities', busy.activityId) });
+    momentOf(busy.kind, busy.activityId, busy.from, { to: (busy.to < now ? busy.to : now).toISOString(), record: names('activities', busy.activityId) });
 
 /** GET /api/pulse/people/:username/day. 403 unless the viewer sees the person, or it is their own day and they may see that. */
 export async function personDay(username: string, query: unknown, viewer: AuthUser, now = new Date()): Promise<PulsePersonDay> {
@@ -199,7 +196,7 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
 
     const isToday = single && to === today;
     const withBusy = settings.record.meetings;
-    const [spans, totals, busyAll, followUpsAll, emailsAll, goals, changesBefore, changesOfDay, changesOfDays, logins, taken, work, tasks, nowRow] = await Promise.all([
+    const [spans, totals, busyAll, followUpsAll, emailsAll, goals, changesBefore, changesOfDay, changesOfDays, logins, taken, signedInAs, work, tasks, nowRow] = await Promise.all([
         spansOf([user.id], from, to),
         totalsBetween([user.id], since, to, now),
         withBusy ? busyBetween([name], usualFrom, end) : [],
@@ -211,6 +208,7 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
         single ? [] : changeKeys(name, start, end, CHANGES_COUNTED),
         signIns(name, start, end),
         takenBetween({ usernames: [name] }, start, end, { take: CHANGES_COUNTED }),
+        signedInAsOf(name, start, end, viewer, now),
         workOf([name], from, to, clock),
         isToday ? tasksOf(name, now, viewer) : [],
         to === today ? nowRows([user], viewer, settings, clock, calendar).then((rows) => rows[0] ?? null) : null,
@@ -297,10 +295,11 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
             ];
             // The graph of one day has a place for everything that happened on it, the newest first; a line of several only for the stretches.
             const at = single ? times : [];
+            const elsewhere = single ? signedInAs.signedInAs.filter(({ by }) => sameName(by.username, name)).map(({ from: began, to: ended }) => ({ from: began, to: ended ?? began })) : [];
             return {
                 day,
                 workday: isBusinessDay(calendar, day),
-                hours: hoursOf(calendar, day, [...stretches, ...(at.length ? [{ from: at.at(-1)!.toISOString(), to: at[0].toISOString() }] : [])]),
+                hours: hoursOf(calendar, day, [...stretches, ...elsewhere, ...(at.length ? [{ from: at.at(-1)!.toISOString(), to: at[0].toISOString() }] : [])]),
                 stretches,
                 activeSeconds: activeOn(day),
                 calls: withBusy ? (did.calls.get(day) ?? 0) : null,
@@ -312,16 +311,15 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
         });
 
     const moments: PulseMoment[] = [
-        ...changes.map(({ id, at, action, summary, record }) => moment('change', id, new Date(at), { action, text: summary, record })),
-        ...told.visits.map((visit) => moment('open', `${visit.id}@${visit.from.getTime()}`, visit.from, { to: visit.to.toISOString(), record: names(visit.module, visit.id) })),
+        ...changes.map(changeMoment),
+        ...told.visits.map((visit) => momentOf('open', `${visit.id}@${visit.from.getTime()}`, visit.from, { to: visit.to.toISOString(), record: names(visit.module, visit.id) })),
         ...told.busy.map(busyMoment(names, now)),
         ...told.emails.map(({ id, at, subject, fromCrm, record }) => {
             const shown = record && names(record.module, record.id);
-            return moment('email', id, at, { text: fromCrm && shown?.id ? subject : null, record: shown });
+            return momentOf('email', id, at, { text: fromCrm && shown?.id ? subject : null, record: shown });
         }),
-        // Where it was taken from is told even without a record: a list, a report.
-        ...takenOut.map(({ kind, id, at, name: what, module, record }) => moment(kind, id, new Date(at), { text: what, record: record ?? names(module, null) })),
-        ...told.logins.map((row) => moment('signin', String(row.id), row.createdAt)),
+        ...takenOut.map(takenMoment),
+        ...told.logins.map((row) => momentOf('signin', String(row.id), row.createdAt)),
     ].sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
 
     const modules = new Map<string, number>();
@@ -338,6 +336,7 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
         open: open.map(({ module, id, from: opened, to: left }) => ({ from: opened.toISOString(), to: left.toISOString(), module, record: id === null ? null : names(module, id) })),
         moments,
         momentsTotal: times.length,
+        ...signedInAs,
         calls: withBusy ? withGoal('calls') : null,
         meetings: withBusy ? withGoal('meetings') : null,
         followUps: withGoal('followUps'),

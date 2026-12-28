@@ -161,7 +161,7 @@ export type AuditEntityType =
     | 'DuplicateDismissal'
     /**
      * Somebody looked at the activity of others in Pulse (CRM-711), id = the username whose day it was, `*` for a screen
-     * about several people: one VIEW per visit, `{ screen: 'overview' | 'now' | 'team' | 'usage' | 'exports' | 'neglected' | 'location' | 'day' | 'places', people?, team?, from?, to?, day?, name? }`;
+     * about several people: one VIEW per visit, `{ screen: 'overview' | 'now' | 'team' | 'usage' | 'exports' | 'signed-in-as' | 'neglected' | 'location' | 'day' | 'places', people?, team?, from?, to?, day?, name? }`;
      * and one `{ screen: 'ping', name }` each time somebody asks where that person is now (CRM-728).
      */
     | 'PulseView'
