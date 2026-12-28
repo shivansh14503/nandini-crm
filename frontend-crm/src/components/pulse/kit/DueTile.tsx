@@ -4,15 +4,23 @@ import { TickBar } from '@/components/dashboards/kit/TickBar';
 import type { PulseDue } from '@/types/pulseScreens.types';
 import { WarnChip } from './marks';
 
-const COUNTED = 'Follow-ups, tasks, calls, meetings and tickets';
+const COUNTED = 'Counted: follow-ups, tasks, calls, meetings and tickets';
 
-/** Work with a date: what is done of what was due today, or on another day, and what is late. */
-export function DueTile({ due, isToday = true, sx }: { due: PulseDue; isToday?: boolean; sx?: Sx }) {
+/** Today's work is done or not yet; that of a day before was done on time or it wasn't. */
+const WORDS = {
+    today: { label: 'Due today, done so far', done: 'of what is due today is done', late: 'late: not done, and past their date' },
+    day: { label: 'Due that day, done on time', done: 'of what was due that day was done on time', late: 'late: not done by the end of the day' },
+    days: { label: 'Due in these days, done on time', done: 'of what was due in these days was done on time', late: 'late: not done by the end of the day they were due' },
+} as const;
+
+/** Work with a date: what is done of what was due today, on another day or over several, and what is late. */
+export function DueTile({ due, when = 'today', sx }: { due: PulseDue; when?: keyof typeof WORDS; sx?: Sx }) {
+    const words = WORDS[when];
     return (
-        <Box data-tip={`${COUNTED}\n${isToday ? 'Done of those due today' : 'Done by the end of the day, of those due on it'}`} sx={{ flex: '2 1 280px', minWidth: 0, p: { xs: '12px 14px', md: '14px 20px 14px 18px' }, ...sx }}>
+        <Box data-tip={[`${due.done} of ${due.total}`, `${due.done} ${words.done}`, due.late > 0 ? `${due.late} ${words.late}` : '', COUNTED].join('\n')} sx={{ flex: '2 1 280px', minWidth: 0, p: { xs: '12px 14px', md: '14px 20px 14px 18px' }, ...sx }}>
             <Box sx={{ display: 'flex', alignItems: 'center', gap: '8px', minHeight: 22, ...type.label }}>
                 <Box component="span" sx={{ flex: 1 }}>
-                    {isToday ? 'Due today' : 'Due that day'}
+                    {words.label}
                 </Box>
                 {due.late > 0 && <WarnChip>{due.late} late</WarnChip>}
             </Box>

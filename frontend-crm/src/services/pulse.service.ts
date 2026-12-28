@@ -1,7 +1,7 @@
 import type { ApiResponse } from '@/types/api.types';
 import type { PulseBeat, PulseMe, PulseViewEntry } from '@/types/pulse.types';
 import type { GoalTargetInput } from '@/types/dashboard.types';
-import type { PulseDailyGoals, PulseGoalKey, PulseNeglected, PulseNeglectedKind, PulseNow, PulsePersonDay, PulseTeamWork, PulseUsage } from '@/types/pulseScreens.types';
+import type { PulseDailyGoals, PulseDays, PulseGoalKey, PulseNeglected, PulseNeglectedKind, PulseNow, PulsePersonDay, PulseTeamWork, PulseUsage } from '@/types/pulseScreens.types';
 import { fetchBinary, parseContentDispositionFileName } from './binaryFetch';
 import { apiClient } from './apiClient';
 
@@ -76,9 +76,10 @@ export const pulseService = {
     async saveGoals(goals: GoalTargetInput<PulseGoalKey>[]): Promise<PulseDailyGoals> {
         return (await apiClient.put<ApiResponse<PulseDailyGoals>>(`${BASE}/goals`, { goals })).data;
     },
-    /** One person's day; null = today. */
-    async day(username: string, date: string | null): Promise<PulsePersonDay> {
-        return (await apiClient.get<ApiResponse<PulsePersonDay>>(`${BASE}/people/${encodeURIComponent(username)}/day${date ? `?date=${date}` : ''}`)).data;
+    /** What one person did on a day or several; null = today. */
+    async day(username: string, days: PulseDays | null): Promise<PulsePersonDay> {
+        const query = days && new URLSearchParams(days.from === days.to ? { date: days.from } : { from: days.from, to: days.to });
+        return (await apiClient.get<ApiResponse<PulsePersonDay>>(`${BASE}/people/${encodeURIComponent(username)}/day${query ? `?${query}` : ''}`)).data;
     },
     /** About their work in general, or about one open record of theirs. */
     async remind(username: string, record: { module: string; id: string } | null): Promise<{ remindedAt: string }> {

@@ -8,6 +8,7 @@ import { AppToast } from '@/components/common/AppToast';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { MoreButton } from '@/components/dashboards/kit/Card';
 import { dash, staleSx, surface, tnum, type } from '@/components/dashboards/kit/dash';
+import { plural } from '@/components/dashboards/kit/numbers';
 import { FilterChip } from '@/components/dashboards/kit/FilterChip';
 import { EmptyNote, FailNote, GhostCard } from '@/components/dashboards/kit/States';
 import { errorMessage, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
@@ -99,12 +100,13 @@ export function NeglectedTab({ tabs, me, team, days }: NeglectedTabProps) {
                     <Box ref={list} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: { xs: '12px', md: '14px' }, scrollMarginTop: '90px' }}>
                         <PulseCard
                             title="Untouched records"
+                            hint="Nothing was changed, planned, emailed or quoted on these. The longest untouched come first."
                             stale={stale}
                             aside={
                                 <>
                                     {kind && <FilterChip label={KINDS.find(({ key }) => key === kind)?.label ?? ''} onClear={() => setKind(null)} />}
                                     {owner && <FilterChip label={owner.name} onClear={() => setOwner(null)} />}
-                                    {first.total > 0 && <Box sx={{ ...type.small, color: dash.ink2, ...tnum }}>{fmtCount(first.total)}</Box>}
+                                    {first.total > 0 && <Box sx={{ ...type.small, color: dash.ink2, ...tnum }}>{plural(first.total, 'record')}</Box>}
                                 </>
                             }
                             sx={{ flex: '999 1 760px', maxWidth: '100%' }}
@@ -159,7 +161,7 @@ function ByPerson({ owners, stale, value, onChange }: ByPersonProps) {
     const shown = all ? owners : owners.slice(0, FIRST_OWNERS);
     const most = owners[0].count;
     return (
-        <PulseCard title="By person" stale={stale} sx={{ flex: '1 1 280px', maxWidth: '100%' }}>
+        <PulseCard title="By person" hint="How many each person has. Press a name to see only those." stale={stale} sx={{ flex: '1 1 280px', maxWidth: '100%' }}>
             <PickBars
                 value={value}
                 onChange={(key) => onChange(owners.find(({ username }) => username === key) ?? null)}

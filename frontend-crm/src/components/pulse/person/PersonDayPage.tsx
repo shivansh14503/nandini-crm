@@ -13,7 +13,7 @@ import { errorMessage } from '@/components/settings/form-customization/builderUi
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
 import { usePulseDay } from '@/hooks/queries/usePulse';
-import type { PulsePersonDay } from '@/types/pulseScreens.types';
+import type { PulseDays, PulsePersonDay } from '@/types/pulseScreens.types';
 import { hasAdminArea } from '@/utils/adminRoles';
 import { DatePill } from '../kit/DatePill';
 import { StateMark } from '../kit/marks';
@@ -26,16 +26,16 @@ import { PersonDay } from './PersonDay';
 export interface PersonDayPageProps {
     username: string;
     /** null = today. */
-    date: string | null;
+    days: PulseDays | null;
     /** The query of the Pulse screen it was opened from. */
     back: string | null;
 }
 
-/** /pulse/<username>: one person's day, for who sees their activity. */
-export function PersonDayPage({ username, date, back }: PersonDayPageProps) {
+/** /pulse/<username>: what one person did on a day or several, for who sees their activity. */
+export function PersonDayPage({ username, days, back }: PersonDayPageProps) {
     const router = useRouter();
     const { user } = useAuth();
-    const { data, isError, error, isPlaceholderData, refetch } = usePulseDay(username, date);
+    const { data, isError, error, isPlaceholderData, refetch } = usePulseDay(username, days);
     const from = PULSE_TABS.find((tab) => tab === new URLSearchParams(back ?? '').get('tab')) ?? 'now';
     const backText = `Back to ${TAB_LABELS[from]}`;
     return (
@@ -52,7 +52,7 @@ export function PersonDayPage({ username, date, back }: PersonDayPageProps) {
                     <Box sx={{ minHeight: 19 }}>{data && <NowLine data={data} />}</Box>
                 </Box>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                    {data && <DatePill day={date ?? data.today} today={data.today} min={data.firstDay} onChange={(day) => router.replace(personHref(username, { date: day === data.today ? null : day, back }), { scroll: false })} />}
+                    {data && <DatePill days={days ?? { from: data.today, to: data.today }} today={data.today} min={data.firstDay} onChange={(next) => router.replace(personHref(username, { days: next.from === data.today ? null : next, back }), { scroll: false })} />}
                     {hasAdminArea(user, 'monitoring') && (
                         <Box component={Link} href={`${ROUTES.AUDIT_LOG}?user=${encodeURIComponent(username)}`} sx={{ ...linkPill, gap: '7px', px: '12px' }}>
                             <HistoryIcon aria-hidden sx={{ fontSize: 18, color: dash.muted }} />
@@ -61,9 +61,9 @@ export function PersonDayPage({ username, date, back }: PersonDayPageProps) {
                     )}
                 </Box>
             </Box>
-            {isError && <FailNote onRetry={() => void refetch()}>{errorMessage(error, 'Couldn’t read this day.')}</FailNote>}
+            {isError && <FailNote onRetry={() => void refetch()}>{errorMessage(error, 'Couldn’t read these days.')}</FailNote>}
             {data ? (
-                <PersonDay data={data} stale={isPlaceholderData} />
+                <PersonDay data={data} stale={isPlaceholderData} openDay={{ href: (day) => personHref(username, { days: day === data.today ? null : { from: day, to: day }, back }) }} />
             ) : (
                 !isError && (
                     <>
@@ -77,7 +77,7 @@ export function PersonDayPage({ username, date, back }: PersonDayPageProps) {
     );
 }
 
-/** What they are doing now; on another day than today only who they are. */
+/** What they are doing now; without today among the days only who they are. */
 function NowLine({ data: { now, asOf, today, person } }: { data: PulsePersonDay }) {
     if (!now) return <Box sx={{ ...type.label, ...ellipsis }}>{person.role}</Box>;
     const { main, record, sub, time, tip } = nowWords(now, { asOf, day: today });

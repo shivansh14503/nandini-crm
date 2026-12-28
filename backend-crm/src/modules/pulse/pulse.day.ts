@@ -2,13 +2,14 @@ import { z } from 'zod';
 import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
-import { addDays, instantToZonedWallClock, zonedDayOf, zonedStartOfDay } from '../../utils/zonedTime.js';
+import { addDays, daysBetween, instantToZonedWallClock, zonedDayOf, zonedStartOfDay } from '../../utils/zonedTime.js';
 import type { AuditRowLike } from '../audit/auditAdmin.present.js';
 import { isBusinessDay } from '../business-hours/businessTime.js';
 import { daySchema } from '../dashboards/dashboard.filters.js';
 import { clockAt } from '../dashboards/screens/screen.context.js';
 import { assertSeesDayOf, sameName } from './pulse.access.js';
 import { busyBetween, tookPlace, type Busy } from './pulse.busy.js';
+import { assertDaysKept, daysOf, firstDayKept } from './pulse.days.js';
 import { emailsBetween } from './pulse.emails.js';
 import { onePerRequest, ownChanges, presentEvents } from './pulse.events.js';
 import { loadGoalBook } from './pulse.goals.js';
@@ -18,18 +19,22 @@ import { oneself, peopleOf } from './pulse.people.js';
 import { spansOf } from './pulse.record.js';
 import { recordNames, type RecordNames } from './pulse.records.js';
 import { recordReminders } from './pulse.remind.js';
-import { loadPulse, TOTALS_KEPT_DAYS } from './pulse.setting.js';
+import { loadPulse } from './pulse.setting.js';
 import { GAP_MS, secondsOf, type Span } from './pulse.spans.js';
 import { noteView } from './pulse.views.js';
-import type { PulseFigure, PulseGoalFigure, PulseGoalKey, PulseMoment, PulsePersonDay, PulseTask } from './pulse.types.js';
-import { followUpMoments, openWorkOf, workOf } from './pulse.work.js';
+import type { PulseDayRow, PulseDue, PulseFigure, PulseGoalFigure, PulseGoalKey, PulseMoment, PulsePersonDay, PulseTask } from './pulse.types.js';
+import { followUpMoments, openWorkOf, workOf, type PersonWork } from './pulse.work.js';
 
 /**
  * One person's day (Pulse, CRM-689): when they were active, what they opened and changed, their calls, meetings and emails,
- * what is still to do, and how that compares with their other days.
+ * what is still to do, and how that compares with their other days. Or several of their days (CRM-725): the same added up,
+ * and each day along its hours.
  */
 
-export const dayQuerySchema = z.object({ date: daySchema.optional() });
+export const dayQuerySchema = z
+    .object({ date: daySchema.optional(), from: daySchema.optional(), to: daySchema.optional() })
+    .refine(({ from, to }) => Boolean(from) === Boolean(to), { message: 'Pick both the first and the last day.', path: ['to'] })
+    .refine(({ from, to }) => !from || !to || from <= to, { message: 'The last day is before the first one.', path: ['to'] });
 
 /** Working days before the day that say what is usual, and how many of them something must be known of. */
 const USUAL_DAYS = 10;
@@ -41,6 +46,10 @@ const RECORDS_SHOWN = 8;
 const OPENED_SECONDS = 5;
 /** An import can write thousands of entries in one request. */
 const CHANGES_READ = 4_000;
+/** Of several days: how many entries are counted, and how many of the things they did are told one by one, the newest. */
+const CHANGES_COUNTED = 50_000;
+const MOMENTS_TOLD = 300;
+const HOUR_MS = 3_600_000;
 
 // ── Pure pieces ──────────────────────────────────────────────────────────────
 
@@ -94,19 +103,52 @@ export function activeUntil(hours: Readonly<Record<string, number>>, until: stri
     return Math.round(Object.entries(hours).reduce((sum, [h, seconds]) => sum + (Number(h) < hour ? seconds : Number(h) === hour ? (seconds * minute) / 60 : 0), 0));
 }
 
+/** What was open when: the same record or part of the CRM without a break is one, idle or not. */
+export function openOf(spans: readonly Span[]): { module: string; id: string | null; from: Date; to: Date }[] {
+    const open: { module: string; id: string | null; from: Date; to: Date }[] = [];
+    for (const { module, recordId: id, startedAt: from, endedAt: to } of spans) {
+        const last = open.at(-1);
+        if (last && last.module === module && last.id === id && last.to >= from) last.to = to > last.to ? to : last.to;
+        else open.push({ module, id, from, to });
+    }
+    return open.filter(({ from, to }) => to > from);
+}
+
+/** Rows along the same clock hours: from the earliest of any day to the latest. */
+export function alongSameHours<Row extends Pick<PulseDayRow, 'day' | 'hours'>>(rows: readonly Row[], timeZone: string): Row[] {
+    const hourOf = (day: string, iso: string) => Math.round((Date.parse(iso) - zonedStartOfDay(day, timeZone).getTime()) / HOUR_MS);
+    const from = Math.min(...rows.map(({ day, hours }) => hourOf(day, hours.from)));
+    const to = Math.max(...rows.map(({ day, hours }) => hourOf(day, hours.to)));
+    return rows.map((row) => {
+        const start = zonedStartOfDay(row.day, timeZone).getTime();
+        return { ...row, hours: { from: new Date(start + from * HOUR_MS).toISOString(), to: new Date(start + to * HOUR_MS).toISOString() } };
+    });
+}
+
+/** Work that was due over some days: of a day that is over what was done on time and what wasn't, of today what is done by now. */
+export function dueOver(work: PersonWork | undefined, days: readonly string[], today: string): PulseDue {
+    return days.reduce(
+        (sum, day) => {
+            const { total = 0, done = 0, onTime = 0 } = work?.days.get(day) ?? {};
+            return day === today ? { ...sum, total: sum.total + total, done: sum.done + done } : { total: sum.total + total, done: sum.done + onTime, late: sum.late + total - onTime };
+        },
+        { total: 0, done: 0, late: 0 },
+    );
+}
+
 // ── Reading ──────────────────────────────────────────────────────────────────
 
 const CHANGE_KEYS = { id: true, createdAt: true, requestId: true, module: true, route: true } as const;
 
-/** When the person changed something, one moment a request. */
-async function changeMoments(username: string, from: Date, to: Date): Promise<Date[]> {
-    const rows = await prisma.auditLog.findMany({ where: ownChanges([username], from, to), select: CHANGE_KEYS, orderBy: { id: 'desc' }, take: CHANGES_READ });
-    return onePerRequest(rows).map((row) => row.createdAt);
-}
+/** When the person changed something, one entry a request, the newest first. */
+const changeKeys = async (username: string, from: Date, to: Date, take = CHANGES_READ) =>
+    onePerRequest(await prisma.auditLog.findMany({ where: ownChanges([username], from, to), select: CHANGE_KEYS, orderBy: { id: 'desc' }, take }));
 
 async function dayChanges(username: string, from: Date, to: Date): Promise<AuditRowLike[]> {
     return onePerRequest(await prisma.auditLog.findMany({ where: ownChanges([username], from, to), orderBy: { id: 'desc' }, take: CHANGES_READ }));
 }
+
+const changesById = (ids: readonly bigint[]): Promise<AuditRowLike[]> => prisma.auditLog.findMany({ where: { id: { in: [...ids] } }, orderBy: { id: 'desc' } });
 
 const signIns = (username: string, from: Date, to: Date) =>
     prisma.auditLog.findMany({ where: { changedBy: username, action: 'LOGIN', impersonatorId: null, createdAt: { gte: from, lt: to } }, select: { id: true, createdAt: true }, orderBy: { id: 'desc' } });
@@ -125,119 +167,182 @@ const busyMoment = (names: RecordNames, now: Date) => (busy: Busy) =>
 
 /** GET /api/pulse/people/:username/day. 403 unless the viewer sees the person, or it is their own day and they may see that. */
 export async function personDay(username: string, query: unknown, viewer: AuthUser, now = new Date()): Promise<PulsePersonDay> {
-    const { date } = dayQuerySchema.parse(query ?? {});
+    const { date, from: first, to: last } = dayQuerySchema.parse(query ?? {});
     const settings = await loadPulse();
     if (!settings.enabled) throw HttpError.badRequest('Pulse is off.');
     assertSeesDayOf(viewer, username, settings.access);
     const clock = clockAt(now);
     const { day: today, timeZone } = clock;
-    const day = date ?? today;
-    const firstDay = addDays(today, -Math.max(TOTALS_KEPT_DAYS, settings.keep.detailDays));
-    if (day > today || day < firstDay) throw HttpError.badRequest(day > today ? 'This day is still to come.' : 'Nothing is kept from that day.');
+    const from = first ?? date ?? today;
+    const wanted = last ?? from;
+    const firstDay = firstDayKept(settings, today);
+    const period = { from, to: from <= today && wanted > today ? today : wanted };
+    assertDaysKept(period, firstDay, today);
+    const { to } = period;
+    const single = from === to;
     const [user] = await peopleOf(oneself({ username }), username);
     if (!user) throw HttpError.notFound('This person is no longer active in the CRM.');
     const name = user.person.username;
-    if (!sameName(name, viewer.username)) await noteView(viewer, { screen: 'day', person: user.person, day });
+    if (!sameName(name, viewer.username)) await noteView(viewer, { screen: 'day', person: user.person, ...period });
 
-    const back = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000) + USUAL_DAYS * 3;
-    const calendar = await calendarBack(now, back);
-    const before = workdaysBefore(calendar, day, USUAL_DAYS);
-    const since = before[0] ?? day;
-    const start = zonedStartOfDay(day, timeZone);
-    const end = zonedStartOfDay(addDays(day, 1), timeZone);
+    const calendar = await calendarBack(now, daysBetween(from, today) + USUAL_DAYS * 3);
+    // What is usual says how one day compares: several days are told as they are.
+    const before = single ? workdaysBefore(calendar, from, USUAL_DAYS) : [];
+    const since = before[0] ?? from;
+    const start = zonedStartOfDay(from, timeZone);
+    const end = zonedStartOfDay(addDays(to, 1), timeZone);
     const usualFrom = zonedStartOfDay(since, timeZone);
 
-    const isToday = day === today;
+    const isToday = single && to === today;
     const withBusy = settings.record.meetings;
-    const [spans, totals, busyAll, followUpsAll, emailsAll, goals, changesBefore, changeRows, logins, work, tasks, nowRow] = await Promise.all([
-        spansOf([user.id], day),
-        totalsBetween([user.id], since, day, now),
+    const [spans, totals, busyAll, followUpsAll, emailsAll, goals, changesBefore, changesOfDay, changesOfDays, logins, work, tasks, nowRow] = await Promise.all([
+        spansOf([user.id], from, to),
+        totalsBetween([user.id], since, to, now),
         withBusy ? busyBetween([name], usualFrom, end) : [],
         followUpMoments(name, usualFrom, end),
         emailsBetween([name], usualFrom, end),
-        loadGoalBook(settings, calendar, day, user.id),
-        changeMoments(name, usualFrom, start),
-        dayChanges(name, start, end),
+        loadGoalBook(settings, calendar, to, user.id),
+        single ? changeKeys(name, usualFrom, start) : [],
+        single ? dayChanges(name, start, end) : [],
+        single ? [] : changeKeys(name, start, end, CHANGES_COUNTED),
         signIns(name, start, end),
-        workOf([name], day, day, clock),
+        workOf([name], from, to, clock),
         isToday ? tasksOf(name, now, viewer) : [],
-        isToday ? nowRows([user], viewer, settings, clock, calendar).then((rows) => rows[0] ?? null) : null,
+        to === today ? nowRows([user], viewer, settings, clock, calendar).then((rows) => rows[0] ?? null) : null,
     ]);
 
     const busy = tookPlace(busyAll, now);
-    const busyToday = busy.filter((one) => one.from >= start);
+    const busyThen = busy.filter((one) => one.from >= start);
     const emails = emailsAll.filter((one) => one.at >= start);
+    const followUps = followUpsAll.filter((at) => at >= start);
     const visits = visitsOf(spans);
     const time = timeByRecord(spans).slice(0, RECORDS_SHOWN);
+    const open = single ? openOf(spans) : [];
+
+    // What they did one by one: all of one day, the newest of several.
+    const changeTimes = (single ? changesOfDay : changesOfDays).map((row) => row.createdAt);
+    const times = [...changeTimes, ...visits.map((one) => one.from), ...busyThen.map((one) => one.from), ...emails.map((one) => one.at), ...logins.map((one) => one.createdAt)].sort((a, b) => b.getTime() - a.getTime());
+    const tellFrom = single ? start : (times[MOMENTS_TOLD - 1] ?? start);
+    const told = {
+        changes: single ? changesOfDay : await changesById(changesOfDays.filter((row) => row.createdAt >= tellFrom).map((row) => row.id)),
+        visits: visits.filter((one) => one.from >= tellFrom),
+        busy: busyThen.filter((one) => one.from >= tellFrom),
+        emails: emails.filter((one) => one.at >= tellFrom),
+        logins: logins.filter((one) => one.createdAt >= tellFrom),
+    };
     const [names, changes] = await Promise.all([
-        recordNames([...busyToday.map((one) => ({ module: 'activities', id: one.activityId })), ...emails.flatMap(({ record }) => (record ? [record] : [])), ...visits, ...time], viewer),
-        presentEvents(changeRows, viewer),
+        recordNames(
+            [
+                ...busyThen.map((one) => ({ module: 'activities', id: one.activityId })),
+                ...told.emails.flatMap(({ record }) => (record ? [record] : [])),
+                ...told.visits,
+                ...time,
+                ...open.flatMap(({ module, id }) => (id ? [{ module, id }] : [])),
+            ],
+            viewer,
+        ),
+        presentEvents(told.changes, viewer),
     ]);
 
     // Usual: the same count on the working days before, for today only up to this time of day.
     const until = isToday ? instantToZonedWallClock(now, timeZone).slice(11, 16) : null;
-    const counted = (moments: readonly Date[]) => countByDay(moments, timeZone, until);
+    const counted = (moments: readonly Date[], upTo: string | null) => countByDay(moments, timeZone, upTo);
+    const isCall = (one: Busy) => one.kind === 'call';
+    const began = (which: readonly Busy[]) => which.map((one) => one.from);
     const was = {
-        calls: counted(busy.filter((one) => one.kind === 'call').map((one) => one.from)),
-        meetings: counted(busy.filter((one) => one.kind !== 'call').map((one) => one.from)),
-        followUps: counted(followUpsAll),
-        emails: counted(emailsAll.map((one) => one.at)),
-        changes: counted(changesBefore),
+        calls: counted(began(busy.filter(isCall)), until),
+        meetings: counted(began(busy.filter((one) => !isCall(one))), until),
+        followUps: counted(followUpsAll, until),
+        emails: counted(emailsAll.map((one) => one.at), until),
+        changes: counted(changesBefore.map((row) => row.createdAt), until),
     };
+    const did = {
+        calls: counted(began(busyThen.filter(isCall)), null),
+        meetings: counted(began(busyThen.filter((one) => !isCall(one))), null),
+        followUps: counted(followUps, null),
+        emails: counted(emails.map((one) => one.at), null),
+        changes: counted(changeTimes, null),
+    };
+    const sum = (counts: ReadonlyMap<string, number>) => [...counts.values()].reduce((all, count) => all + count, 0);
+
     const totalsOn = new Map(totals.map((row) => [row.day, row]));
     // A day nothing is known of is a day off.
     const known = before.filter((one) => totalsOn.has(one) || Object.values(was).some((counts) => counts.has(one)));
-    const figure = (value: number, counts: Map<string, number>): PulseFigure => ({ value, usual: usualOf(known.map((one) => counts.get(one) ?? 0)) });
+    const figure = (key: keyof typeof did): PulseFigure => ({ value: sum(did[key]), usual: usualOf(known.map((one) => was[key].get(one) ?? 0)) });
     const activeOn = (one: string) => totalsOn.get(one)?.activeSeconds ?? 0;
-    const asked = goals(user, day, activeOn(day) > 0);
-    const withGoal = (key: PulseGoalKey, value: number): PulseGoalFigure => ({ ...figure(value, was[key]), goal: asked.get(key) ?? null });
-    const theirs = totalsOn.get(day);
-    const due = work.get(name.trim().toLowerCase());
-    const on = due?.days.get(day);
+    const days = daysOf(period);
+    const asked = days.map((day) => goals(user, day, activeOn(day) > 0));
+    const withGoal = (key: PulseGoalKey): PulseGoalFigure => ({ ...figure(key), goal: asked.reduce((all, day) => all + (day.get(key) ?? 0), 0) || null });
+    const theirs = days.flatMap((day) => totalsOn.get(day) ?? []);
+    const theirWork = work.get(name.trim().toLowerCase());
+
+    const spansOn = Map.groupBy(spans, (span) => span.day);
+    const busyOn = Map.groupBy(busyThen, (one) => zonedDayOf(one.from, timeZone));
+    const didOn = (day: string) => Object.values(did).some((counts) => counts.has(day));
+    const endOf = (one: Busy) => (one.to < now ? one.to : now).toISOString();
+    const rows = days
+        .filter((day) => single || isBusinessDay(calendar, day) || totalsOn.has(day) || didOn(day))
+        .reverse()
+        .map((day): PulseDayRow => {
+            const stretches = [
+                ...stretchesOf(spansOn.get(day) ?? []),
+                ...(busyOn.get(day) ?? []).map((one) => ({ from: one.from.toISOString(), to: endOf(one), kind: 'busy' as const, label: names('activities', one.activityId).name })),
+            ];
+            // The graph of one day has a place for everything that happened on it, the newest first; a line of several only for the stretches.
+            const at = single ? times : [];
+            return {
+                day,
+                workday: isBusinessDay(calendar, day),
+                hours: hoursOf(calendar, day, [...stretches, ...(at.length ? [{ from: at.at(-1)!.toISOString(), to: at[0].toISOString() }] : [])]),
+                stretches,
+                activeSeconds: activeOn(day),
+                calls: withBusy ? (did.calls.get(day) ?? 0) : null,
+                meetings: withBusy ? (did.meetings.get(day) ?? 0) : null,
+                followUps: did.followUps.get(day) ?? 0,
+                emails: did.emails.get(day) ?? 0,
+                changes: did.changes.get(day) ?? 0,
+            };
+        });
 
     const moments: PulseMoment[] = [
         ...changes.map(({ id, at, action, summary, record }) => moment('change', id, new Date(at), { action, text: summary, record })),
-        ...visits.map((visit) => moment('open', `${visit.id}@${visit.from.getTime()}`, visit.from, { to: visit.to.toISOString(), record: names(visit.module, visit.id) })),
-        ...busyToday.map(busyMoment(names, now)),
-        ...emails.map(({ id, at, subject, fromCrm, record }) => {
+        ...told.visits.map((visit) => moment('open', `${visit.id}@${visit.from.getTime()}`, visit.from, { to: visit.to.toISOString(), record: names(visit.module, visit.id) })),
+        ...told.busy.map(busyMoment(names, now)),
+        ...told.emails.map(({ id, at, subject, fromCrm, record }) => {
             const shown = record && names(record.module, record.id);
             return moment('email', id, at, { text: fromCrm && shown?.id ? subject : null, record: shown });
         }),
-        ...logins.map((row) => moment('signin', String(row.id), row.createdAt)),
+        ...told.logins.map((row) => moment('signin', String(row.id), row.createdAt)),
     ].sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
 
-    const stretches = [
-        ...stretchesOf(spans),
-        ...busyToday.map((one) => ({ from: one.from.toISOString(), to: (one.to < now ? one.to : now).toISOString(), kind: 'busy' as const, label: names('activities', one.activityId).name })),
-    ];
+    const modules = new Map<string, number>();
+    for (const day of theirs) for (const [module, seconds] of Object.entries(day.modules)) modules.set(module, (modules.get(module) ?? 0) + seconds);
     return {
         asOf: now.toISOString(),
         today,
-        day,
-        workday: isBusinessDay(calendar, day),
-        hours: hoursOf(calendar, day, [...stretches, ...moments.map(({ at, to }) => ({ from: at, to: to ?? at }))]),
+        period,
         person: user.person,
         detailsFrom: addDays(today, -settings.keep.detailDays),
         firstDay,
         now: nowRow,
-        stretches,
+        rows: single ? rows : alongSameHours(rows, timeZone),
+        open: open.map(({ module, id, from: opened, to: left }) => ({ from: opened.toISOString(), to: left.toISOString(), module, record: id === null ? null : names(module, id) })),
         moments,
-        calls: withBusy ? withGoal('calls', busyToday.filter((one) => one.kind === 'call').length) : null,
-        meetings: withBusy ? withGoal('meetings', busyToday.filter((one) => one.kind !== 'call').length) : null,
-        followUps: withGoal('followUps', followUpsAll.filter((at) => at >= start).length),
-        emails: figure(emails.length, was.emails),
-        changes: figure(changes.length, was.changes),
+        momentsTotal: times.length,
+        calls: withBusy ? withGoal('calls') : null,
+        meetings: withBusy ? withGoal('meetings') : null,
+        followUps: withGoal('followUps'),
+        emails: figure('emails'),
+        changes: figure('changes'),
         activeSeconds: {
-            value: activeOn(day),
+            value: theirs.reduce((all, day) => all + day.activeSeconds, 0),
             usual: usualOf(before.flatMap((one) => (totalsOn.has(one) ? [until ? activeUntil(totalsOn.get(one)!.hours, until) : activeOn(one)] : []))),
         },
-        recordsOpened: theirs?.recordsOpened ?? 0,
-        due: isToday ? { total: on?.total ?? 0, done: on?.done ?? 0, late: due?.late ?? 0 } : { total: on?.total ?? 0, done: on?.onTime ?? 0, late: (on?.total ?? 0) - (on?.onTime ?? 0) },
+        recordsOpened: theirs.reduce((all, day) => all + day.recordsOpened, 0),
+        due: isToday ? { ...dueOver(theirWork, days, today), late: theirWork?.late ?? 0 } : dueOver(theirWork, days, today),
         tasks,
-        modules: Object.entries(theirs?.modules ?? {})
-            .map(([module, value]) => ({ module, value }))
-            .sort((a, b) => b.value - a.value || a.module.localeCompare(b.module)),
+        modules: [...modules].map(([module, value]) => ({ module, value })).sort((a, b) => b.value - a.value || a.module.localeCompare(b.module)),
         records: time.map(({ module, id, seconds }) => ({ record: names(module, id), seconds })),
-        days: [...before.slice(-(CHART_DAYS - 1)), day].map((one) => ({ day: one, activeSeconds: activeOn(one) })),
+        days: single ? [...before.slice(-(CHART_DAYS - 1)), from].map((day) => ({ day, activeSeconds: activeOn(day) })) : [],
     };
 }

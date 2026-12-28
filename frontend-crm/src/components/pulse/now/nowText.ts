@@ -8,11 +8,11 @@ import { fmtShortDay } from '@/utils/formats';
 export type NowFilter = 'attention' | PulseNowRow['state'];
 
 export const FILTERS: readonly { key: NowFilter; label: string; short: string; tip: string }[] = [
-    { key: 'attention', label: 'Needs attention', short: 'Attention', tip: 'Not signed in, idle for long, a lot late, or often not done on time' },
-    { key: 'active', label: 'Active', short: 'Active', tip: 'Working in the CRM now' },
-    { key: 'idle', label: 'Idle', short: 'Idle', tip: 'The CRM is open, without a click or typing' },
-    { key: 'offline', label: 'Offline', short: 'Offline', tip: 'The CRM isn’t open' },
-    { key: 'leave', label: 'On leave', short: 'Leave', tip: 'On leave or out of office' },
+    { key: 'attention', label: 'Needs attention', short: 'Attention', tip: 'Not signed in yet, idle for long, a lot of late work, or work often not done on time' },
+    { key: 'active', label: 'Active', short: 'Active', tip: 'Using the CRM right now: clicking, typing or scrolling' },
+    { key: 'idle', label: 'Idle', short: 'Idle', tip: 'The CRM is open, but nobody is clicking or typing' },
+    { key: 'offline', label: 'Offline', short: 'Offline', tip: 'The CRM is closed, or the computer is asleep' },
+    { key: 'leave', label: 'On leave', short: 'Leave', tip: 'On leave or out of office today' },
 ];
 
 export const isIn = (filter: NowFilter | null) => (row: PulseNowRow) => filter === null || (filter === 'attention' ? row.flags.length > 0 : row.state === filter);
@@ -62,4 +62,5 @@ export const stripOf = (row: PulseNowRow, { hours, asOf }: { hours: PulseHours; 
     now: asOf,
     idleSince: row.flags.includes('idle') ? row.since : null,
     missing: row.flags.includes('missing'),
+    away: row.state === 'leave',
 });

@@ -3,59 +3,77 @@
 import { Box } from '@mui/material';
 import { AppToast } from '@/components/common/AppToast';
 import { dash, staleSx, surface, type } from '@/components/dashboards/kit/dash';
+import { plural } from '@/components/dashboards/kit/numbers';
 import { errorMessage } from '@/components/settings/form-customization/builderUi';
 import { useRemindPerson } from '@/hooks/queries/usePulse';
 import type { PulseFigure, PulseGoalFigure, PulseGoalKey, PulsePersonDay } from '@/types/pulseScreens.types';
 import { fmtShortDay } from '@/utils/formats';
 import { DueTile } from '../kit/DueTile';
 import { FigureTile, figureTilesSx } from '../kit/FigureTile';
-import { GOAL_LABELS } from '../kit/goals';
+import { GOAL_COUNTS, GOAL_LABELS } from '../kit/goals';
 import { DayFeed } from './DayFeed';
 import { DayTasks } from './DayTasks';
 import { WhereTimeWent, LastDays } from './DayTime';
-import { DayTimeline } from './DayTimeline';
+import { DayGraph } from './DayGraph';
+import { DaysGraph, type DaysGraphProps } from './DaysGraph';
+
+/** An average: whole numbers from ten up, a digit after the point below. */
+const averageText = (value: number) => String(value >= 10 ? Math.round(value) : Math.round(value * 10) / 10);
 
 export interface PersonDayProps {
     data: PulsePersonDay;
-    /** The day of another date is being read. */
+    /** Other days are being read. */
     stale: boolean;
+    /** Where one of several days opens. */
+    openDay: DaysGraphProps['open'];
     /** One's own day, in My Profile: nobody to remind. */
     own?: boolean;
 }
 
-/** One person's day (CRM-689): what they got done beside their usual, the day along its hours, and what is left of it. */
-export function PersonDay({ data, stale, own = false }: PersonDayProps) {
-    const { person, day, today, detailsFrom, calls, meetings, followUps, emails, changes, recordsOpened, due, tasks, moments, modules, records, days, activeSeconds } = data;
+/**
+ * What one person did on a day (CRM-689): what they got done beside their usual, the day along its hours, and what is left
+ * of it. Or on several (CRM-725): the same added up, and each day along its hours.
+ */
+export function PersonDay({ data, stale, openDay, own = false }: PersonDayProps) {
+    const { person, period, today, detailsFrom, calls, meetings, followUps, emails, changes, recordsOpened, due, tasks, rows, modules, records, days, activeSeconds } = data;
     const remind = useRemindPerson();
-    const isToday = day === today;
-    const usual = isToday ? 'Usual by this time of day' : 'Usual on a working day';
-    const figure = ({ value, usual: typical }: PulseFigure) => ({ value, note: typical === null ? '' : `usual ${typical}`, tip: usual });
-    // With a goal the tile is about that; what is usual goes into its tooltip.
-    const goalTile = (key: PulseGoalKey, one: PulseGoalFigure, counts = '') => {
-        const { goal, usual: typical, value } = one;
-        const lines = goal === null ? [usual] : [`Goal of the day: ${goal}`, ...(typical === null ? [] : [`${usual}: ${typical}`])];
-        return <FigureTile label={GOAL_LABELS[key]} {...figure(one)} {...(goal !== null && { note: `of ${goal}`, reached: value / goal })} tip={[...(counts ? [counts] : []), ...lines].join('\n')} />;
+    const single = period.from === period.to;
+    const isToday = single && period.to === today;
+    const workdays = rows.filter((row) => row.workday).length || rows.length;
+    /** What a number is compared with, short on the tile and in full in its tooltip. */
+    const compared = ({ value, usual }: PulseFigure): { note: string; tip: string } => {
+        if (!single) return workdays > 1 ? { note: `${averageText(value / workdays)} a day`, tip: `About ${averageText(value / workdays)} a day over ${plural(workdays, 'working day')}` } : { note: '', tip: '' };
+        return usual === null ? { note: '', tip: '' } : { note: `usual ${usual}`, tip: `Usual: ${usual}, the average of the working days before${isToday ? ', up to this time of day' : ''}` };
     };
+    // With a goal the tile is about that; what it is compared with goes into its tooltip.
+    const tile = (label: string, one: PulseFigure, counts: string, goal: number | null = null) => {
+        const { note, tip } = compared(one);
+        const { value } = one;
+        return <FigureTile label={label} value={value} {...(goal === null ? { note } : { note: `goal ${goal}`, reached: value / goal })} tip={[counts, goal === null ? '' : `Goal: ${goal}${single ? '' : ', the days’ goals added up'}`, tip].filter(Boolean).join('\n')} />;
+    };
+    const goalTile = (key: PulseGoalKey, one: PulseGoalFigure) => tile(GOAL_LABELS[key], one, GOAL_COUNTS[key], one.goal);
     return (
         <>
             <Box sx={{ ...surface, display: 'flex', flexWrap: 'wrap', overflow: 'hidden', ...staleSx(stale) }}>
                 <Box sx={{ flex: '5 1 480px', minWidth: 0, ...figureTilesSx }}>
                     {calls && goalTile('calls', calls)}
-                    {meetings && goalTile('meetings', meetings, 'Visits too')}
-                    {goalTile('followUps', followUps, 'Made on leads and opportunities')}
-                    <FigureTile label="Emails" {...figure(emails)} />
-                    <FigureTile label="Changes" value={changes.value} note={`${recordsOpened} opened`} tip={`Records changed and opened${changes.usual === null ? '' : `\nUsually ${changes.usual} changes ${isToday ? 'by this time' : 'a day'}`}`} />
+                    {meetings && goalTile('meetings', meetings)}
+                    {goalTile('followUps', followUps)}
+                    {tile('Emails sent', emails, 'Emails sent from the CRM and from the connected mailbox')}
+                    {tile('Changes made', changes, `Records created, edited or moved to another stage\n${plural(recordsOpened, 'record')} opened`)}
                 </Box>
-                <DueTile due={due} isToday={isToday} sx={{ borderTop: { xs: `1px solid ${dash.line}`, lg: 0 } }} />
+                <DueTile due={due} when={isToday ? 'today' : single ? 'day' : 'days'} sx={{ borderTop: { xs: `1px solid ${dash.line}`, lg: 0 } }} />
             </Box>
-            {day < detailsFrom ? (
+            {!single ? (
+                <DaysGraph key={`${period.from}${period.to}`} data={data} stale={stale} open={openDay} />
+            ) : period.to < detailsFrom ? (
                 <Box sx={{ ...surface, p: '14px 18px', ...type.label }}>The details of days before {fmtShortDay(detailsFrom, { weekday: true })} are deleted. Only the totals are left.</Box>
             ) : (
-                <DayTimeline data={data} stale={stale} />
+                <DayGraph key={period.to} data={data} stale={stale} />
             )}
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: { xs: '12px', md: '14px' } }}>
                 <Box sx={{ flex: '999 1 560px', minWidth: 0, maxWidth: '100%' }}>
-                    <DayFeed key={day} moments={moments} own={own} stale={stale} />
+                    <DayFeed key={`${period.from}${period.to}`} data={data} own={own} stale={stale} />
                 </Box>
                 <Box sx={{ flex: '1 1 380px', minWidth: 0, maxWidth: '100%', display: 'flex', flexDirection: 'column', gap: { xs: '12px', md: '14px' } }}>
                     {isToday && (
@@ -67,7 +85,7 @@ export function PersonDay({ data, stale, own = false }: PersonDayProps) {
                         />
                     )}
                     <WhereTimeWent modules={modules} records={records} activeSeconds={activeSeconds.value} stale={stale} />
-                    <LastDays days={days} today={today} stale={stale} />
+                    {single && <LastDays days={days} today={today} stale={stale} />}
                 </Box>
             </Box>
             <AppToast open={remind.isError} severity="error" message={errorMessage(remind.error, 'Couldn’t send the reminder.')} onClose={remind.reset} />

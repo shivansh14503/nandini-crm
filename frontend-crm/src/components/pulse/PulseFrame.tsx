@@ -6,7 +6,7 @@ import { Box } from '@mui/material';
 import { dash, ellipsis, focusRing, HOVER, pressedSx, stillSx, surface, tint, type, type Sx } from '@/components/dashboards/kit/dash';
 import { PulseIcon } from './PulseIcon';
 import { PulseShell } from './PulseShell';
-import { isAdminTab, pulseHref, TAB_LABELS, type PulseTab } from './tabs';
+import { isAdminTab, pulseHref, TAB_HINTS, TAB_LABELS, type PulseTab } from './tabs';
 
 export interface PulseFrameProps {
     /** The tabs the person may open. */
@@ -40,6 +40,9 @@ export function PulseFrame({ tabs, open, team = null, actions, children }: Pulse
                     ))}
                 </Box>
                 {actions && <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: '8px', ml: 'auto', minWidth: 0, maxWidth: '100%', width: { xs: '100%', md: 'auto' } }}>{actions}</Box>}
+                <Box component="p" sx={{ m: 0, width: '100%', ...type.label }}>
+                    {TAB_HINTS[open]}
+                </Box>
             </Box>
             {children}
         </PulseShell>

@@ -1,11 +1,22 @@
 import { ROUTES } from '@/config/constants';
 import type { PulseMe } from '@/types/pulse.types';
+import type { PulseDays } from '@/types/pulseScreens.types';
 
 /** The tabs of the Pulse page, in order. */
 export const PULSE_TABS = ['now', 'team', 'usage', 'neglected', 'views', 'settings'] as const;
 export type PulseTab = (typeof PULSE_TABS)[number];
 
 export const TAB_LABELS: Record<PulseTab, string> = { now: 'Right now', team: 'Team', usage: 'CRM usage', neglected: 'Neglected', views: 'View log', settings: 'Settings' };
+
+/** What each tab tells, in a line under its name. */
+export const TAB_HINTS: Record<PulseTab, string> = {
+    now: 'Who is using the CRM at this moment, what they have open, and who may need help.',
+    team: 'What each person got done on the days you pick, and how much of it was on time.',
+    usage: 'How much people use the CRM, and which modules nobody opens.',
+    neglected: 'Open leads and opportunities that nobody has touched for a while, and whose they are.',
+    views: 'Who looked at whose activity in Pulse, and when.',
+    settings: 'What Pulse records, who counts as needing attention, and how long it is all kept.',
+};
 
 /** The periods of the Team and CRM usage tabs (backend `daysQuerySchema`). */
 export const TEAM_PERIODS = ['this_week', 'last_week', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'custom'] as const;
@@ -49,8 +60,16 @@ export const isAdminTab = (tab: PulseTab): boolean => ADMIN_TABS.includes(tab);
 /** The tabs a person may open: those about people for who sees anybody, the others for who holds the admin area Pulse. */
 export const tabsFor = ({ sees, manages }: PulseMe): readonly PulseTab[] => PULSE_TABS.filter((tab) => (isAdminTab(tab) ? manages : sees !== 'nobody'));
 
-/** The address of one person's day; `back` is the query (`pulseQuery`) of the screen it was opened from. */
-export function personHref(username: string, { date = null, back = null }: { date?: string | null; back?: string | null } = {}): string {
-    const params = new URLSearchParams({ ...(date ? { date } : {}), ...(back ? { back } : {}) }).toString();
+/** The days in the address of a person's page: `date=` one, `from=&to=` several; null = today. */
+export function personDaysOf(params: Pick<URLSearchParams, 'get'>): PulseDays | null {
+    const [date, from, to] = [params.get('date'), params.get('from'), params.get('to')];
+    if (isDay(from) && isDay(to) && from <= to) return { from, to };
+    return isDay(date) ? { from: date, to: date } : null;
+}
+
+/** The address of what one person did on some days, today by default; `back` is the query (`pulseQuery`) of the screen it was opened from. */
+export function personHref(username: string, { days = null, back = null }: { days?: PulseDays | null; back?: string | null } = {}): string {
+    const query: Record<string, string> = days === null ? {} : days.from === days.to ? { date: days.from } : { from: days.from, to: days.to };
+    const params = new URLSearchParams({ ...query, ...(back ? { back } : {}) }).toString();
     return `${ROUTES.PULSE}/${encodeURIComponent(username)}${params ? `?${params}` : ''}`;
 }

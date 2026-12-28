@@ -4,7 +4,6 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Box, useMediaQuery, useTheme } from '@mui/material';
 import { AppToast } from '@/components/common/AppToast';
-import { LegendItem, Swatch } from '@/components/dashboards/kit/Card';
 import { dash, type } from '@/components/dashboards/kit/dash';
 import { FilterChip } from '@/components/dashboards/kit/FilterChip';
 import { FailNote, GhostCard } from '@/components/dashboards/kit/States';
@@ -14,7 +13,7 @@ import { NOW_REFRESH_MS, usePulseNow, useRemindPerson } from '@/hooks/queries/us
 import type { PulseMe } from '@/types/pulse.types';
 import type { PulseNow } from '@/types/pulseScreens.types';
 import { ModuleBars } from '../kit/Bars';
-import { stripMarks } from '../kit/DayStrip';
+import { StripLegend } from '../kit/DayStrip';
 import { LivePill, TeamPill } from '../kit/pills';
 import { PulseCard } from '../kit/PulseCard';
 import { clockOf } from '../kit/time';
@@ -75,16 +74,13 @@ function Everyone({ data, team, stale }: { data: PulseNow; team: string | null; 
             <NowTiles people={data.people} filter={filter} onFilter={setFilter} />
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: { xs: '12px', md: '14px' } }}>
                 <PulseCard
-                    title="Today"
+                    title="Everyone today"
+                    hint="A line for each person. The bar is their day so far: point at any part of it to see what it is."
                     stale={stale}
                     aside={
                         <>
                             {filter && <FilterChip label={FILTERS.find((one) => one.key === filter)!.label} onClear={() => setFilter(null)} />}
-                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '3px 13px' }}>
-                                <LegendItem mark={<Swatch sx={stripMarks.active} />}>Active</LegendItem>
-                                <LegendItem mark={<Swatch sx={stripMarks.busy} />}>Call, meeting or visit</LegendItem>
-                                <LegendItem mark={<Swatch sx={stripMarks.idle} />}>Idle</LegendItem>
-                            </Box>
+                            <StripLegend />
                         </>
                     }
                     sx={{ flex: '999 1 700px', maxWidth: '100%' }}
@@ -92,14 +88,14 @@ function Everyone({ data, team, stale }: { data: PulseNow; team: string | null; 
                     {rows.length > 0 ? (
                         <List data={data} rows={rows} self={user?.username ?? ''} back={pulseQuery('now', team)} sending={remind.isPending ? remind.variables.username : null} onRemind={(username) => remind.mutate({ username, record: null })} />
                     ) : (
-                        <Box sx={{ ...type.label, color: dash.muted, p: '22px 16px', textAlign: 'center' }}>{filter ? 'Nobody right now.' : 'Nobody reports to them.'}</Box>
+                        <Box sx={{ ...type.label, color: dash.muted, p: '22px 16px', textAlign: 'center' }}>{filter ? 'Nobody right now.' : 'Nobody reports to this manager.'}</Box>
                     )}
                 </PulseCard>
                 <Box sx={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: { xs: 'column', sm: 'row', lg: 'column' }, gap: { xs: '12px', md: '14px' }, '& > *': { flex: { sm: '1 1 0', lg: '0 0 auto' } } }}>
-                    <PulseCard title="In use now" stale={stale}>
+                    <PulseCard title="Open right now" hint="How many active people have each part of the CRM open." stale={stale}>
                         <ModuleBars rows={data.inUse} text={String} empty="Nobody is active." />
                     </PulseCard>
-                    <PulseCard title="Latest activity" stale={stale}>
+                    <PulseCard title="Latest changes" hint="The newest things people changed or added today." stale={stale}>
                         <LatestActivity events={data.latest} />
                     </PulseCard>
                 </Box>

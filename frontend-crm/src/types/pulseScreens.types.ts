@@ -137,7 +137,7 @@ export interface PulseNow {
     teams: PulseTeam[];
 }
 
-// ── One person's day ─────────────────────────────────────────────────────────
+// ── One person's days ────────────────────────────────────────────────────────
 
 export type PulseMomentKind = 'change' | 'open' | 'email' | 'signin' | PulseBusyKind;
 
@@ -155,7 +155,7 @@ export interface PulseMoment {
     record: PulseRecord | null;
 }
 
-/** A number of the day beside what is usual for the person; `usual` is null until there are enough days to tell. */
+/** A number beside what is usual for the person on a day; `usual` is null until there are enough days to tell. */
 export interface PulseFigure {
     value: number;
     usual: number | null;
@@ -163,7 +163,7 @@ export interface PulseFigure {
 
 /** One a daily goal can be set for. */
 export interface PulseGoalFigure extends PulseFigure {
-    /** The day's goal; null without one. */
+    /** The day's goal, or those of the days added up; null without one. */
     goal: number | null;
 }
 
@@ -179,23 +179,59 @@ export interface PulseTask {
     remindedAt: string | null;
 }
 
-export interface PulsePersonDay {
-    asOf: string;
-    today: string;
+/** What was open for a while: a record, or another page of the module. */
+export interface PulseOpen {
+    from: string;
+    to: string;
+    module: string;
+    /** Null for a page that shows no record. */
+    record: PulseRecord | null;
+}
+
+/** One day of a person along its hours, and what they got done on it. */
+export interface PulseDayRow {
     day: string;
     workday: boolean;
     hours: PulseHours;
+    /** Without any for a day whose details are deleted. */
+    stretches: PulseStretch[];
+    activeSeconds: number;
+    /** Null when Pulse leaves them out (a setting). Meetings count visits too. */
+    calls: number | null;
+    meetings: number | null;
+    followUps: number;
+    emails: number;
+    changes: number;
+}
+
+/** What one person did on a day, or on several. */
+export interface PulsePersonDay {
+    asOf: string;
+    today: string;
+    /** The days it is about, at most 92; one day when both are the same. */
+    period: PulseDays;
     person: PulsePerson;
     /** The details of days before this one are deleted: only how long they were active is left. */
     detailsFrom: string;
     /** The first day anything can be known of. */
     firstDay: string;
-    /** What they are doing now; null for another day than today. */
+    /** What they are doing now; null when the days are over. */
     now: PulseNowRow | null;
-    stretches: PulseStretch[];
-    /** The newest first. */
+    /**
+     * The days, the newest first: of several the working days and the days off with something on them, all along the same
+     * hours; one day always has its row.
+     */
+    rows: PulseDayRow[];
+    /** What was open when, in order; empty for several days. */
+    open: PulseOpen[];
+    /** The newest first; of several days only the last few hundred. */
     moments: PulseMoment[];
-    /** Usual = by this time of day, for today. Meetings count visits too; both null when Pulse leaves them out (a setting). */
+    /** How many there were. */
+    momentsTotal: number;
+    /**
+     * All added up over the days. Usual = by this time of day, for today; null for several days. Meetings count visits too;
+     * calls and meetings are null when Pulse leaves them out (a setting).
+     */
     calls: PulseGoalFigure | null;
     meetings: PulseGoalFigure | null;
     /** Made on leads and opportunities. */
@@ -203,15 +239,16 @@ export interface PulsePersonDay {
     emails: PulseFigure;
     changes: PulseFigure;
     activeSeconds: PulseFigure;
+    /** Each record once a day. */
     recordsOpened: number;
-    /** Today: done and late as they stand now. Another day: done on time, and late when they weren't. */
+    /** Today: done and late as they stand now. A day before: done on time, and late when they weren't. */
     due: PulseDue;
-    /** What is left of today, what is late first; empty for another day. */
+    /** What is left of today, what is late first; empty for other days than today alone. */
     tasks: PulseTask[];
     /** Active seconds by module, and by record. */
     modules: PulseShare[];
     records: { record: PulseRecord; seconds: number }[];
-    /** Active seconds on the last working days up to this one. */
+    /** Active seconds on the last working days up to the one asked for; empty for several days. */
     days: { day: string; activeSeconds: number }[];
 }
 

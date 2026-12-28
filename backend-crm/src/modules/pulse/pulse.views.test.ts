@@ -31,6 +31,8 @@ describe('the list of views', () => {
     it('says whose day was opened, by the name it had then when the person is gone', () => {
         const item = viewDto(row({ entityId: 'asha', changesJson: '{"screen":"day","name":"Asha Rao","day":"2026-12-24"}' }), nameOf);
         assert.deepEqual([item.screen, item.person?.name, item.from, item.to, item.people], ['day', 'Asha Rao', '2026-12-24', '2026-12-24', null]);
+        const several = viewDto(row({ entityId: 'asha', changesJson: '{"screen":"day","name":"Asha Rao","from":"2026-12-01","to":"2026-12-24"}' }), nameOf);
+        assert.deepEqual([several.from, several.to], ['2026-12-01', '2026-12-24']);
     });
 
     it('says how many people a screen showed, and whose team', () => {

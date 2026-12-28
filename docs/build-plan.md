@@ -1923,6 +1923,9 @@ Shivansh saw a Pulse screen in BizDarpan and asked for one here. Off until an ad
 - [x] One entry named Pulse in the admin panel; Settings and View log are its tabs (CRM-723, 2026-12-28).
 - [x] Nobody sees the activity of people above them: an admin never sees a Super Admin, nor anybody their own managers
       (CRM-724, 2026-12-28).
+- [x] A person's page covers one day or a range of days, picked in one calendar (CRM-725, 2026-12-28).
+- [x] The graph of a day says what was going on where it is pointed at, and names its gaps (CRM-726, 2026-12-28).
+- [x] Plain headings, descriptions, tooltips and legends on every Pulse screen (CRM-727, 2026-12-28).
 
 ### Phase 34 — Combined discount policy (epic CRM-696, 2026-12-24)
 

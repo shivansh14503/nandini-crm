@@ -17,12 +17,12 @@ const BY = [
     { key: 'records', label: 'Records' },
 ] as const satisfies readonly { key: By; label: string }[];
 
-/** The active time of a day by what it was spent on. */
+/** The active time by what it was spent on. */
 export function WhereTimeWent({ modules, records, activeSeconds, stale }: Pick<PulsePersonDay, 'modules' | 'records'> & { activeSeconds: number; stale: boolean }) {
     const [by, setBy] = useState<By>('modules');
-    const empty = by === 'modules' ? 'No active time on this day.' : 'No record was open on this day.';
+    const empty = by === 'modules' ? 'No active time.' : 'No record was open.';
     return (
-        <PulseCard title="Where the time went" stale={stale} aside={<Segmented label="Show time by" items={BY} value={by} onChange={setBy} />}>
+        <PulseCard title="Where the time went" hint="Active time by the part of the CRM, or the record, that was open." stale={stale} aside={<Segmented label="Show time by" items={BY} value={by} onChange={setBy} />}>
             {by === 'modules' ? (
                 <ModuleBars rows={modules} text={lengthText} total={activeSeconds} empty={empty} />
             ) : (
@@ -38,7 +38,7 @@ const CHART_HEIGHT = 84;
 export function LastDays({ days, today, stale }: Pick<PulsePersonDay, 'days' | 'today'> & { stale: boolean }) {
     const max = Math.max(...days.map((one) => one.activeSeconds), 1);
     return (
-        <PulseCard title={`Active time, last ${days.length} days`} stale={stale}>
+        <PulseCard title={`Active time, last ${days.length} working days`} hint="Hours spent using the CRM, day by day." stale={stale}>
             <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: '10px', p: '14px 16px 12px' }}>
                 {days.map(({ day, activeSeconds }) => {
                     const isToday = day === today;

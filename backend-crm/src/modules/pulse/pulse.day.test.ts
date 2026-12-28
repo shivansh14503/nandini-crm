@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { zonedWallClockToInstant } from '../../utils/zonedTime.js';
-import { activeUntil, countByDay, dayQuerySchema, timeByRecord, usualOf, visitsOf } from './pulse.day.js';
+import { activeUntil, alongSameHours, countByDay, dayQuerySchema, dueOver, openOf, timeByRecord, usualOf, visitsOf } from './pulse.day.js';
+import { assertDaysKept } from './pulse.days.js';
 import { withoutCopies, type SentEmail } from './pulse.emails.js';
 import type { Span } from './pulse.spans.js';
 
@@ -34,6 +35,40 @@ describe('timeByRecord', () => {
             { module: 'leads', id: 'L1', seconds: 420 },
             { module: 'tickets', id: 'L1', seconds: 60 },
         ]);
+    });
+});
+
+describe('openOf', () => {
+    it('tells what was open when, a record or only a page, idle or not', () => {
+        const open = openOf([span('10:00', '10:10', 'L1'), span('10:10', '10:20', 'L1', { state: 'idle' }), span('10:20', '10:25', null), span('10:25', '10:30', null, { page: '/leads/new' }), span('11:00', '11:05', null), span('11:05', '11:05', 'L2')]);
+        assert.deepEqual(
+            open.map(({ module, id, from, to }) => [module, id, from, to]),
+            [
+                ['leads', 'L1', at('10:00'), at('10:20')],
+                ['leads', null, at('10:20'), at('10:30')],
+                ['leads', null, at('11:00'), at('11:05')],
+            ],
+        );
+    });
+});
+
+describe('several days', () => {
+    it('go along the same hours, from the earliest to the latest of any', () => {
+        const row = (day: string, from: string, to: string) => ({ day, hours: { from: at(from, day).toISOString(), to: at(to, day).toISOString() } });
+        assert.deepEqual(alongSameHours([row('2026-12-24', '09:00', '21:00'), row('2026-12-23', '07:00', '19:00')], TZ), [row('2026-12-24', '07:00', '21:00'), row('2026-12-23', '07:00', '21:00')]);
+        assert.deepEqual(alongSameHours([], TZ), []);
+    });
+    it('add up what was due: on time or not for a day that is over, done by now for today', () => {
+        const work = { late: 9, days: new Map([['2026-12-22', { total: 4, done: 3, onTime: 1 }], ['2026-12-24', { total: 5, done: 2, onTime: 2 }]]) };
+        const days = ['2026-12-22', '2026-12-23', '2026-12-24'];
+        assert.deepEqual(dueOver(work, days, '2026-12-24'), { total: 9, done: 3, late: 3 });
+        assert.deepEqual(dueOver(work, days, '2026-12-25'), { total: 9, done: 3, late: 6 });
+        assert.deepEqual(dueOver(undefined, days, '2026-12-24'), { total: 0, done: 0, late: 0 });
+    });
+    it('are at most 92, not to come and still kept', () => {
+        const kept = (from: string, to: string) => () => assertDaysKept({ from, to }, '2026-01-01', '2026-12-24');
+        assert.doesNotThrow(kept('2026-09-24', '2026-12-24'));
+        for (const refused of [kept('2026-09-23', '2026-12-24'), kept('2026-12-25', '2026-12-25'), kept('2025-12-31', '2026-01-02')]) assert.throws(refused, { statusCode: 400 });
     });
 });
 
@@ -73,5 +108,9 @@ describe('dayQuerySchema', () => {
         assert.deepEqual(dayQuerySchema.parse({ date: '2026-12-24' }), { date: '2026-12-24' });
         assert.equal(dayQuerySchema.safeParse({ date: '2026-02-30' }).success, false);
         assert.equal(dayQuerySchema.safeParse({ date: 'today' }).success, false);
+    });
+    it('takes several days with the first before the last', () => {
+        assert.equal(dayQuerySchema.safeParse({ from: '2026-12-21', to: '2026-12-24' }).success, true);
+        for (const bad of [{ from: '2026-12-21' }, { to: '2026-12-24' }, { from: '2026-12-24', to: '2026-12-21' }]) assert.equal(dayQuerySchema.safeParse(bad).success, false);
     });
 });

@@ -63,7 +63,7 @@ export function TeamTab({ tabs, me, team, period }: TeamTabProps) {
             }
         >
             {isError && <FailNote onRetry={() => void refetch()}>{errorMessage(error, 'Couldn’t read the team’s work.')}</FailNote>}
-            {data && !isError && data.people.length === 0 && <Box sx={{ ...surface, ...type.label, color: dash.muted, p: '22px 16px', textAlign: 'center' }}>Nobody reports to them.</Box>}
+            {data && !isError && data.people.length === 0 && <Box sx={{ ...surface, ...type.label, color: dash.muted, p: '22px 16px', textAlign: 'center' }}>Nobody reports to this manager.</Box>}
             {data && !isError && data.people.length > 0 && (
                 <>
                     <TeamTiles data={data} stale={stale} />
@@ -72,7 +72,7 @@ export function TeamTab({ tabs, me, team, period }: TeamTabProps) {
                         <Box sx={{ flex: '3 1 480px' }}>
                             <ActiveByHour byHour={data.byHour} stale={stale} />
                         </Box>
-                        <PulseCard title="Where the time went" stale={stale} sx={{ flex: '2 1 340px' }}>
+                        <PulseCard title="Where the time went" hint="Everybody’s active time by the part of the CRM that was open." stale={stale} sx={{ flex: '2 1 340px' }}>
                             <ModuleBars rows={data.modules} text={lengthText} total={data.modules.reduce((sum, row) => sum + row.value, 0)} empty="Nobody was active." />
                         </PulseCard>
                     </Box>

@@ -5,6 +5,9 @@ import { minutesText, shiftDay } from '@/components/dashboards/kit/numbers';
 
 const wallOf = (iso: string) => businessWallClock(iso) ?? '';
 
+/** The business day a moment falls on. */
+export const dayOf = (iso: string): string => wallOf(iso).slice(0, 10);
+
 /** `3:24 PM`. */
 export const clockOf = (iso: string): string => {
     const wall = wallOf(iso);
@@ -28,7 +31,7 @@ export function agoText(since: string, now: string): string | null {
 
 /** `3:24 PM`, `yesterday, 6:42 PM`, `Fri 19 Dec, 6:42 PM`: a moment as said on `today`. */
 export function momentText(iso: string, today: string): string {
-    const day = wallOf(iso).slice(0, 10);
+    const day = dayOf(iso);
     if (day === today) return clockOf(iso);
     return `${day === shiftDay(today, -1) ? 'yesterday' : fmtShortDay(day, { weekday: true })}, ${clockOf(iso)}`;
 }

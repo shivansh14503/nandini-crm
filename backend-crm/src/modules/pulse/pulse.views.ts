@@ -23,11 +23,11 @@ const SEVERAL = '*';
 /** The screens about several people. */
 const SEVERAL_SCREENS = ['now', 'team', 'usage', 'neglected'] as const;
 
-/** What was opened. `day` = one person's day. */
+/** What was opened. `day` = one person's day, or several of them. */
 export type PulseScreenView =
     | { screen: 'now' | 'neglected'; team: string | null; people: number }
     | { screen: 'team' | 'usage'; team: string | null; people: number; from: string; to: string }
-    | { screen: 'day'; person: { username: string; name: string }; day: string };
+    | { screen: 'day'; person: { username: string; name: string }; from: string; to: string };
 
 /** Asking for the same again within this long is still the same visit: an open Right now asks each 30 seconds. */
 export const VISIT_SECONDS = 30 * 60;
@@ -60,14 +60,14 @@ async function beginsVisit(key: string): Promise<boolean> {
 export async function noteView(viewer: AuthUser, view: PulseScreenView): Promise<void> {
     if (view.screen !== 'day' && view.people === 0) return;
     // Not how many people there are: that changes during a visit.
-    const what = view.screen === 'day' ? [view.person.username, view.day] : [view.team, ...('from' in view ? [view.from, view.to] : [])];
+    const what = [view.screen === 'day' ? view.person.username : view.team, ...('from' in view ? [view.from, view.to] : [])];
     if (!(await beginsVisit(`pulse:view:${JSON.stringify([viewer.id, currentAuditOrigin()?.impersonatedBy ?? null, view.screen, ...what])}`))) return;
     await auditService.enqueue({
         entityType: PULSE_VIEW_ENTITY,
         entityId: view.screen === 'day' ? view.person.username : SEVERAL,
         action: 'VIEW',
         changedBy: viewer.username,
-        changes: view.screen === 'day' ? { screen: view.screen, name: view.person.name, day: view.day } : view,
+        changes: view.screen === 'day' ? { screen: view.screen, name: view.person.name, from: view.from, to: view.to } : view,
     });
 }
 
@@ -138,6 +138,8 @@ export function viewDto(row: ViewRow, nameOf: (username: string, name?: string |
     const isFile = row.entityType !== PULSE_VIEW_ENTITY;
     const screen = isFile ? 'export' : SEVERAL_SCREENS.find((one) => one === c.screen) ?? 'day';
     const team = text(c.team);
+    // One person's day was written down as `day` once.
+    const day = text(c.day);
     return {
         id: String(row.id),
         at: row.createdAt.toISOString(),
@@ -148,8 +150,8 @@ export function viewDto(row: ViewRow, nameOf: (username: string, name?: string |
         team: team ? nameOf(team) : null,
         people: count(c.people),
         rows: isFile ? count(c.rows) : null,
-        from: text(c.from) ?? text(c.day),
-        to: text(c.to) ?? text(c.day),
+        from: text(c.from) ?? day,
+        to: text(c.to) ?? day,
         ipAddress: row.ipAddress,
     };
 }
