@@ -72,9 +72,19 @@ export async function lastTalks({ id, clock }: Pick<Customer, 'id' | 'clock'>, c
     return { last: rows[0] ?? null, byContact: new Map(rows.flatMap((row) => (row.contactId ? [[row.contactId, row] as const] : []))) };
 }
 
+const EVERY_ORGANIZATION = Prisma.sql`SELECT [g].[id] FROM [dbo].[Organization] AS [g] WHERE [g].[isDeleted] = 0`;
+
+/** Who of ours talked with which organization since `from`: how often since `recently`, and when last. `owner` is as stored. */
+export const talkers = ({ now }: Pick<Clock, 'now'>, configs: Configs, from: Date, recently: Date): Promise<{ organizationId: string; owner: string; recent: number; last: Date }[]> =>
+    prisma.$queryRaw(Prisma.sql`
+        SELECT [r].[organizationId], [r].[owner], COUNT(DISTINCT CASE WHEN [r].[at] >= ${recently} THEN [r].[module] + ':' + [r].[id] END) AS [recent], MAX([r].[at]) AS [last]
+        FROM (${talkRows(EVERY_ORGANIZATION, configs)}) AS [r]
+        WHERE [r].[at] >= ${from} AND [r].[at] <= ${now} AND [r].[owner] <> ''
+        GROUP BY [r].[organizationId], [r].[owner]`);
+
 /** The business day of the last talk with each organization that had one, or with one of them, and with each person there. */
 export async function talkDays(clock: Clock, configs: Configs, only?: string): Promise<Map<string, { last: string; byContact: Map<string, string> }>> {
-    const organizations = only === undefined ? Prisma.sql`SELECT [g].[id] FROM [dbo].[Organization] AS [g] WHERE [g].[isDeleted] = 0` : Prisma.sql`${only}`;
+    const organizations = only === undefined ? EVERY_ORGANIZATION : Prisma.sql`${only}`;
     const rows = await prisma.$queryRaw<{ organizationId: string; contactId: string | null; at: Date }[]>(Prisma.sql`
         SELECT [r].[organizationId], [r].[contactId], MAX([r].[at]) AS [at]
         FROM (${talkRows(organizations, configs)}) AS [r]

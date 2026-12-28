@@ -83,6 +83,10 @@ export const ROUTES = {
     /** Pulse (CRM-685): who is using what, one person's day, the team's work, and its settings (`?tab=now|team|settings`). */
     PULSE: '/pulse',
     PULSE_SETTINGS: '/pulse?tab=settings',
+    /** Employee 360 (CRM-744): the people whose work the user looks after, one of them on a page, and the user's own. */
+    EMPLOYEES: '/employees',
+    EMPLOYEE: (username: string) => `/employees/${encodeURIComponent(username)}`,
+    MY_360: '/my-360',
     /** My Profile (any signed-in user); `?tab=notifications` / `?tab=connected-accounts` / `?tab=security` open those tabs. */
     PROFILE: '/profile',
     PROFILE_SECURITY: '/profile?tab=security',

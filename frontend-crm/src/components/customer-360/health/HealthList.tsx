@@ -18,14 +18,14 @@ export interface HealthListProps {
 
 const LIST_LABEL = 'Customers and how they are doing';
 
-const Name = ({ id, children }: { id: string; children: string }) => (
+export const CustomerName = ({ id, children }: { id: string; children: string }) => (
     <RecordTitle record={{ module: 'organizations', id }} sx={{ fontWeight: 600, color: 'var(--crm-text-blue-700)', '&:hover': { color: 'var(--crm-text-blue-600)', textDecoration: 'underline' } }}>
         {children}
     </RecordTitle>
 );
 
 /** The first reason, or the one the list is narrowed to, and how many more there are; the tooltip has them all. */
-function Why({ reasons, why }: Pick<CustomerHealthRow, 'reasons'> & Pick<HealthListProps, 'why'>) {
+export function Why({ reasons, why = null }: Pick<CustomerHealthRow, 'reasons'> & Partial<Pick<HealthListProps, 'why'>>) {
     const first = reasons.find(({ kind }) => kind === why) ?? reasons[0];
     if (!first) return <>–</>;
     return (
@@ -42,7 +42,7 @@ function NextEnd({ end, today }: { end: CustomerHealthRow['nextEnd']; today: str
     return end.daysLeft < 0 ? <Box component="span" sx={{ color: dash.badText }}>Ended {day}</Box> : <span data-tip={end.daysLeft ? `In ${plural(end.daysLeft, 'day')}` : 'Today'}>{day}</span>;
 }
 
-function Tickets({ tickets }: Pick<CustomerHealthRow, 'tickets'>) {
+export function Tickets({ tickets }: Pick<CustomerHealthRow, 'tickets'>) {
     if (!tickets) return null;
     const { open, late } = tickets;
     if (!late) return <Box component="span" sx={open ? undefined : { color: dash.muted }}>{fmtCount(open)}</Box>;
@@ -54,9 +54,10 @@ function Tickets({ tickets }: Pick<CustomerHealthRow, 'tickets'>) {
     );
 }
 
-const cell: Sx = { height: 44, p: '0 10px', borderTop: `1px solid ${dash.line}`, textAlign: 'left', whiteSpace: 'nowrap', color: dash.ink, ...tnum };
-const right: Sx = { textAlign: 'right' };
-const Head = ({ children, sx, tip }: { children: ReactNode; sx?: Sx; tip?: string }) => (
+/** A cell of the list's table. */
+export const cell: Sx = { height: 44, p: '0 10px', borderTop: `1px solid ${dash.line}`, textAlign: 'left', whiteSpace: 'nowrap', color: dash.ink, ...tnum };
+export const right: Sx = { textAlign: 'right' };
+export const Head = ({ children, sx, tip }: { children: ReactNode; sx?: Sx; tip?: string }) => (
     <Box component="th" scope="col" data-tip={tip} sx={{ p: '0 10px', height: 36, textAlign: 'left', fontWeight: 600, whiteSpace: 'nowrap', ...sx }}>
         {children}
     </Box>
@@ -95,7 +96,7 @@ export function HealthTable({ rows, today, why }: HealthListProps) {
                         <Box component="tr" key={row.id} sx={{ transition: `background-color ${HOVER}`, '&:hover': { backgroundColor: tint(dash.accent, 5) }, ...stillSx }}>
                             <Box component="td" sx={{ ...cell, pl: '16px', width: '22%', maxWidth: 0, minWidth: 170 }}>
                                 <Box data-tip={row.name} sx={ellipsis}>
-                                    <Name id={row.id}>{row.name}</Name>
+                                    <CustomerName id={row.id}>{row.name}</CustomerName>
                                 </Box>
                             </Box>
                             <Box component="td" sx={cell}>
@@ -139,7 +140,7 @@ export const HealthBlocks = ({ rows, today, why }: HealthListProps) => (
         {rows.map((row) => (
             <Box component="li" key={row.id} sx={{ p: '11px 14px', borderTop: `1px solid ${dash.line}` }}>
                 <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px', fontSize: '0.875rem' }}>
-                    <Name id={row.id}>{row.name}</Name>
+                    <CustomerName id={row.id}>{row.name}</CustomerName>
                     <HealthChip level={row.level} />
                 </Box>
                 {row.reasons.length > 0 && (

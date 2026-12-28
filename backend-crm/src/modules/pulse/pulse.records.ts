@@ -78,17 +78,21 @@ async function namesOf(module: RecordModule, ids: string[]): Promise<Map<string,
     return new Map(ids.map((id) => [id.toLowerCase(), labels.get(labelKey(entityType, id))?.label ?? null]));
 }
 
-/** The records `keys` as `viewer` may see them. */
-export async function recordNames(keys: Iterable<RecordKey>, viewer: AuthUser): Promise<RecordNames> {
+/** Those of the records `keys` that `viewer` may open, by module. */
+export async function visibleRecords(keys: Iterable<RecordKey>, viewer: AuthUser): Promise<Map<RecordModule, string[]>> {
     const byModule = new Map<RecordModule, Set<string>>();
     for (const { module, id } of keys) {
         if (!isRecordModule(module)) continue;
         byModule.set(module, (byModule.get(module) ?? new Set()).add(id));
     }
+    return new Map(await Promise.all([...byModule].map(async ([module, ids]) => [module, await QUERIES[module].visibleIds([...ids], viewer, 'view')] as const)));
+}
+
+/** The records `keys` as `viewer` may see them. */
+export async function recordNames(keys: Iterable<RecordKey>, viewer: AuthUser): Promise<RecordNames> {
     const names = new Map<string, { id: string; name: string | null }>();
     await Promise.all(
-        [...byModule].map(async ([module, ids]) => {
-            const visible = await QUERIES[module].visibleIds([...ids], viewer, 'view');
+        [...(await visibleRecords(keys, viewer))].map(async ([module, visible]) => {
             if (visible.length === 0) return;
             const found = await namesOf(module, visible);
             for (const id of visible) names.set(keyOf(module, id), { id, name: found.get(id.toLowerCase()) ?? null });

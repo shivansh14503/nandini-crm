@@ -79,7 +79,7 @@ export function dueText({ kind, day, at }: Pick<Ours360, 'kind' | 'day' | 'at'>,
 const FOLLOW_UP: Readonly<Record<string, string>> = { call: 'Follow-up call', meeting: 'Follow-up meeting', visit: 'Follow-up visit', email: 'Follow-up email' };
 
 /** What we have to do, and on what. */
-export function oursText({ kind, module, title, count, amount, type, contact }: Ours360): { title: string; about: string } {
+export function oursText({ kind, module, title, count, amount, type, contact }: Pick<Ours360, 'kind' | 'module' | 'title' | 'count' | 'amount' | 'type' | 'contact'>): { title: string; about: string } {
     const about = MODULE_WORD[module];
     switch (kind) {
         case 'renewal':

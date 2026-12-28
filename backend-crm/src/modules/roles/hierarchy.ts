@@ -28,3 +28,9 @@ export function isAbove(other: RankedPerson, person: RankedPerson): boolean {
 
 /** The usernames of everybody above `person`. */
 export const usernamesAbove = (person: RankedPerson): string[] => everybody().flatMap((other) => (isAbove(other, person) ? [other.username] : []));
+
+/** Whether somebody looks after others: people report to them, or they manage users (Admin › Users). They open the pages of those people (Employee 360). */
+export function looksAfterPeople({ username, role }: RankedPerson): boolean {
+    const { fullAdmin, adminAreas } = resolveRole(role);
+    return fullAdmin || adminAreas.includes('users') || reportsOf(username).length > 0;
+}

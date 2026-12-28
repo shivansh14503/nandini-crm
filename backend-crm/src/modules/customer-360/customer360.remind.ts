@@ -35,8 +35,8 @@ const NOUNS: Readonly<Record<FoundOurs['kind'], string>> = {
 };
 
 /** `Ticket for Suvarna Polymers: E-invoice error, due Thu, 24 Dec.` Pure but for the date format. */
-export function reminderBody({ kind, title, day }: Pick<FoundOurs, 'kind' | 'title' | 'day'>, customer: string, dayText: (day: string) => string): string {
-    return `${NOUNS[kind]} for ${customer}${title ? `: ${title}` : ''}${day ? `, due ${dayText(day)}` : ''}.`;
+export function reminderBody({ kind, title, day }: Pick<FoundOurs, 'kind' | 'title' | 'day'>, customer: string | null, dayText: (day: string) => string): string {
+    return `${NOUNS[kind]}${customer ? ` for ${customer}` : ''}${title ? `: ${title}` : ''}${day ? `, due ${dayText(day)}` : ''}.`;
 }
 
 /** POST /api/customer-360/:organizationId/remind. */

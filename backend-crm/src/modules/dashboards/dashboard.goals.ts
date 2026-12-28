@@ -160,8 +160,29 @@ function settable(user: AuthUser): { everyone: boolean; reports: string[] } | nu
 /** Whether the user sets anybody's goals. */
 export const setsGoals = (user: AuthUser): boolean => settable(user) !== null;
 
+/** Whether the user sets the goals of `username`. */
+export function setsGoalsOf(user: AuthUser, username: string): boolean {
+    const scope = settable(user);
+    return scope !== null && (scope.everyone || scope.reports.some((name) => name.toLowerCase() === username.toLowerCase()));
+}
+
 const nameOf = (user: { username: string; fullName: string }) => user.fullName.trim() || user.username;
 const toGoalRow = (row: { userId: number; metric: string; month: string; target: { toString(): string } | null }): GoalRow => ({ ...row, target: row.target === null ? null : Number(row.target) });
+
+/** The goals `userIds` have in `month`, as far as `viewer`'s role lists what they count: a figure it can't list is left out, as on the tabs. Nobody without a goal is in it. */
+export async function goalsHeld(userIds: readonly number[], month: GoalMonth, viewer: AuthUser): Promise<Map<number, Omit<OwnGoal, 'actual'>[]>> {
+    const set = await prisma.userGoal.findMany({ where: { userId: { in: [...userIds] }, month: { lte: month.key } }, select: { userId: true, metric: true, month: true, target: true } });
+    const listed = GOAL_METRICS.filter(({ key }) => canDo(viewer, FIGURES[key].module, 'list'));
+    return new Map(
+        [...standingGoals(set.map(toGoalRow), month.key)].map(([userId, goals]) => [
+            userId,
+            listed.flatMap(({ key, label }) => {
+                const goal = goals.get(key);
+                return goal ? [{ key, label, money: key === MONEY_METRIC, goal }] : [];
+            }),
+        ]),
+    );
+}
 
 /**
  * The user's own goals of `today`'s month and how far they are, for Today and the morning summary email; no rows for someone
@@ -169,13 +190,7 @@ const toGoalRow = (row: { userId: number; metric: string; month: string; target:
  */
 export async function loadOwnGoals(user: AuthUser, today: string): Promise<{ day: number; days: number; rows: OwnGoal[] }> {
     const month = goalMonth(today);
-    const set = await prisma.userGoal.findMany({ where: { userId: user.id, month: { lte: month.key } }, select: { userId: true, metric: true, month: true, target: true } });
-    const goals = standingGoals(set.map(toGoalRow), month.key).get(user.id);
-    // A figure the user's role can't list is left out, as on the tabs.
-    const held = GOAL_METRICS.flatMap(({ key, label }) => {
-        const goal = goals?.get(key);
-        return goal && canDo(user, FIGURES[key].module, 'list') ? [{ key, label, money: key === MONEY_METRIC, goal }] : [];
-    });
+    const held = (await goalsHeld([user.id], month, user)).get(user.id) ?? [];
     const results = await ownResults(
         held.map(({ key }) => key),
         month,

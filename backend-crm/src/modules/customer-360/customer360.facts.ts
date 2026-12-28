@@ -66,7 +66,7 @@ const businessDays = (only?: string) => {
 };
 
 /** The open tickets of each organization, and how many of them are late: not the ones that wait for the customer. */
-async function ticketCounts({ now, timeZone }: Clock, only?: string): Promise<Map<string, CustomerFacts['tickets']>> {
+export async function ticketCounts({ now, timeZone }: Clock, only?: string): Promise<Map<string, CustomerFacts['tickets']>> {
     const open = { organizationId: only ?? { not: null }, isDeleted: false, ticketStatus: { notIn: [...TICKET_CLOSED_STATUSES] } };
     // The clocks by themselves: as a relation every ticket would be named in a parameter, and SQL Server takes 2,100.
     const [tickets, clocks, pausing] = await Promise.all([

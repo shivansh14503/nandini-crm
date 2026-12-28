@@ -9,7 +9,7 @@ import { fmtLongDay } from '@/utils/formats';
 import { Bars, ModuleBars } from '../kit/Bars';
 import { PulseCard } from '../kit/PulseCard';
 import { RecordName } from '../kit/RecordName';
-import { lengthText } from '../kit/time';
+import { lengthText, weekdayOf } from '../kit/time';
 
 type By = 'modules' | 'records';
 const BY = [
@@ -69,6 +69,3 @@ export function LastDays({ days, today, stale }: Pick<PulsePersonDay, 'days' | '
         </PulseCard>
     );
 }
-
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const weekdayOf = (day: string) => WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()];

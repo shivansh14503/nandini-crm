@@ -44,6 +44,8 @@ export interface UserAccess {
     permissions: RolePermissions;
     /** Whose activity they see in Pulse. */
     pulse?: PulseRights;
+    /** There are people below them whose Employee 360 they open (CRM-746). Missing from older servers. */
+    employees?: boolean;
     /**
      * Usernames a "Group" level covers (Admin › Security Groups): everyone who shares a security group with the user,
      * themselves included. Missing from older servers (then Group works like Own).

@@ -26,6 +26,8 @@ export interface GoalsDialogProps<K extends string> {
     /** What each figure counts. */
     counted: Readonly<Record<K, string>>;
     targets: { data: GoalTargets<K> | undefined; isError: boolean; error: unknown; refetch: () => unknown };
+    /** Whose row it starts on; the first one without. */
+    person?: string;
     saving: boolean;
     onSave: (goals: GoalTargetInput<K>[]) => Promise<unknown>;
     onSaved: (goals: number) => void;
@@ -36,7 +38,7 @@ export interface GoalsDialogProps<K extends string> {
  * Goals of the people the viewer may set them for: a manager's team, or everyone for who manages users. A goal stands until
  * it is changed, an empty box is no goal, and only what changed is saved.
  */
-export function GoalsDialog<K extends string>({ title, since, counted, targets, saving, onSave, onSaved, onClose }: GoalsDialogProps<K>) {
+export function GoalsDialog<K extends string>({ title, since, counted, targets, person, saving, onSave, onSaved, onClose }: GoalsDialogProps<K>) {
     const [typed, setTyped] = useState<Readonly<Record<string, TypedGoals | undefined>>>({});
     const [everyone, setEveryone] = useState<TypedGoals>({});
     const [search, setSearch] = useState('');
@@ -54,10 +56,15 @@ export function GoalsDialog<K extends string>({ title, since, counted, targets, 
 
     const wanted = search.trim().toLowerCase();
     const people = (data?.people ?? []).filter(({ name, username }) => name.toLowerCase().includes(wanted) || username.toLowerCase().includes(wanted));
-    const ready = Boolean(data);
+    // Where the dialog starts, once the people are read: at the row of `person`, or the search.
+    const start = data && (person === undefined ? 0 : data.people.findIndex(({ username }) => username === person) + 1);
     useEffect(() => {
-        if (ready && !touch) (searchField.current ?? boxAt(table.current, 1, 0))?.focus();
-    }, [ready, touch]);
+        if (start === undefined) return;
+        const row = start > 0 ? boxAt(table.current, start, 0) : null;
+        // On a phone the keyboard would cover the list.
+        if (touch) row?.scrollIntoView({ block: 'center' });
+        else (row ?? searchField.current ?? boxAt(table.current, 1, 0))?.focus();
+    }, [start, touch]);
 
     const onType = (username: string | null, metric: string, text: string | undefined) => {
         const put = (before?: TypedGoals): TypedGoals => ({ ...before, [metric]: text });

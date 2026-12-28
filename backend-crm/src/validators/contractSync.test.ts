@@ -1129,6 +1129,10 @@ describe('backend ↔ frontend contract', { skip }, () => {
         const text = (file: string) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
         assert.equal(text(path.join(FRONTEND_SRC, 'types/customer360.types.ts')), text(path.resolve(import.meta.dirname, '../modules/customer-360/customer360.types.ts')));
     });
+    it('frontend types/employee360.types.ts is the text of the Employee 360 contract (CRM-744)', () => {
+        const text = (file: string) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+        assert.equal(text(path.join(FRONTEND_SRC, 'types/employee360.types.ts')), text(path.resolve(import.meta.dirname, '../modules/employee-360/employee360.types.ts')));
+    });
     it('frontend types/integration.types.ts matches the connector catalog (INT-07)', async () => {
         const frontend = await loadFrontend<{
             CONNECTOR_CATEGORIES: readonly string[];

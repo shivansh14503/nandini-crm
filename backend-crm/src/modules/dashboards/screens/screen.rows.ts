@@ -29,7 +29,7 @@ export const joinParts = (...parts: (string | null | undefined)[]) => parts.map(
 const besides = (title: string, ...names: (string | null | undefined)[]) => joinParts(...names.filter((name) => !name || !` ${title.trim()}`.toLowerCase().endsWith(` ${name.trim().toLowerCase()}`)));
 
 /** What is read of the contact a record is linked to: the number, and what says who may open the contact. */
-const CONTACT_SELECT = { select: { mobile: true, doNotCall: true, assignedTo: true, createdBy: true, isDeleted: true } } as const;
+export const CONTACT_SELECT = { select: { mobile: true, doNotCall: true, assignedTo: true, createdBy: true, isDeleted: true } } as const;
 type LinkedContact = Prisma.ContactGetPayload<typeof CONTACT_SELECT>;
 
 /**
@@ -236,7 +236,7 @@ async function loadBuilt(module: CountedModule, ids: string[], user: AuthUser, c
 }
 
 /** Who the leads and opportunities that activities are about say to call. */
-async function relatedPhones(rows: readonly { relatedModule: string | null; relatedId: string | null }[], user: AuthUser): Promise<Map<string, RecordRowDto['contact']>> {
+export async function relatedPhones(rows: readonly { relatedModule: string | null; relatedId: string | null }[], user: AuthUser): Promise<Map<string, RecordRowDto['contact']>> {
     const idsOf = (module: string) => [...new Set(rows.flatMap((row) => (row.relatedModule === module && row.relatedId ? [row.relatedId] : [])))];
     const [leadIds, dealIds] = [idsOf('leads'), idsOf('opportunities')];
     const [leads, deals] = await Promise.all([

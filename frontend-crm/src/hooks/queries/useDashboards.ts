@@ -6,6 +6,7 @@ import { reportService } from '@/services/report.service';
 import { sourceKey, toWidget, type DashboardDto, type DashboardListDto, type DashboardUpdateInput, type GoalTargetInput, type PeopleChoice, type WidgetDto, type WidgetRunInput } from '@/types/dashboard.types';
 import type { ReportCatalog, ReportModule } from '@/types/report.types';
 import { ATTENTION_KEY, DASHBOARD_LIVE, DASHBOARD_REFRESH_MS, readFresh, RECENT_KEY, SCREEN_KEY, WIDGET_RUN_KEY } from './dashboardKeys';
+import { EMPLOYEE_360_KEY } from './useEmployee360';
 
 /** The boards of the Dashboard page and what their widgets show (RPT-01, Jira CRM-322). What the built-in tabs count is read in useDashboardScreens.ts. */
 
@@ -120,7 +121,7 @@ export function useSaveGoalTargets() {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (goals: GoalTargetInput[]) => dashboardService.saveGoalTargets(goals),
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: SCREEN_KEY }),
+        onSuccess: () => Promise.all([SCREEN_KEY, EMPLOYEE_360_KEY].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
     });
 }
 

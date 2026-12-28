@@ -17,11 +17,13 @@ export interface FigureTileProps {
     tip: string;
     /** How much of its goal is reached, 0 to 1: a bar under it. Left out without a goal. */
     reached?: number;
+    /** Another bar in its place: what the figure is made of, say. */
+    bar?: ReactNode;
     sx?: Sx;
 }
 
 /** One figure, with what it is compared with. */
-export const FigureTile = ({ label, value, note, aside, tip, reached, sx }: FigureTileProps) => (
+export const FigureTile = ({ label, value, note, aside, tip, reached, bar, sx }: FigureTileProps) => (
     <Box data-tip={tip} sx={{ minWidth: 0, p: { xs: '10px 14px', md: '14px 18px' }, backgroundColor: dash.card, ...sx }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', minHeight: 22, ...type.label, whiteSpace: 'nowrap' }}>
             {label}
@@ -36,5 +38,6 @@ export const FigureTile = ({ label, value, note, aside, tip, reached, sx }: Figu
             </Box>
         </Box>
         {reached !== undefined && <GoalMeter share={reached} sx={{ mt: '6px' }} />}
+        {bar}
     </Box>
 );
