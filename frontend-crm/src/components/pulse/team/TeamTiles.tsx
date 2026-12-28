@@ -39,16 +39,28 @@ export function TeamTiles({ data: { total, before, period, previous, today }, st
     const running = period.to === today ? ', up to this time of day' : '';
     const against = previous ? `\nCompared with ${daysText(previous, today)}${running}` : '';
     const { goals } = total;
-    const minutes = before ? Math.round((total.activeSeconds - before.activeSeconds) / 60) : 0;
+    const oneDay = period.from === period.to;
+    // Today alone: its work can't be on time or late before the day is over, only done or not yet.
+    const soFar = period.from === today ? total.cells[0] : null;
+    const minutes = before ? Math.floor(total.activeSeconds / 60) - Math.floor(before.activeSeconds / 60) : 0;
     return (
         <Box sx={{ ...surface, overflow: 'hidden', ...staleSx(stale) }}>
             <Box sx={{ ...figureTilesSx, borderRight: 0 }}>
-                <FigureTile
-                    label="Done on time"
-                    value={total.onTime === null ? '–' : `${total.onTime}%`}
-                    note={total.onTime !== null && before && before.onTime !== null && <Change text={plural(Math.abs(total.onTime - before.onTime), 'point')} by={total.onTime - before.onTime} was={`${before.onTime}%`} />}
-                    tip={`Share of the work due before today that was done by its date\nCounted: follow-ups, tasks, calls, meetings and tickets${against}`}
-                />
+                {soFar ? (
+                    <FigureTile
+                        label="Done so far today"
+                        value={soFar.total ? `${soFar.onTime} of ${soFar.total}` : '–'}
+                        note={soFar.total ? 'The day isn’t over' : 'Nothing is due today'}
+                        tip={'Work due today that is done already\nCounted: follow-ups, tasks, calls, meetings and tickets\nHow much was on time shows once the day is over'}
+                    />
+                ) : (
+                    <FigureTile
+                        label="Done on time"
+                        value={total.onTime === null ? '–' : `${total.onTime}%`}
+                        note={total.onTime !== null && before && before.onTime !== null && <Change text={plural(Math.abs(total.onTime - before.onTime), 'point')} by={total.onTime - before.onTime} was={`${before.onTime}%`} />}
+                        tip={`Share of the work due before today that was done by its date\nCounted: follow-ups, tasks, calls, meetings and tickets${against}`}
+                    />
+                )}
                 {goals && (
                     <FigureTile
                         label="Daily goals reached"
@@ -63,10 +75,10 @@ export function TeamTiles({ data: { total, before, period, previous, today }, st
                 )}
                 <FigureTile label="Emails sent" value={total.emails} note={count(total.emails, before?.emails)} tip={`Emails sent from the CRM or a connected mailbox${against}`} />
                 <FigureTile
-                    label="Active time a day"
+                    label={oneDay ? 'Active time a person' : 'Active time a day'}
                     value={lengthText(total.activeSeconds)}
                     note={before && before.activeSeconds > 0 && <Change text={lengthText(Math.abs(minutes) * 60)} by={minutes} was={lengthText(before.activeSeconds)} judged={false} />}
-                    tip={`Average time a person used the CRM, on the days they were in it${against}`}
+                    tip={`Average time a person used the CRM, ${oneDay ? 'of those who were in it' : 'on the days they were in it'}${against}`}
                 />
             </Box>
         </Box>

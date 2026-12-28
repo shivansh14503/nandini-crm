@@ -21,6 +21,7 @@ const SHOWS = [
     { key: 'onTime', label: 'Done on time' },
     { key: 'active', label: 'Active time' },
 ] as const satisfies readonly { key: Show; label: string }[];
+const SHOWS_TODAY = [{ key: 'onTime', label: 'Done so far' }, SHOWS[1]] as const;
 
 // ── What a cell looks like ───────────────────────────────────────────────────
 
@@ -53,7 +54,7 @@ function cellLook(cell: PulseCell, column: PulseDays, show: Show, { today, onTim
         return { text: `${(activeSeconds / 3600).toFixed(1)}h`, tip: `Active ${lengthText(activeSeconds)}${column.from === column.to ? '' : ' a day'}\n${days}`, sx: { backgroundColor: tint(dash.accent, 6 + Math.round((28 * activeSeconds) / longest)) } };
     }
     const share = shareOf(cell);
-    if (share === null) return { text: '–', tip: `Nothing was due\n${days}`, sx: { color: dash.muted } };
+    if (share === null) return { text: '–', tip: `Nothing ${column.from === today ? 'is' : 'was'} due\n${days}`, sx: { color: dash.muted } };
     if (column.from === today) return { text: `${cell.onTime} of ${cell.total}`, tip: `${cell.onTime} of ${cell.total} done so far today\nThe day isn’t over, so there is no % yet`, sx: openSx };
     const tip = `${share}% on time\n${cell.onTime} of the ${cell.total} due were done on time\n${days}`;
     if (onTimeBelow !== null && share < onTimeBelow) return { text: `${share}%`, tip, sx: warnSx };
@@ -99,6 +100,8 @@ export function TeamGrid({ data, stale, back, self, sending, onRemind }: TeamGri
     const withBusy = total.calls !== null;
     const withGoals = total.goals !== null;
     const single = columns.every(({ from, to }) => from === to);
+    /** Today alone has no share on time yet: the boxes say what is done so far. */
+    const onlyToday = data.period.from === today;
 
     const head = (key: SortKey, label: string, tip: string, sx: Sx = {}) => {
         const on = sort.key === key;
@@ -120,9 +123,11 @@ export function TeamGrid({ data, stale, back, self, sending, onRemind }: TeamGri
     };
     const figures = (row: PulseWork, sx: Sx = {}): ReactNode => (
         <>
-            <Box component="td" sx={{ ...number, fontWeight: 600, color: dash.ink, ...sx }}>
-                {row.onTime === null ? '–' : `${row.onTime}%`}
-            </Box>
+            {!onlyToday && (
+                <Box component="td" sx={{ ...number, fontWeight: 600, color: dash.ink, ...sx }}>
+                    {row.onTime === null ? '–' : `${row.onTime}%`}
+                </Box>
+            )}
             {withGoals && (
                 <Box component="td" data-tip={row.goals ? `${goalLines(row.goals)}\nOn the working days before today` : undefined} sx={{ ...number, ...sx }}>
                     {row.goals ? `${row.goals.share}%` : '–'}
@@ -154,18 +159,20 @@ export function TeamGrid({ data, stale, back, self, sending, onRemind }: TeamGri
         <PulseCard
             title="Person by person"
             hint={
-                show === 'onTime'
-                    ? `Each box says how much of the work due ${single ? 'that day' : 'in that week'} was done on time. A dash (–) means nothing was due.`
-                    : `Each box says how many hours they used the CRM ${single ? 'that day' : 'a day in that week'}. A dash (–) means they weren’t in it.`
+                show === 'active'
+                    ? `Each box says how many hours they used the CRM ${single ? 'that day' : 'a day in that week'}. A dash (–) means they weren’t in it.`
+                    : onlyToday
+                      ? 'Each box says how much of the work due today is done so far. The day isn’t over, so nothing counts as late yet. A dash (–) means nothing is due.'
+                      : `Each box says how much of the work due ${single ? 'that day' : 'in that week'} was done on time. A dash (–) means nothing was due.`
             }
             stale={stale}
-            aside={<Segmented label="Show in the boxes" items={SHOWS} value={show} onChange={setShow} />}
+            aside={<Segmented label="Show in the boxes" items={onlyToday ? SHOWS_TODAY : SHOWS} value={show} onChange={setShow} />}
         >
-            <Legend onTimeBelow={onTimeBelow} show={show} help={people.some((row) => row.needsHelp)} />
+            <Legend onTimeBelow={onTimeBelow} show={show} judged={!onlyToday} help={people.some((row) => row.needsHelp)} />
             <Box sx={{ position: 'relative', overflowX: 'auto' }}>
                 <Box component="table" sx={{ borderCollapse: 'separate', borderSpacing: 0, width: '100%', minWidth: 'max-content', fontSize: '0.8125rem' }}>
                     <Box component="caption" sx={srOnly}>
-                        {`${show === 'onTime' ? 'Done on time' : 'Active time'} by person, ${daysText(data.period, today)}`}
+                        {`${show === 'active' ? 'Active time' : onlyToday ? 'Done so far' : 'Done on time'} by person, ${daysText(data.period, today)}`}
                     </Box>
                     <Box component="thead" sx={{ ...type.small, color: dash.ink2 }}>
                         <tr>
@@ -175,13 +182,13 @@ export function TeamGrid({ data, stale, back, self, sending, onRemind }: TeamGri
                                     {single ? fmtShortDay(column.from, { weekday: true }).split(' ').slice(0, 2).join(' ') : fmtShortDay(column.from)}
                                 </Box>
                             ))}
-                            {head('onTime', 'On time', 'Share of their work done by its due date, for work due before today')}
+                            {!onlyToday && head('onTime', 'On time', 'Share of their work done by its due date, for work due before today')}
                             {withGoals && head('goals', 'Goals', 'How much of their daily goals they reached, before today')}
                             {head('followUps', 'Follow-ups', 'Follow-ups made on leads and opportunities')}
                             {withBusy && head('calls', 'Calls', 'Calls that took place')}
                             {withBusy && head('meetings', 'Meetings', 'Meetings and visits that took place')}
                             {head('emails', 'Emails', 'Emails sent from the CRM or a connected mailbox')}
-                            {head('activeSeconds', 'Active a day', 'Average time using the CRM, on the days they were in it')}
+                            {data.period.from === data.period.to ? head('activeSeconds', 'Active time', 'Time using the CRM') : head('activeSeconds', 'Active a day', 'Average time using the CRM, on the days they were in it')}
                             <th>
                                 <Box component="span" sx={srOnly}>
                                     Remind
@@ -252,9 +259,9 @@ export function TeamGrid({ data, stale, back, self, sending, onRemind }: TeamGri
     );
 }
 
-/** What the colours stand for; `help`: a row of somebody who needs it is among them. */
-function Legend({ onTimeBelow, show, help }: { onTimeBelow: number | null; show: Show; help: boolean }) {
-    const bands = show === 'onTime' ? bandsAbove(onTimeBelow) : [];
+/** What the colours stand for; `judged`: there are shares on time; `help`: a row of somebody who needs it is among them. */
+function Legend({ onTimeBelow, show, judged, help }: { onTimeBelow: number | null; show: Show; judged: boolean; help: boolean }) {
+    const bands = show === 'onTime' && judged ? bandsAbove(onTimeBelow) : [];
     return (
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: '3px 16px', px: '16px', pt: '10px', pb: '4px' }}>
             {bands.map((band, i) => (
@@ -263,7 +270,7 @@ function Legend({ onTimeBelow, show, help }: { onTimeBelow: number | null; show:
                 </LegendItem>
             ))}
             {show === 'active' && <LegendItem mark={<Swatch sx={{ width: 26, background: `linear-gradient(90deg, ${tint(dash.accent, 6)}, ${tint(dash.accent, 34)})` }} />}>Darker = more hours</LegendItem>}
-            {show === 'onTime' && onTimeBelow !== null && <LegendItem mark={<Swatch sx={{ backgroundColor: tint(dash.warn, 22), border: `1px solid ${dash.warn}`, boxSizing: 'border-box' }} />}>Low: under {onTimeBelow}%</LegendItem>}
+            {show === 'onTime' && judged && onTimeBelow !== null && <LegendItem mark={<Swatch sx={{ backgroundColor: tint(dash.warn, 22), border: `1px solid ${dash.warn}`, boxSizing: 'border-box' }} />}>Low: under {onTimeBelow}%</LegendItem>}
             <LegendItem mark={<Swatch sx={{ ...awaySx, boxSizing: 'border-box' }} />}>On leave</LegendItem>
             {help && <LegendItem mark={<Swatch sx={{ width: 18, backgroundColor: wash(dash.warn, 11), border: `1px solid ${tint(dash.warn, 35)}`, boxSizing: 'border-box' }} />}>Orange row: needs help, little done on time or a lot late</LegendItem>}
         </Box>

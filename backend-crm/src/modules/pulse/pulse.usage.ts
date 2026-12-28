@@ -96,8 +96,9 @@ export function usageRow(user: PulseUser, facts: UsageFacts, calendar: BusinessC
     const traces = facts.traces.get(lower(user.person.username)) ?? [];
     const active = days.flatMap((day) => (totals?.get(day)?.activeSeconds ? [{ ...totals.get(day)!, day }] : []));
     const used = new Set([...active, ...traces].flatMap(({ day }) => day ?? []));
-    // Today isn't over, and nobody is missed on a day off, a day of leave, before they had an account or while Pulse was off.
-    const there = days.filter((day) => day < today && facts.recordedDays.has(day) && isBusinessDay(calendar, day) && !user.awayOn(day) && account !== undefined && day >= account.since);
+    // Today isn't over, so it is held against nobody unless it is the only day. Nobody is missed on a day off, a day of leave, before they had an account or while Pulse was off.
+    const counts = (day: string) => (day === today ? days.length === 1 : facts.recordedDays.has(day));
+    const there = days.filter((day) => counts(day) && isBusinessDay(calendar, day) && !user.awayOn(day) && account !== undefined && day >= account.since);
     const of = new Set([...used, ...there]).size;
     const judged = !user.onLeave && of > 0;
     const opened = new Set([...active.flatMap((day) => Object.keys(day.modules).filter((module) => day.modules[module] > 0)), ...traces.map(({ module }) => module)]);

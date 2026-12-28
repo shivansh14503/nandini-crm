@@ -97,7 +97,7 @@ export interface DailySummaryInput {
 
 /** What the email says. Pure. */
 export function dailySummary({ day, people, together, appUrl, formats }: DailySummaryInput): DailySummary {
-    const hrefOf = ({ person }: PulseNowRow) => crmUrl(appUrl, `/pulse/${encodeURIComponent(person.username)}?date=${day}`);
+    const hrefOf = ({ person }: PulseNowRow) => crmUrl(appUrl, `/pulse?person=${encodeURIComponent(person.username)}&date=${day}`);
     const attention = people
         .map(({ row }) => row)
         .sort(byNeed)

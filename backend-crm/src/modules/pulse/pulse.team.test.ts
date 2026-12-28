@@ -32,6 +32,10 @@ describe('teamPeriod', () => {
         assert.deepEqual(of({ period: 'this_week' }), { period: { from: '2026-12-21', to: TODAY }, previous: { from: '2026-12-14', to: '2026-12-17' } });
         assert.deepEqual(of({ period: 'custom', from: '2026-12-31', to: '2026-12-23' }), { period: { from: '2026-12-23', to: TODAY }, previous: { from: '2026-12-21', to: '2026-12-22' } });
     });
+    it('takes one day beside the day before', () => {
+        assert.deepEqual(of({ period: 'today' }), { period: { from: TODAY, to: TODAY }, previous: { from: '2026-12-23', to: '2026-12-23' } });
+        assert.deepEqual(of({ period: 'yesterday' }), { period: { from: '2026-12-23', to: '2026-12-23' }, previous: { from: '2026-12-22', to: '2026-12-22' } });
+    });
     it('compares with nothing when the days before are no longer kept', () => {
         assert.equal(of({ period: 'custom', from: '2025-12-25', to: '2025-12-31' }).previous, null);
     });
@@ -89,6 +93,10 @@ describe('the grid', () => {
         assert.equal(days(facts()).includes('2026-12-22'), false);
         assert.equal(days(facts()).includes('2026-12-20'), false);
         assert.equal(days(facts({ totals: new Map([[1, new Map([['2026-12-20', totals(60)]])]]) })).includes('2026-12-20'), true);
+    });
+    it('has a column for one day asked for by itself, also a day off', () => {
+        const sunday = { from: '2026-12-20', to: '2026-12-20' };
+        assert.deepEqual(columnsOf(sunday, [asha], facts(), calendar), [sunday]);
     });
     it('has a column a week for more than two weeks, from Monday', () => {
         assert.deepEqual(columnsOf({ from: '2026-12-09', to: TODAY }, [asha], facts(), calendar), [{ from: '2026-12-09', to: '2026-12-13' }, { from: '2026-12-14', to: '2026-12-20' }, { from: '2026-12-21', to: TODAY }]);

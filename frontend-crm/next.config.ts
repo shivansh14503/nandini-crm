@@ -111,8 +111,7 @@ const nextConfig: NextConfig = {
       { source: "/:path((?!_next/|api/).+)", headers: PAGE_CACHE_HEADERS },
     ];
   },
-  // Forward every browser API call to the backend (before any page, so the root `[...slug]` route never sees
-  // `/api/...`). Calls made straight to NEXT_PUBLIC_API_URL skip this.
+  // Forward every browser API call to the backend (before any page). Calls made straight to NEXT_PUBLIC_API_URL skip this.
   async rewrites() {
     return {
       beforeFiles: [
@@ -131,6 +130,12 @@ const nextConfig: NextConfig = {
         // Currencies became a tab of Company Formats (CRM-294).
         source: '/admin/currencies',
         destination: '/admin/company-formats?tab=currencies',
+        permanent: true,
+      },
+      {
+        // One person's Pulse was a page of its own until CRM-733: the links of older emails still open it.
+        source: '/pulse/:username',
+        destination: '/pulse?person=:username',
         permanent: true,
       },
       {

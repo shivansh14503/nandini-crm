@@ -1929,6 +1929,9 @@ Shivansh saw a Pulse screen in BizDarpan and asked for one here. Off until an ad
 - [x] Location: after a message and the browser's own question, where people are while the CRM is open, on a map; a ping by
       whoever's role allows it; how often it updates is a setting (CRM-728, 2026-12-28). Works only once the CRM is opened
       over https://, so on the live server it waits for a domain.
+- [x] One person's Pulse opens inside the Pulse page, and an address without a page says so with a 404 instead of the
+      "Module Ready for Production" placeholder (CRM-733, 2026-12-28).
+- [x] Today and Yesterday in the period dropdowns of Team and CRM usage (CRM-732, 2026-12-28).
 
 ### Phase 34 — Combined discount policy (epic CRM-696, 2026-12-24)
 

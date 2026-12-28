@@ -48,8 +48,16 @@ describe('how often somebody uses the CRM', () => {
         assert.equal(row({}, user({ awayOn: (day) => day === '2026-12-22' })).of, 2);
         assert.equal(row({ accounts: new Map([[1, { since: '2026-12-23', lastLoginAt: null, invited: false }]]) }).of, 1);
         assert.equal(row({ recordedDays: new Set(['2026-12-23']) }).of, 1);
-        assert.deepEqual([row({ days: [TODAY], recordedDays: new Set() }).of, row({ days: [TODAY], recordedDays: new Set() }).level], [0, null]);
-        assert.deepEqual([row({ days: [TODAY], totals: active({ [TODAY]: { leads: 5 } }) }).days, row({ days: [TODAY], totals: active({ [TODAY]: { leads: 5 } }) }).of], [1, 1]);
+    });
+
+    it('goes by today so far when it is the only day', () => {
+        const today = (over: Partial<UsageFacts> = {}, who = user()) => {
+            const { days, of, level } = row({ days: [TODAY], recordedDays: new Set(), ...over }, who);
+            return [days, of, level];
+        };
+        assert.deepEqual(today(), [0, 1, 'never']);
+        assert.deepEqual(today({ totals: active({ [TODAY]: { leads: 5 } }) }), [1, 1, 'regularly']);
+        assert.deepEqual(today({}, user({ awayOn: () => true })), [0, 0, null]);
     });
 
     it('is not told of somebody on leave', () => {

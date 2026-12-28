@@ -31,6 +31,7 @@ const ROUTE_MODULE_MAP: Record<string, string> = {
     contacts: 'Sales',
     contact: 'Sales',
     opportunities: 'Sales',
+    'sub-opportunities': 'Sales',
     deals: 'Sales',
     leads: 'Sales',
     customers: 'Sales',
@@ -128,10 +129,10 @@ export function useAutoBreadcrumbs(customItems?: BreadcrumbItem[]): BreadcrumbIt
 
         const items: BreadcrumbItem[] = [];
         const primarySegment = segments[0].toLowerCase();
-        const moduleName = ROUTE_MODULE_MAP[primarySegment] || 'Sales';
+        const moduleName = ROUTE_MODULE_MAP[primarySegment];
 
-        // 1. Module Level (e.g. Sales, Support, Home). Admin pages start at "Admin" itself.
-        if (primarySegment !== 'admin') items.push({ label: moduleName });
+        // 1. Module Level (e.g. Sales, Support, Home). Admin pages start at "Admin" itself, and a page of no module at its own name.
+        if (moduleName && primarySegment !== 'admin') items.push({ label: moduleName });
 
         // 2. Build cumulative breadcrumb trail
         let cumulativePath = '';
