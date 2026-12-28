@@ -5,6 +5,8 @@ import { setSnapshotForTests } from '../roles/roleRegistry.js';
 import { assertMayExport, assertSeesDayOf, assertSeesPeople, sees, sightOf } from './pulse.access.js';
 
 const ROLES = [
+    { name: 'Super Admin', adminPanel: true, permissions: {} },
+    { name: 'Admin', adminPanel: true, permissions: {}, pulse: FULL_PULSE },
     { name: 'Director', adminPanel: false, permissions: {}, pulse: FULL_PULSE },
     { name: 'Pulse Admin', adminPanel: true, adminAreas: ['pulse'], permissions: {}, pulse: NO_PULSE },
     { name: 'Sales', adminPanel: false, permissions: {} },
@@ -14,12 +16,35 @@ const ACCESS = { ownDay: true };
 const refused = { statusCode: 403 };
 
 describe('who sees whose activity', () => {
-    beforeEach(() => setSnapshotForTests(ROLES, [], [], [['meera', ['Asha', 'ravi']]]));
+    const EVERYBODY = [user('root', 'Super Admin'), user('boss', 'Director'), user('office', 'Admin'), user('meera'), user('Asha'), user('ravi'), user('karan')];
+    beforeEach(() => setSnapshotForTests(ROLES, [], [], [['meera', ['Asha', 'ravi']]], [], EVERYBODY));
     afterEach(() => setSnapshotForTests(null));
 
-    it('shows everyone to a role that sees everyone, admin or not', () => {
-        assert.deepEqual(sightOf(user('root', 'Director')), { kind: 'everyone' });
-        assert.deepEqual(sightOf(user('root', 'Super Admin')), { kind: 'everyone' });
+    it('shows everyone to a role that sees everyone, admin or not, but for who is above them', () => {
+        assert.deepEqual(sightOf(user('root', 'Super Admin')), { kind: 'everyone', above: [] });
+        assert.deepEqual(sightOf(user('office', 'Admin')), { kind: 'everyone', above: ['root'] });
+        assert.deepEqual(sightOf(user('boss', 'Director')), { kind: 'everyone', above: ['root', 'office'] });
+    });
+
+    it('never shows an admin the day of a Super Admin, nor anybody that of their manager', () => {
+        const above = { statusCode: 403, message: 'You can’t see the activity of somebody above you.' };
+        assert.throws(() => assertSeesDayOf(user('office', 'Admin'), 'ROOT', ACCESS), above);
+        assert.doesNotThrow(() => assertSeesDayOf(user('office', 'Admin'), 'boss', ACCESS));
+        assert.doesNotThrow(() => assertSeesDayOf(user('root', 'Super Admin'), 'office', ACCESS));
+        setSnapshotForTests(ROLES, [], [], [['boss', ['office']]], [], EVERYBODY);
+        assert.throws(() => assertSeesDayOf(user('office', 'Admin'), 'boss', ACCESS), above);
+    });
+
+    it('leaves a Super Admin out of the people of their manager', () => {
+        setSnapshotForTests(ROLES, [], [], [['meera', ['Asha', 'root']], ['karan', ['root']]], [], EVERYBODY);
+        assert.deepEqual(sightOf(user('meera')), { kind: 'people', usernames: ['Asha'] });
+        assert.deepEqual(sightOf(user('karan')), { kind: 'nobody' });
+    });
+
+    it('shows nobody to anybody but a Super Admin while it isn’t known who is above whom', () => {
+        setSnapshotForTests(null);
+        assert.deepEqual(sightOf(user('office', 'Admin')), { kind: 'nobody' });
+        assert.deepEqual(sightOf(user('root', 'Super Admin')), { kind: 'everyone', above: [] });
     });
 
     it('shows nobody to an admin who only changes the settings, even their own people', () => {
@@ -48,11 +73,11 @@ describe('who sees whose activity', () => {
         assert.throws(() => assertSeesDayOf(user('asha'), 'ravi', ACCESS), refused);
         assert.throws(() => assertSeesDayOf(user('asha'), 'meera', ACCESS), refused);
         assert.doesNotThrow(() => assertSeesDayOf(user('meera'), 'ravi', ACCESS));
-        assert.doesNotThrow(() => assertSeesDayOf(user('root', 'Director'), 'ravi', ACCESS));
+        assert.doesNotThrow(() => assertSeesDayOf(user('boss', 'Director'), 'ravi', ACCESS));
     });
 
     it('lets only a role with the right to export take it out as a file', () => {
         assert.throws(() => assertMayExport(user('meera')), refused);
-        assert.doesNotThrow(() => assertMayExport(user('root', 'Director')));
+        assert.doesNotThrow(() => assertMayExport(user('boss', 'Director')));
     });
 });

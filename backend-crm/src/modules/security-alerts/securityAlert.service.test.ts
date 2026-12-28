@@ -14,10 +14,12 @@ const NOW = new Date('2026-12-04T10:05:00.000Z');
 /** An in-memory SecurityAlert table with the unique dedupeKey. */
 function fakeTable() {
     const rows: SecurityAlert[] = [];
-    const matches = (row: SecurityAlert, where: Record<string, unknown> = {}) =>
-        Object.entries(where).every(([key, value]) => {
+    const matches = (row: SecurityAlert, where: Record<string, unknown> = {}): boolean =>
+        Object.entries(where).every(([key, value]): boolean => {
+            if (key === 'NOT') return !matches(row, value as Record<string, unknown>);
             const actual = row[key as keyof SecurityAlert];
-            if (value && typeof value === 'object' && 'in' in value) return (value.in as unknown[]).includes(actual);
+            // SQL Server compares text whatever the case.
+            if (value && typeof value === 'object' && 'in' in value) return (value.in as unknown[]).some((one) => String(one).toLowerCase() === String(actual).toLowerCase());
             if (value && typeof value === 'object' && 'gt' in value) return actual instanceof Date && actual.getTime() > (value.gt as Date).getTime();
             return actual === value;
         });
@@ -60,7 +62,7 @@ function fakeTable() {
     return { rows, table };
 }
 
-function setup(opts: { rules?: AlertRules; recipients?: AlertRecipient[]; failNotify?: boolean } = {}) {
+function setup(opts: { rules?: AlertRules; recipients?: AlertRecipient[]; above?: (username: string) => string[]; failNotify?: boolean } = {}) {
     const { rows, table } = fakeTable();
     /** Runs once before the next updateMany (another admin acting at the same moment). */
     let beforeUpdate: (() => void) | undefined;
@@ -77,14 +79,15 @@ function setup(opts: { rules?: AlertRules; recipients?: AlertRecipient[]; failNo
     const mails: TemplatedMailInput[] = [];
     let now = NOW;
     const recipients = opts.recipients ?? [
-        { username: 'mona', email: 'mona@nandini.in', firstName: 'Mona', fullName: 'Mona Iyer' },
-        { username: 'raj', email: null, firstName: 'Raj', fullName: 'Raj Shah' },
+        { username: 'mona', role: 'Admin', email: 'mona@nandini.in', firstName: 'Mona', fullName: 'Mona Iyer' },
+        { username: 'raj', role: 'Admin', email: null, firstName: 'Raj', fullName: 'Raj Shah' },
     ];
     const db = { securityAlert: table } as never;
     const service = createSecurityAlertService({
         db,
         loadRules: async () => opts.rules ?? defaultAlertRules(),
         recipients: async () => recipients,
+        above: ({ username }) => opts.above?.(username) ?? [],
         notify: async (list) => {
             if (opts.failNotify) throw new Error('db down');
             notified.push(list);
@@ -279,7 +282,7 @@ describe('securityAlertService.raise', () => {
     });
 
     it('bell rows open the Alerts tab with the alert (a system kind)', () => {
-        const rows = alertNotifications({ id: 7, rule: 'large_export', title: 'Leads export of 4,812 rows by ravi', eventCount: 4812 }, [{ username: 'Mona', email: null, firstName: null, fullName: 'Mona' }], 'ravi');
+        const rows = alertNotifications({ id: 7, rule: 'large_export', title: 'Leads export of 4,812 rows by ravi', eventCount: 4812 }, [{ username: 'Mona', role: 'Admin', email: null, firstName: null, fullName: 'Mona' }], 'ravi');
         assert.equal(rows[0].title, 'Security alert: Leads export of 4,812 rows by ravi');
         assert.equal(rows[0].dedupeKey, 'security_alert:7:mona');
         assert.equal(notificationHref(rows[0].entityModule ?? null, rows[0].entityId ?? null), '/admin/audit-log?tab=alerts&alert=7');
@@ -288,7 +291,7 @@ describe('securityAlertService.raise', () => {
 });
 
 describe('securityAlertService: list, acknowledge, resolve', () => {
-    const actor = { username: 'mona' };
+    const actor = { username: 'mona', role: 'Admin' };
 
     it('lists newest first by status with paging, and sums the open and acknowledged alerts', async () => {
         const { service, setNow } = setup();
@@ -297,20 +300,20 @@ describe('securityAlertService: list, acknowledge, resolve', () => {
             await service.raise(failed({ subjectKey: `10.0.0.${i}` }));
         }
         await service.acknowledge({ id: '1' }, actor);
-        const open = await service.list({ status: 'open' });
+        const open = await service.list({ status: 'open' }, actor);
         assert.deepEqual(
             open.items.map((a) => a.id),
             [3, 2],
         );
         assert.equal(open.total, 2);
-        const all = await service.list({ status: 'all', page: '2', pageSize: '2' });
+        const all = await service.list({ status: 'all', page: '2', pageSize: '2' }, actor);
         assert.deepEqual(
             all.items.map((a) => a.id),
             [1],
         );
         assert.deepEqual({ total: all.total, page: all.page, pageSize: all.pageSize }, { total: 3, page: 2, pageSize: 2 });
-        assert.deepEqual(await service.summary(), { open: 2, acknowledged: 1 });
-        await assert.rejects(service.list({ status: 'closed' }));
+        assert.deepEqual(await service.summary(actor), { open: 2, acknowledged: 1 });
+        await assert.rejects(service.list({ status: 'closed' }, actor));
     });
 
     it('open → acknowledged → resolved, each audited once; a resolved alert can’t change again (409)', async () => {
@@ -322,7 +325,7 @@ describe('securityAlertService: list, acknowledge, resolve', () => {
         assert.equal(acked.acknowledgedAt, NOW.toISOString());
         // Again: no change, no second audit entry.
         await service.acknowledge({ id: '1' }, actor);
-        const resolved = await service.resolve({ id: '1' }, { note: 'Blocked the IP at the firewall.' }, { username: 'raj' });
+        const resolved = await service.resolve({ id: '1' }, { note: 'Blocked the IP at the firewall.' }, { username: 'raj', role: 'Admin' });
         assert.equal(resolved.status, 'resolved');
         assert.equal(resolved.resolvedBy, 'raj');
         assert.equal(resolved.note, 'Blocked the IP at the firewall.');
@@ -366,7 +369,34 @@ describe('securityAlertService: list, acknowledge, resolve', () => {
         const note = 'x'.repeat(20_000);
         const resolved = await service.resolve({ id: '1' }, { note }, actor);
         assert.equal(resolved.note, note);
-        await assert.rejects(service.get({ id: '99' }), (err: unknown) => err instanceof HttpError && err.statusCode === 404);
-        await assert.rejects(service.get({ id: 'abc' }));
+        await assert.rejects(service.get({ id: '99' }, actor), (err: unknown) => err instanceof HttpError && err.statusCode === 404);
+        await assert.rejects(service.get({ id: 'abc' }, actor));
+    });
+
+    it('keeps an alert about what somebody did from the admins they are above', async () => {
+        const root = { username: 'root', role: 'Super Admin' };
+        const { service, notified, mails } = setup({
+            recipients: [
+                { ...root, email: 'root@nandini.in', firstName: 'Root', fullName: 'Root' },
+                { ...actor, email: 'mona@nandini.in', firstName: 'Mona', fullName: 'Mona Iyer' },
+            ],
+            above: (username) => (username === 'mona' ? ['Root'] : []),
+        });
+        const opened = (subjectKey: string) => failed({ rule: 'many_records', subjectKey, title: `${subjectKey} opened 240 records`, details: { username: subjectKey }, actor: subjectKey });
+        await service.raise(opened('root'));
+        await service.raise(opened('ravi'));
+        // An alert of the CRM itself is for everybody, whoever it names.
+        await service.raise(failed({ subjectKey: 'root' }));
+        assert.deepEqual(notified.map((rows) => rows.map(({ username }) => username)), [['root'], ['root', 'mona'], ['root', 'mona']]);
+        assert.deepEqual(mails.map(({ toUsername }) => toUsername), ['root', 'root', 'mona', 'root', 'mona']);
+
+        assert.deepEqual((await service.list({}, root)).items.map(({ id }) => id).sort(), [1, 2, 3]);
+        assert.deepEqual((await service.list({}, actor)).items.map(({ id }) => id).sort(), [2, 3]);
+        assert.deepEqual([await service.summary(root), await service.summary(actor)], [{ open: 3, acknowledged: 0 }, { open: 2, acknowledged: 0 }]);
+        const missing = { statusCode: 404 };
+        await assert.rejects(service.get({ id: '1' }, actor), missing);
+        await assert.rejects(service.acknowledge({ id: '1' }, actor), missing);
+        await assert.rejects(service.resolve({ id: '1' }, {}, actor), missing);
+        assert.equal((await service.get({ id: '1' }, root)).id, 1);
     });
 });

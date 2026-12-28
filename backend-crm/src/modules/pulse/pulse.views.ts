@@ -7,11 +7,13 @@ import { auditService } from '../../services/audit.service.js';
 import { currentAuditOrigin } from '../../services/auditContext.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { photoUrlOf } from '../profile/profile.dto.js';
+import { usernamesAbove } from '../roles/hierarchy.js';
 
 /**
  * Who looked at whose activity (Pulse, CRM-711): every view of Right now, of the Team, CRM usage and Neglected tabs and of
  * somebody else's day is an entry of the audit log (VIEW on `PulseView`), one per visit. The Pulse exports, which the audit log has
- * anyway, are listed with them. Read by the holders of the admin area Pulse. Someone's own day isn't logged.
+ * anyway, are listed with them. Read by the holders of the admin area Pulse, without what people above them looked at or
+ * who looked at theirs (CRM-724). Someone's own day isn't logged.
  */
 
 export const PULSE_VIEW_ENTITY = 'PulseView';
@@ -154,13 +156,18 @@ export function viewDto(row: ViewRow, nameOf: (username: string, name?: string |
 
 const lower = (name: string) => name.trim().toLowerCase();
 
+/** What somebody above the reader looked at, and who looked at theirs, isn't for the reader. */
+const withoutAbove = (above: string[]): Prisma.AuditLogWhereInput[] =>
+    // `notIn` leaves out what is null: who wasn't signed in as somebody else.
+    above.length ? [{ changedBy: { notIn: above } }, { entityId: { notIn: above } }, { OR: [{ impersonatedBy: null }, { impersonatedBy: { notIn: above } }] }] : [];
+
 /** GET /api/pulse/views: the newest first. */
-export async function pulseViews(query: unknown): Promise<{ items: PulseViewDto[]; nextCursor: string | null }> {
+export async function pulseViews(query: unknown, reader: Pick<AuthUser, 'username' | 'role'>): Promise<{ items: PulseViewDto[]; nextCursor: string | null }> {
     const { viewer, person, cursor, limit } = viewsQuerySchema.parse(query ?? {});
     const views: Prisma.AuditLogWhereInput = { entityType: PULSE_VIEW_ENTITY, ...(person ? { entityId: person } : {}) };
     const files: Prisma.AuditLogWhereInput = { entityType: 'ListExport', entityId: 'pulse' };
     const found = await prisma.auditLog.findMany({
-        where: { ...(person ? views : { OR: [views, files] }), ...(viewer ? { changedBy: viewer } : {}), ...(cursor ? { id: { lt: BigInt(cursor) } } : {}) },
+        where: { ...(person ? views : { OR: [views, files] }), ...(viewer ? { changedBy: viewer } : {}), ...(cursor ? { id: { lt: BigInt(cursor) } } : {}), AND: withoutAbove(usernamesAbove(reader)) },
         orderBy: { id: 'desc' },
         take: limit + 1,
         select: { id: true, createdAt: true, changedBy: true, impersonatedBy: true, entityType: true, entityId: true, changesJson: true, ipAddress: true },

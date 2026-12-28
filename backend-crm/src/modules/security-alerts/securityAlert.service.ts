@@ -2,7 +2,7 @@ import { StatusCodes } from 'http-status-codes';
 import { ENV } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { prisma, type TransactionClient } from '../../config/prisma.js';
-import type { SecurityAlert } from '../../generated/prisma/client.js';
+import type { Prisma, SecurityAlert } from '../../generated/prisma/client.js';
 import { auditService, type AuditEntry } from '../../services/audit.service.js';
 import type { MailResult } from '../../services/mail.service.js';
 import type { AuthUser } from '../../types/user.types.js';
@@ -12,6 +12,7 @@ import { formatExpiry } from '../auth/inviteEmail.render.js';
 import { personVars, sendTemplatedMail, type TemplatedMailInput } from '../email/email.templateStore.js';
 import { crmUrl } from '../notifications/morningSummary.links.js';
 import { notify, type NotificationInput } from '../notifications/notification.producer.js';
+import { usernamesAbove, type RankedPerson } from '../roles/hierarchy.js';
 import { adminRoleNames, ensureFresh } from '../roles/roleRegistry.js';
 import { runInTransaction } from '../shared/transactions.js';
 import { alertPath, AUDIT_LOG_ENTITY_MODULE } from './alertLinks.js';
@@ -23,6 +24,7 @@ import {
     alertDetailLines,
     alertQuietMinutes,
     alertSeverity,
+    PERSONAL_RULES,
     SECURITY_ALERT_RULE_LABELS,
     SUBJECT_KEY_MAX,
     TITLE_MAX,
@@ -40,7 +42,8 @@ import { alertIdParamSchema, alertListQuerySchema, resolveAlertBodySchema } from
  * (SECURITY_ALERT), rings the bell of every
  * Monitoring admin (`security_alert`, a system kind: no preference switch, never muted by quiet mode) and, when the
  * setting says so, emails them (`security_alert` template, essential: past the daily limit). Admins acknowledge and
- * resolve alerts on Admin › Audit Log › Alerts.
+ * resolve alerts on Admin › Audit Log › Alerts. An alert about what one person did (PERSONAL_RULES) neither reaches nor
+ * shows to an admin that person is above.
  *
  * Never raise inside a transaction: `runInTransaction` retries a deadlocked transaction, which would raise twice (the
  * dedupe key would hide the second, but its bell / email would have gone with a rolled-back change).
@@ -65,8 +68,7 @@ export interface RaiseAlertInput {
 }
 
 /** An active, non-group holder of the Monitoring admin area. */
-export interface AlertRecipient {
-    username: string;
+export interface AlertRecipient extends RankedPerson {
     email: string | null;
     firstName: string | null;
     fullName: string;
@@ -78,6 +80,8 @@ export interface SecurityAlertDeps {
     db: AlertDb;
     loadRules(): Promise<AlertRules>;
     recipients(): Promise<AlertRecipient[]>;
+    /** The usernames of everybody above somebody. */
+    above(person: RankedPerson): string[];
     notify(rows: NotificationInput[]): Promise<unknown>;
     sendMail(key: 'security_alert', input: TemplatedMailInput): Promise<MailResult>;
     /** Outside a transaction (the raise). */
@@ -175,6 +179,9 @@ export function ruleEnabled(rules: AlertRules, rule: SecurityAlertRule): boolean
     }
 }
 
+const lower = (name: string) => name.trim().toLowerCase();
+const isAboutOneOf = ({ rule, subjectKey }: Pick<SecurityAlert, 'rule' | 'subjectKey'>, usernames: readonly string[]) => PERSONAL_RULES.some((one) => one === rule) && usernames.some((name) => lower(name) === lower(subjectKey));
+
 const ALERT_NOT_FOUND = 'Security alert not found';
 const stateChanged = (status: string) =>
     new HttpError(
@@ -212,7 +219,7 @@ export function createSecurityAlertService(deps: SecurityAlertDeps) {
         });
         let recipients: AlertRecipient[] = [];
         try {
-            recipients = await deps.recipients();
+            recipients = (await deps.recipients()).filter((recipient) => !isAboutOneOf(row, deps.above(recipient)));
         } catch (err) {
             logger.error({ alertId: row.id, err: (err as Error).message }, 'Security alert recipients could not be read');
             return;
@@ -243,10 +250,16 @@ export function createSecurityAlertService(deps: SecurityAlertDeps) {
         }
     }
 
-    async function load(params: unknown): Promise<SecurityAlert> {
+    /** The alerts that are for `viewer`. */
+    const shownTo = (viewer: RankedPerson): Prisma.SecurityAlertWhereInput => {
+        const above = deps.above(viewer);
+        return above.length ? { NOT: { rule: { in: [...PERSONAL_RULES] }, subjectKey: { in: above } } } : {};
+    };
+
+    async function load(params: unknown, viewer: RankedPerson): Promise<SecurityAlert> {
         const { id } = alertIdParamSchema.parse(params);
         const row = await deps.db.securityAlert.findUnique({ where: { id } });
-        if (!row) throw HttpError.notFound(ALERT_NOT_FOUND);
+        if (!row || isAboutOneOf(row, deps.above(viewer))) throw HttpError.notFound(ALERT_NOT_FOUND);
         return row;
     }
 
@@ -305,9 +318,9 @@ export function createSecurityAlertService(deps: SecurityAlertDeps) {
         },
 
         /** `GET /alerts`: newest first, paged. */
-        async list(query: unknown) {
+        async list(query: unknown, viewer: RankedPerson) {
             const { status, page, pageSize } = alertListQuerySchema.parse(query ?? {});
-            const where = status ? { status } : {};
+            const where = { ...(status ? { status } : {}), ...shownTo(viewer) };
             const [rows, total] = await Promise.all([
                 deps.db.securityAlert.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize }),
                 deps.db.securityAlert.count({ where }),
@@ -316,15 +329,16 @@ export function createSecurityAlertService(deps: SecurityAlertDeps) {
         },
 
         /** `GET /alerts/:id` (404 when there is none). */
-        async get(params: unknown): Promise<SecurityAlertDetail> {
-            return toAlertDetail(await load(params));
+        async get(params: unknown, viewer: RankedPerson): Promise<SecurityAlertDetail> {
+            return toAlertDetail(await load(params, viewer));
         },
 
         /** `GET /alerts/summary`: the Open alerts tile on Admin › Audit Log. */
-        async summary(): Promise<{ open: number; acknowledged: number }> {
+        async summary(viewer: RankedPerson): Promise<{ open: number; acknowledged: number }> {
+            const shown = shownTo(viewer);
             const [open, acknowledged] = await Promise.all([
-                deps.db.securityAlert.count({ where: { status: 'open' } }),
-                deps.db.securityAlert.count({ where: { status: 'acknowledged' } }),
+                deps.db.securityAlert.count({ where: { status: 'open', ...shown } }),
+                deps.db.securityAlert.count({ where: { status: 'acknowledged', ...shown } }),
             ]);
             return { open, acknowledged };
         },
@@ -333,8 +347,8 @@ export function createSecurityAlertService(deps: SecurityAlertDeps) {
          * `POST /alerts/:id/acknowledge`: open → acknowledged (audited SECURITY_ALERT_ACK). Already acknowledged: no change.
          * 409 ALERT_STATE_CHANGED when it was resolved meanwhile; 404.
          */
-        async acknowledge(params: unknown, actor: Pick<AuthUser, 'username'>): Promise<SecurityAlertDetail> {
-            const row = await load(params);
+        async acknowledge(params: unknown, actor: Pick<AuthUser, 'username' | 'role'>): Promise<SecurityAlertDetail> {
+            const row = await load(params, actor);
             if (row.status === 'acknowledged') return toAlertDetail(row);
             if (row.status !== 'open') throw stateChanged(row.status);
             const now = deps.now();
@@ -353,7 +367,7 @@ export function createSecurityAlertService(deps: SecurityAlertDeps) {
                 });
                 return true;
             });
-            const after = await load({ id: row.id });
+            const after = await load({ id: row.id }, actor);
             if (!changed && after.status !== 'acknowledged') throw stateChanged(after.status);
             return toAlertDetail(after);
         },
@@ -362,9 +376,9 @@ export function createSecurityAlertService(deps: SecurityAlertDeps) {
          * `POST /alerts/:id/resolve { note? }`: open / acknowledged → resolved, with the note (audited
          * SECURITY_ALERT_RESOLVE). 409 ALERT_STATE_CHANGED when it is resolved already; 404.
          */
-        async resolve(params: unknown, body: unknown, actor: Pick<AuthUser, 'username'>): Promise<SecurityAlertDetail> {
+        async resolve(params: unknown, body: unknown, actor: Pick<AuthUser, 'username' | 'role'>): Promise<SecurityAlertDetail> {
             const { note } = resolveAlertBodySchema.parse(body ?? {});
-            let row = await load(params);
+            let row = await load(params, actor);
             // The update is conditional on the status just read, so the audit entry's `from` is the real one: when
             // another admin acknowledged it meanwhile, re-read and try again (open → acknowledged is the only move that
             // isn't final, so this runs at most twice in practice).
@@ -388,8 +402,8 @@ export function createSecurityAlertService(deps: SecurityAlertDeps) {
                     });
                     return true;
                 });
-                if (changed) return toAlertDetail(await load({ id: current.id }));
-                row = await load({ id: current.id });
+                if (changed) return toAlertDetail(await load({ id: current.id }, actor));
+                row = await load({ id: current.id }, actor);
             }
             throw stateChanged(row.status);
         },
@@ -401,7 +415,7 @@ export async function monitoringAdmins(): Promise<AlertRecipient[]> {
     await ensureFresh();
     return prisma.user.findMany({
         where: { isActive: true, isGroupUser: false, role: { in: adminRoleNames('monitoring') } },
-        select: { username: true, email: true, firstName: true, fullName: true },
+        select: { username: true, role: true, email: true, firstName: true, fullName: true },
     });
 }
 
@@ -409,6 +423,7 @@ export const securityAlertService = createSecurityAlertService({
     db: prisma,
     loadRules: loadAlertRules,
     recipients: monitoringAdmins,
+    above: usernamesAbove,
     notify: (rows) => notify(rows),
     sendMail: sendTemplatedMail,
     enqueueAudit: (entry) => auditService.enqueue(entry),

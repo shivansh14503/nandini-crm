@@ -6,6 +6,7 @@ import type { PulseNeglectedOwner } from './pulse.types.js';
 import { cutoffDayOf, neglectedOf, type Neglected } from './pulse.untouched.js';
 
 const TODAY = '2026-12-26';
+const ANYBODYS = { shows: () => true, unowned: true };
 const found = (over: object = {}) => ({ module: 'leads' as const, id: 'L1', owner: 'Asha', touchedAt: new Date('2026-11-30T20:00:00Z'), nextFollowupDate: null, plannedAt: null, stage: ' New ', amount: null, ...over });
 const record = (over: Partial<Neglected> = {}): Neglected => ({ module: 'leads', id: 'L1', owners: ['asha'], since: '2026-12-01', missed: null, stage: 'New', amount: null, ...over });
 const person = (username: string, active = true): PulseNeglectedOwner => ({ username, name: username.toUpperCase(), photoUrl: null, active });
@@ -37,18 +38,18 @@ describe('the list', () => {
     it('has a record from the day it is untouched for so many days', () => {
         assert.equal(cutoffDayOf(TODAY, 14), '2026-12-13');
         const records = [record({ id: 'a', since: '2026-12-12' }), record({ id: 'b', since: '2026-12-13' })];
-        assert.deepEqual(neglectedFor(records, 14, null, TODAY).map(({ id }) => id), ['a']);
+        assert.deepEqual(neglectedFor(records, 14, ANYBODYS, TODAY).map(({ id }) => id), ['a']);
     });
 
     it('begins with the longest, and on the same day with what is worth the most', () => {
         const records = [record({ id: 'a' }), record({ id: 'b', amount: 900 }), record({ id: 'c', since: '2026-10-01' }), record({ id: 'd', amount: 5000 })];
-        assert.deepEqual(neglectedFor(records, 14, null, TODAY).map(({ id }) => id), ['c', 'd', 'b', 'a']);
+        assert.deepEqual(neglectedFor(records, 14, ANYBODYS, TODAY).map(({ id }) => id), ['c', 'd', 'b', 'a']);
     });
 
     it('has only what belongs to the people the viewer sees, and nobody’s records only for who sees everyone', () => {
         const records = [record({ id: 'a' }), record({ id: 'b', owners: ['ravi', 'meera'] }), record({ id: 'c', owners: [] })];
-        assert.deepEqual(neglectedFor(records, 14, new Set(['meera']), TODAY).map(({ id }) => id), ['b']);
-        assert.equal(neglectedFor(records, 14, null, TODAY).length, 3);
+        assert.deepEqual(neglectedFor(records, 14, { shows: (name) => name === 'meera', unowned: false }, TODAY).map(({ id }) => id), ['b']);
+        assert.equal(neglectedFor(records, 14, ANYBODYS, TODAY).length, 3);
     });
 
     it('counts each kind', () => {

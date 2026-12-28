@@ -20,7 +20,7 @@ import { pulseViews } from './pulse.views.js';
 /**
  * /api/pulse (epic CRM-685): who is using what in the CRM. The settings are the company setting `monitoring.pulse`
  * (/api/admin/settings, admin area Pulse). Whose activity somebody sees and whether they may export it is up to their role
- * (roles/pulseRights.ts), and every view of it is written to the audit log (pulse.views.ts).
+ * (roles/pulseRights.ts), never that of somebody above them (roles/hierarchy.ts), and every view of it is written to the audit log (pulse.views.ts).
  *   GET  /me             → PulseMeDto: whether my activity is recorded, whose activity I may see
  *   POST /beat           { page, record?, idleSeconds } → { recording }: what I have open now; each minute from the web app
  *   GET  /views?viewer=&person=&cursor=&limit=  → { items: PulseViewDto[], nextCursor }: who looked at whose activity, the
@@ -93,7 +93,7 @@ pulseRouter.post('/beat', limit('beat'), async (req: Request, res: Response) => 
 });
 
 pulseRouter.get('/views', reading, requireAdminArea(PULSE_AREA), async (req: Request, res: Response) => {
-    sendSuccess(res, await pulseViews(req.query));
+    sendSuccess(res, await pulseViews(req.query, requireUser(req)));
 });
 
 pulseRouter.get('/now', reading, async (req: Request, res: Response) => {

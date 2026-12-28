@@ -27,8 +27,8 @@ const SERVER: ServerInfo = {
 };
 
 const RECIPIENTS: AlertRecipient[] = [
-    { username: 'mona', email: 'mona@nandini.in', firstName: 'Mona', fullName: 'Mona Iyer' },
-    { username: 'ravi', email: null, firstName: 'Ravi', fullName: 'Ravi Rao' },
+    { username: 'mona', role: 'Admin', email: 'mona@nandini.in', firstName: 'Mona', fullName: 'Mona Iyer' },
+    { username: 'ravi', role: 'Admin', email: null, firstName: 'Ravi', fullName: 'Ravi Rao' },
 ];
 
 /** An in-memory SystemHealthWarning table with the unique dedupeKey. */
