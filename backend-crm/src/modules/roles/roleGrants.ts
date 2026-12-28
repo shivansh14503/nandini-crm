@@ -12,10 +12,10 @@ import { isSuperAdminRole, normalizeRole } from './roleDefaults.js';
 const SUPER_ADMIN_GRANT: AdminAreaGrant = Object.freeze({ ...FULL_ADMIN_AREAS, seesEveryone: true });
 
 /** What `grantOfRow` reads of a role. */
-export const GRANT_COLUMNS = { name: true, adminPanel: true, adminAreasJson: true, pulseView: true, pulseExport: true } as const;
+export const GRANT_COLUMNS = { name: true, adminPanel: true, adminAreasJson: true, pulseView: true, pulseExport: true, pulseLocation: true } as const;
 
 /** The admin areas a stored role holds, and whether it sees everyone in Pulse (Super Admin: full admin). */
-export function grantOfRow(row: { name: string; adminPanel: boolean; adminAreasJson: string | null; pulseView: string; pulseExport: boolean }): AdminAreaGrant {
+export function grantOfRow(row: { name: string; adminPanel: boolean; adminAreasJson: string | null; pulseView: string; pulseExport: boolean; pulseLocation: boolean }): AdminAreaGrant {
     if (isSuperAdminRole(row.name)) return SUPER_ADMIN_GRANT;
     return { ...parseAdminAreas(row.adminPanel, row.adminAreasJson), seesEveryone: pulseRightsOf(row).view === 'all' };
 }

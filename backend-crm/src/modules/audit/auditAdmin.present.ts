@@ -641,7 +641,9 @@ export function summarize(action: string, module: string, changes: unknown, labe
         }
         case 'VIEW': {
             const people = count(c.people);
-            const what = c.screen === 'day' ? `the day of ${text(c.name) ?? 'a person'}${text(c.day) ? ` (${text(c.day)})` : ''}` : `${c.screen === 'team' ? 'the team’s work' : 'what everyone is doing'}${people === undefined ? '' : ` (${people} ${people === 1 ? 'person' : 'people'})`}`;
+            const name = text(c.name) ?? 'a person';
+            if (c.screen === 'ping') return `Asked where ${name} is now`;
+            const what = c.screen === 'day' || c.screen === 'places' ? `${c.screen === 'day' ? 'the day' : 'the places'} of ${name}${text(c.day) ? ` (${text(c.day)})` : ''}` : `${c.screen === 'team' ? 'the team’s work' : c.screen === 'location' ? 'where everyone is' : 'what everyone is doing'}${people === undefined ? '' : ` (${people} ${people === 1 ? 'person' : 'people'})`}`;
             return `Viewed ${what} in Pulse`;
         }
         case 'SECURITY_ALERT_ACK':

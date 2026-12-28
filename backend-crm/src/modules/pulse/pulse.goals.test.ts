@@ -46,7 +46,7 @@ describe('goalsReached', () => {
 
 describe('setting daily goals', () => {
     afterEach(() => setSnapshotForTests(null));
-    const people = (view: PulseView) => setSnapshotForTests([{ name: 'Sales', adminPanel: false, permissions: {}, pulse: { view, export: false } }], [], [], [['meena', ['asha']]]);
+    const people = (view: PulseView) => setSnapshotForTests([{ name: 'Sales', adminPanel: false, permissions: {}, pulse: { view, export: false, location: false } }], [], [], [['meena', ['asha']]]);
     const meena: AuthUser = { id: 1, username: 'meena', role: 'Sales' };
     const zoya: AuthUser = { id: 2, username: 'zoya', role: 'Sales' };
 

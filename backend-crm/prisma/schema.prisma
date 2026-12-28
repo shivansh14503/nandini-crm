@@ -97,6 +97,8 @@ model User {
   recentViews   RecentView[]
   pulseSpans    PulseSpan[]
   pulseDays     PulseDay[]
+  locationState LocationState?
+  locationPoints LocationPoint[]
   recordOpens   RecordOpen[]
   devices       UserDevice[]
   reportsTo     User?           @relation("UserReportsTo", fields: [reportsToId], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -130,6 +132,8 @@ model Role {
   pulseView       String   @default("team", map: "Roles_pulseView_df") @db.NVarChar(10)
   /// The role may export what it sees in Pulse.
   pulseExport     Boolean  @default(false, map: "Roles_pulseExport_df")
+  /// The role sees the location of the people it sees in Pulse, and may ping them for it (CRM-728).
+  pulseLocation   Boolean  @default(false, map: "Roles_pulseLocation_df")
   /// Super Admin: full access, can't be edited, renamed or deleted.
   isSystem        Boolean  @default(false)
   createdAt       DateTime @default(now())
@@ -4498,6 +4502,41 @@ model PulseDay {
 
   @@id([userId, day])
   @@index([day])
+}
+
+/// Where a signed-in person's device was (Pulse › Location, CRM-728), as their browser said it, once they had read the
+/// message about it and said yes in the browser. Only in business hours. Deleted after `location.keepDays`.
+model LocationPoint {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  /// The server's time.
+  at        DateTime
+  latitude  Float
+  longitude Float
+  /// Metres around it the device may be in.
+  accuracy  Int
+  /// Somebody asked for it (a ping); false = the automatic update.
+  asked     Boolean
+
+  @@index([userId, at])
+  @@index([at])
+}
+
+/// What the CRM knows about locating a person (CRM-728): one row a person, written over.
+model LocationState {
+  userId   Int       @id
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  /// When they went on from the message that says their location is recorded; null = they haven't, and nothing is recorded.
+  noticeAt DateTime?
+  /// What their browser says: `granted`, `denied`, `prompt`, `insecure` or `unavailable`.
+  signal   String?   @db.NVarChar(12)
+  /// The last sign of the open CRM in business hours.
+  seenAt   DateTime?
+  /// It was in front then: a browser gives no location to a tab that isn't.
+  inFront  Boolean   @default(false, map: "LocationState_inFront_df")
+  /// The last ping.
+  pingedAt DateTime?
 }
 
 /// Which records a user opened on which day of the business calendar, once each (CRM-712): the security alert "Many records

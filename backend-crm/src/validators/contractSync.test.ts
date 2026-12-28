@@ -1004,7 +1004,7 @@ describe('backend ↔ frontend contract', { skip }, () => {
     it('frontend types/pulse.types.ts matches the Pulse setting (CRM-685)', async () => {
         const frontend = await loadFrontend<Record<string, unknown>>('types/pulse.types.ts');
         assert.equal(frontend.PULSE_SETTING_KEY, pulseSetting.PULSE_SETTING.key);
-        for (const choices of ['IDLE_AFTER_CHOICES', 'ATTENTION_IDLE_CHOICES', 'ATTENTION_LATE_CHOICES', 'ATTENTION_ON_TIME_CHOICES', 'DETAIL_DAYS_CHOICES'] as const) {
+        for (const choices of ['IDLE_AFTER_CHOICES', 'ATTENTION_IDLE_CHOICES', 'ATTENTION_LATE_CHOICES', 'ATTENTION_ON_TIME_CHOICES', 'DETAIL_DAYS_CHOICES', 'LOCATION_EVERY_CHOICES', 'LOCATION_DAYS_CHOICES'] as const) {
             assert.deepEqual(frontend[choices], pulseSetting[choices], choices);
         }
     });
@@ -1120,6 +1120,10 @@ describe('backend ↔ frontend contract', { skip }, () => {
     it('frontend types/pulseScreens.types.ts is the text of the Pulse screens contract (CRM-688)', () => {
         const text = (file: string) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
         assert.equal(text(path.join(FRONTEND_SRC, 'types/pulseScreens.types.ts')), text(path.resolve(import.meta.dirname, '../modules/pulse/pulse.types.ts')));
+    });
+    it('frontend types/pulseLocation.types.ts is the text of the Pulse location contract (CRM-728)', () => {
+        const text = (file: string) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+        assert.equal(text(path.join(FRONTEND_SRC, 'types/pulseLocation.types.ts')), text(path.resolve(import.meta.dirname, '../modules/pulse/location/location.types.ts')));
     });
     it('frontend types/customer360.types.ts is the text of the Customer 360 contract (CRM-717)', () => {
         const text = (file: string) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');

@@ -1,13 +1,11 @@
-import { Router, type NextFunction, type Request, type Response } from 'express';
-import { StatusCodes } from 'http-status-codes';
+import { Router, type Request, type Response } from 'express';
 import { authenticate, requireAdminArea } from '../../middlewares/authMiddleware.js';
-import { createRateLimiter, localHit } from '../../middlewares/rateLimiter.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
-import { HttpError } from '../../utils/httpError.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { PULSE_AREA } from './pulse.access.js';
 import { personDay } from './pulse.day.js';
 import { dailyGoals, saveDailyGoals } from './pulse.goals.js';
+import { limit } from './pulse.limits.js';
 import { pulseMe } from './pulse.me.js';
 import { neglectedRecords } from './pulse.neglected.js';
 import { pulseNow } from './pulse.now.js';
@@ -45,36 +43,8 @@ import { pulseViews } from './pulse.views.js';
  *                          open record of theirs; at most one in two hours, then `remindedAt` is that of the last
  *
  * An admin signed in as somebody else records nothing: a beat from such a session is ignored. Each person may ask only so
- * often (429 RATE_LIMITED, LIMITS).
+ * often (429 RATE_LIMITED, pulse.limits.ts). Where people are: location/location.routes.ts.
  */
-/** How often one person may ask, in how many seconds: well above what the web app does with a dozen tabs open. */
-export const LIMITS = {
-    beat: { max: 120, windowSeconds: 60, message: 'Too many requests. Please wait a minute.' },
-    read: { max: 120, windowSeconds: 60, message: 'You are opening Pulse screens too fast. Please wait a minute.' },
-    export: { max: 10, windowSeconds: 600, message: 'Too many exports. Please wait a few minutes.' },
-    goals: { max: 60, windowSeconds: 600, message: 'Too many changes of goals. Please wait a few minutes.' },
-    remind: { max: 60, windowSeconds: 600, message: 'Too many reminders. Please wait a few minutes.' },
-} as const;
-
-/** Counted in Redis, or in this process while Redis can't. */
-function limit(kind: keyof typeof LIMITS) {
-    const { max, windowSeconds, message } = LIMITS[kind];
-    const keyPrefix = `ratelimit:pulse-${kind}`;
-    const keyGenerator = (req: Request) => String(requireUser(req).id);
-    return createRateLimiter({
-        keyPrefix,
-        max,
-        windowSeconds,
-        message,
-        keyGenerator,
-        fallback: (req: Request, res: Response, next: NextFunction) => {
-            const { allowed, retryAfterSeconds } = localHit(`${keyPrefix}:${keyGenerator(req)}`, max, windowSeconds);
-            if (allowed) return next();
-            res.setHeader('Retry-After', String(retryAfterSeconds));
-            next(new HttpError(message, StatusCodes.TOO_MANY_REQUESTS, { code: 'RATE_LIMITED' }));
-        },
-    });
-}
 const reading = limit('read');
 
 export const pulseRouter = Router();

@@ -35,6 +35,13 @@ describe('the list of views', () => {
         assert.deepEqual([several.from, several.to], ['2026-12-01', '2026-12-24']);
     });
 
+    it('says who was pinged, and whose places were opened', () => {
+        const ping = viewDto(row({ entityId: 'asha', changesJson: '{"screen":"ping","name":"Asha Rao"}' }), nameOf);
+        assert.deepEqual([ping.screen, ping.person?.name, ping.from], ['ping', 'Asha Rao', null]);
+        assert.equal(viewDto(row({ entityId: 'asha', changesJson: '{"screen":"places","name":"Asha Rao","from":"2026-12-24","to":"2026-12-24"}' }), nameOf).screen, 'places');
+        assert.equal(viewDto(row({ changesJson: '{"screen":"location","team":null,"people":9}' }), nameOf).person, null);
+    });
+
     it('says how many people a screen showed, and whose team', () => {
         const item = viewDto(row({ changesJson: '{"screen":"team","team":"ravi","people":4,"from":"2026-12-01","to":"2026-12-07"}' }), nameOf);
         assert.deepEqual([item.screen, item.person, item.team?.username, item.people, item.from, item.to], ['team', null, 'ravi', 4, '2026-12-01', '2026-12-07']);

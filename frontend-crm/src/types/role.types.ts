@@ -14,6 +14,8 @@ export interface PulseRights {
     view: PulseView;
     /** May export what it sees. */
     export: boolean;
+    /** Sees where those people are, and may ping them (CRM-728). */
+    location: boolean;
 }
 
 export interface RoleDto {

@@ -13,6 +13,12 @@ describe('the Pulse setting', () => {
         assert.equal(defaultPulse().enabled, false);
     });
 
+    it('reads a setting saved before locations were recorded, with the usual ones', () => {
+        const { location, ...before } = defaultPulse();
+        assert.deepEqual(pulseSettingsSchema.parse(before).location, location);
+        assert.equal(messageOf((s) => (s.location.everyMinutes = 0)), 'Pick how often the location updates.');
+    });
+
     it('lets each attention rule be switched off', () => {
         assert.equal(
             messageOf((s) => (s.attention = { notSignedInBy: null, idleMinutes: null, lateItems: null, onTimeBelow: null })),

@@ -46,7 +46,7 @@ describe('role access classification (from Admin › Roles)', () => {
 });
 
 describe('roleOptionsFrom', () => {
-    const TEAM = { adminAreasJson: null, pulseView: 'team', pulseExport: false };
+    const TEAM = { adminAreasJson: null, pulseView: 'team', pulseExport: false, pulseLocation: false };
     const roles = [
         { id: 1, name: 'Sales Executive', adminPanel: false, ...TEAM, permissions: OWN_RECORDS_PERMISSIONS },
         { id: 2, name: 'Director – Operations', adminPanel: false, ...TEAM, pulseView: 'all', permissions: FULL_PERMISSIONS },
@@ -76,7 +76,7 @@ describe('roleOptionsFrom', () => {
             adminPanel: true,
             adminAreas: [...ADMIN_AREA_KEYS],
             fullAdmin: true,
-            pulse: { view: 'team', export: false },
+            pulse: { view: 'team', export: false, location: false },
             allRecords: true,
             userCount: 1,
             inactiveUserCount: 0,

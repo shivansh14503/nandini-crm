@@ -20,17 +20,21 @@ import {
     ATTENTION_ON_TIME_CHOICES,
     DETAIL_DAYS_CHOICES,
     IDLE_AFTER_CHOICES,
+    LOCATION_DAYS_CHOICES,
+    LOCATION_EVERY_CHOICES,
     PULSE_SETTING_KEY,
     type PulseSettings,
 } from '@/types/pulse.types';
 import { hasAdminArea } from '@/utils/adminRoles';
 import { fmtInstant } from '@/utils/formats';
+import { NoHttpsNote } from '../location/NoHttpsNote';
 import { PulseFrame } from '../PulseFrame';
 import { pulseHref, type PulseTab } from '../tabs';
 import { ChoiceField, FIELD_WIDTH, SettingCard, SettingRow } from './SettingRows';
 
 const NOT_SIGNED_IN_DEFAULT = '11:00';
 const minutes = (n: number) => `${n} minutes`;
+const everyText = (n: number) => (n === 1 ? 'Every minute' : n === 60 ? 'Every hour' : `Every ${n} minutes`);
 
 /**
  * Pulse › Settings (CRM-687): whether activity is recorded, what counts as needing attention, what is recorded
@@ -62,7 +66,7 @@ export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
 
     const busy = save.isPending || reset.isPending;
     const unsaved = JSON.stringify(setting.value) !== JSON.stringify(draft);
-    const set = <K extends 'record' | 'attention' | 'summary' | 'access' | 'keep'>(key: K, patch: Partial<PulseSettings[K]>) =>
+    const set = <K extends 'record' | 'attention' | 'summary' | 'access' | 'keep' | 'location'>(key: K, patch: Partial<PulseSettings[K]>) =>
         setDraft((now) => (now ? { ...now, [key]: { ...now[key], ...patch } } : now));
 
     const run = async (change: () => Promise<unknown>, done: string) => {
@@ -77,7 +81,7 @@ export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
         }
     };
     const changedBy = setting.updatedBy ? findCrmUser(setting.updatedBy)?.name || setting.updatedBy : null;
-    const { attention, record, access, summary, keep } = draft;
+    const { attention, record, access, summary, keep, location } = draft;
 
     return (
         <PulseFrame
@@ -151,13 +155,13 @@ export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
                         </SettingRow>
                         <Box sx={neverSx}>
                             <ShieldOutlinedIcon aria-hidden sx={{ fontSize: 18, color: 'var(--mui-palette-text-secondary)' }} />
-                            <span>Never recorded: screenshots, what people type, location, anything outside the CRM.</span>
+                            <span>Never recorded: screenshots, what people type, anything outside the CRM.</span>
                         </Box>
                     </SettingCard>
                 </Box>
                 <Box sx={columnSx}>
                     <SettingCard title="Who can see Pulse">
-                        <SettingRow label="The activity of others" hint="Set for each role, with the right to export">
+                        <SettingRow label="The activity of others" hint="Set for each role, with the rights to export and to see locations">
                             {hasAdminArea(user, 'users') && (
                                 <Button component={Link} href={ROUTES.ADMIN_ROLES} variant="outlined" size="small" sx={{ ...secondaryButtonSx, minHeight: 36 }}>
                                     Open Roles
@@ -172,6 +176,22 @@ export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
                                 Open view log
                             </Button>
                         </SettingRow>
+                    </SettingCard>
+                    <SettingCard title="Location">
+                        <SettingRow label="Record where people are" hint="While the CRM is open, in business hours. The CRM tells each person, then their browser asks them.">
+                            <LabeledSwitch label="Record where people are" checked={location.enabled} onChange={(enabled) => set('location', { enabled })} />
+                        </SettingRow>
+                        <SettingRow label="Updates by itself" hint="Between pings, while the CRM is in front">
+                            <ChoiceField label="Location updates" value={location.everyMinutes} choices={LOCATION_EVERY_CHOICES} text={everyText} onChange={(everyMinutes) => set('location', { everyMinutes })} />
+                        </SettingRow>
+                        <SettingRow label="Delete locations after">
+                            <ChoiceField label="Delete locations after" value={location.keepDays} choices={LOCATION_DAYS_CHOICES} text={(n) => `${n} days`} onChange={(keepDays) => set('location', { keepDays })} />
+                        </SettingRow>
+                        {!window.isSecureContext && (
+                            <Box sx={{ px: 2, pb: 1.75 }}>
+                                <NoHttpsNote />
+                            </Box>
+                        )}
                     </SettingCard>
                     <SettingCard title="Daily summary">
                         <SettingRow label="Email to each manager" hint="Their people’s day: late work, who needs attention, what got done">

@@ -10,6 +10,7 @@ import { secondaryButtonSx } from '@/components/settings/form-customization/buil
 import { ROUTES } from '@/config/constants';
 import { usePulseMe } from '@/hooks/queries/usePulse';
 import { PulseIcon } from './PulseIcon';
+import { LocationTab } from './location/LocationTab';
 import { NeglectedTab } from './neglected/NeglectedTab';
 import { RightNowTab } from './now/RightNowTab';
 import { PulseSettingsTab } from './settings/PulseSettingsTab';
@@ -29,7 +30,7 @@ export interface PulsePageProps {
 }
 
 /**
- * The Pulse page (CRM-685): who is using what right now, one person's day, the team's work over days, how often everybody uses the CRM, the records nobody touches, who looked at it, and the settings.
+ * The Pulse page (CRM-685): who is using what right now, where they are, one person's day, the team's work over days, how often everybody uses the CRM, the records nobody touches, who looked at it, and the settings.
  * Whose activity somebody sees is up to their role (Admin › Roles); the view log and the settings are the admin area Pulse.
  */
 export function PulsePage({ tab, team, period, days }: PulsePageProps) {
@@ -62,6 +63,7 @@ export function PulsePage({ tab, team, period, days }: PulsePageProps) {
     }
     if (open === 'settings') return <PulseSettingsTab tabs={tabs} />;
     if (open === 'views') return <ViewLogTab tabs={tabs} />;
+    if (open === 'location') return <LocationTab tabs={tabs} me={me} team={team} />;
     if (open === 'neglected') return <NeglectedTab tabs={tabs} me={me} team={team} days={days} />;
     if (open === 'usage') return <UsageTab tabs={tabs} me={me} team={team} period={period ?? USUAL_PERIOD.usage} />;
     return open === 'team' ? <TeamTab tabs={tabs} me={me} team={team} period={period ?? USUAL_PERIOD.team} /> : <RightNowTab tabs={tabs} me={me} team={team} />;

@@ -70,7 +70,7 @@ export function helpdeskTeamsByUser(
 let snapshot: Snapshot | null = null;
 let loading: Promise<void> | null = null;
 
-function toResolved(row: { name: string; adminPanel: boolean; adminAreasJson: string | null; permissionsJson: string; exportRowLimit?: number | null; pulseView: string; pulseExport: boolean }): ResolvedRole {
+function toResolved(row: { name: string; adminPanel: boolean; adminAreasJson: string | null; permissionsJson: string; exportRowLimit?: number | null; pulseView: string; pulseExport: boolean; pulseLocation: boolean }): ResolvedRole {
     const superAdmin = isSuperAdminRole(row.name);
     const areas = superAdmin ? FULL_ADMIN_AREAS : parseAdminAreas(row.adminPanel, row.adminAreasJson);
     let parsed: unknown = {};
@@ -93,7 +93,7 @@ function toResolved(row: { name: string; adminPanel: boolean; adminAreasJson: st
 
 async function load(): Promise<void> {
     const [roles, users, groups, members] = await Promise.all([
-        prisma.role.findMany({ select: { name: true, adminPanel: true, adminAreasJson: true, permissionsJson: true, exportRowLimit: true, pulseView: true, pulseExport: true } }),
+        prisma.role.findMany({ select: { name: true, adminPanel: true, adminAreasJson: true, permissionsJson: true, exportRowLimit: true, pulseView: true, pulseExport: true, pulseLocation: true } }),
         prisma.user.findMany({ select: { id: true, role: true, username: true, reportsToId: true } }),
         prisma.securityGroup.findMany({ select: { id: true, parentId: true, isActive: true, isHelpdeskTeam: true, teamLeadId: true } }),
         prisma.securityGroupMember.findMany({ select: { groupId: true, user: { select: { username: true } } } }),
@@ -232,6 +232,7 @@ export function setSnapshotForTests(
                           exportRowLimit: r.exportRowLimit ?? null,
                           pulseView: (r.pulse ?? TEAM_PULSE).view,
                           pulseExport: (r.pulse ?? TEAM_PULSE).export,
+                          pulseLocation: (r.pulse ?? TEAM_PULSE).location,
                       }),
                   ]),
               ),

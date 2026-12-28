@@ -6,7 +6,8 @@ import { PULSE_AREA } from './pulse.access.js';
 
 /**
  * Pulse (Jira CRM-685; the Pulse page's Settings tab): whether the CRM records what people have open and for how long,
- * what it records, whether people see their own day, what counts as "needs attention", the notice staff accept first, and how long it is kept.
+ * what it records, whether people see their own day, what counts as "needs attention", whether and how often
+ * their location is recorded (CRM-728), and how long it is kept.
  * Who sees the activity of others is a right of their role (roles/pulseRights.ts). Off until an admin turns it on. A company
  * setting of the settings registry (admin area Pulse; versioned saves, audited as Configuration). Frontend `types/pulse.types.ts` mirrors the key, the shape and the choices.
  */
@@ -42,6 +43,13 @@ export interface PulseSettings {
     };
     /** Days the stretches of time are kept. Daily totals stay TOTALS_KEPT_DAYS. */
     keep: { detailDays: number };
+    /** Where people are while the CRM is open, in business hours only (pulse/location). */
+    location: {
+        enabled: boolean;
+        /** The automatic update. */
+        everyMinutes: number;
+        keepDays: number;
+    };
 }
 
 export const IDLE_AFTER_CHOICES = [2, 5, 10, 15] as const;
@@ -49,12 +57,16 @@ export const ATTENTION_IDLE_CHOICES = [10, 15, 20, 30, 45, 60] as const;
 export const ATTENTION_LATE_CHOICES = [1, 2, 3, 5, 10] as const;
 export const ATTENTION_ON_TIME_CHOICES = [50, 60, 70, 80, 90] as const;
 export const DETAIL_DAYS_CHOICES = [30, 60, 90, 180, 365] as const;
+export const LOCATION_EVERY_CHOICES = [1, 2, 5, 10, 15, 30, 60] as const;
+export const LOCATION_DAYS_CHOICES = [7, 30, 60, 90, 180] as const;
 /** The daily totals (PulseDay) are kept a year, or as long as the details when those are kept longer. */
 export const TOTALS_KEPT_DAYS = 366;
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const clock = (message: string) => z.string({ error: message }).regex(CLOCK, message);
 const oneOf = (choices: readonly number[], message: string) => z.number({ error: message }).refine((value) => choices.includes(value), message);
+
+const defaultLocation = (): PulseSettings['location'] => ({ enabled: true, everyMinutes: 15, keepDays: 30 });
 
 export const pulseSettingsSchema = z.object({
     enabled: z.boolean(),
@@ -73,6 +85,14 @@ export const pulseSettingsSchema = z.object({
     summary: z.object({ enabled: z.boolean(), time: clock('Pick a time such as 19:00.') }),
     access: z.object({ ownDay: z.boolean() }),
     keep: z.object({ detailDays: oneOf(DETAIL_DAYS_CHOICES, 'Pick how long the details are kept.') }),
+    // Settings saved before locations were recorded (CRM-728) have none.
+    location: z
+        .object({
+            enabled: z.boolean(),
+            everyMinutes: oneOf(LOCATION_EVERY_CHOICES, 'Pick how often the location updates.'),
+            keepDays: oneOf(LOCATION_DAYS_CHOICES, 'Pick how long locations are kept.'),
+        })
+        .default(defaultLocation),
 }) satisfies z.ZodType<PulseSettings>;
 
 export const defaultPulse = (): PulseSettings => ({
@@ -82,6 +102,7 @@ export const defaultPulse = (): PulseSettings => ({
     summary: { enabled: true, time: '19:00' },
     access: { ownDay: true },
     keep: { detailDays: 90 },
+    location: defaultLocation(),
 });
 
 export const PULSE_SETTING = defineSetting<PulseSettings>({
@@ -91,6 +112,9 @@ export const PULSE_SETTING = defineSetting<PulseSettings>({
     schema: pulseSettingsSchema,
     defaultValue: defaultPulse,
 });
+
+/** Whether locations are recorded at all now. */
+export const recordsLocation = ({ enabled, location }: Pick<PulseSettings, 'enabled' | 'location'>): boolean => enabled && location.enabled;
 
 /** The setting in force. Never throws: when it can't be read nothing is recorded or shown. */
 export async function loadPulse(): Promise<PulseSettings> {

@@ -84,6 +84,7 @@ type RoleRow = {
     exportRowLimit: number | null;
     pulseView: string;
     pulseExport: boolean;
+    pulseLocation: boolean;
     createdAt: Date;
     createdBy: string | null;
     updatedAt: Date;
@@ -102,10 +103,10 @@ function permissionsOf(row: Pick<RoleRow, 'name' | 'permissionsJson'>): RolePerm
     return isSuperAdminRole(row.name) ? FULL_PERMISSIONS : normalizePermissions(parse(row.permissionsJson));
 }
 
-const pulseOf = (row: Pick<RoleRow, 'name' | 'pulseView' | 'pulseExport'>): PulseRights => (isSuperAdminRole(row.name) ? FULL_PULSE : pulseRightsOf(row));
+const pulseOf = (row: Pick<RoleRow, 'name' | 'pulseView' | 'pulseExport' | 'pulseLocation'>): PulseRights => (isSuperAdminRole(row.name) ? FULL_PULSE : pulseRightsOf(row));
 
 /** The columns to store. */
-const storedPulse = ({ view, export: mayExport }: PulseRights) => ({ pulseView: view, pulseExport: view !== 'none' && mayExport });
+const storedPulse = ({ view, export: mayExport, location }: PulseRights) => ({ pulseView: view, pulseExport: view !== 'none' && mayExport, pulseLocation: view !== 'none' && location });
 
 function toDto(row: RoleRow, counts: { active: number; inactive: number }): RoleDto {
     const permissions = permissionsOf(row);

@@ -64,7 +64,7 @@ export interface RoleOption {
  * Super Admin first, then by name. Pure.
  */
 export function roleOptionsFrom(
-    roles: readonly { id: number; name: string; adminPanel: boolean; adminAreasJson: string | null; pulseView: string; pulseExport: boolean; permissions: RolePermissions }[],
+    roles: readonly { id: number; name: string; adminPanel: boolean; adminAreasJson: string | null; pulseView: string; pulseExport: boolean; pulseLocation: boolean; permissions: RolePermissions }[],
     counts: readonly { role: string; count: number; inactiveCount?: number }[],
 ): RoleOption[] {
     const byKey = new Map<string, { active: number; inactive: number }>();

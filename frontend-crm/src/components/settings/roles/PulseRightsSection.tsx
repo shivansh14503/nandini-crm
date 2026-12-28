@@ -16,7 +16,7 @@ export interface PulseRightsSectionProps {
     error?: string;
 }
 
-/** Admin › Roles editor: whose activity the role sees in Pulse, and whether it may export it (CRM-711). */
+/** Admin › Roles editor: whose activity the role sees in Pulse, and whether it may export it (CRM-711) and see where they are (CRM-728). */
 export function PulseRightsSection({ value, onChange, disabled, mayGiveEveryone, error }: PulseRightsSectionProps) {
     const seesNobody = value.view === 'none';
     return (
@@ -33,7 +33,7 @@ export function PulseRightsSection({ value, onChange, disabled, mayGiveEveryone,
                     value={value.view}
                     onChange={(event) => {
                         const view = event.target.value as PulseView;
-                        onChange({ view, export: view !== 'none' && value.export });
+                        onChange({ view, export: view !== 'none' && value.export, location: view !== 'none' && value.location });
                     }}
                     disabled={disabled}
                     error={Boolean(error)}
@@ -51,6 +51,10 @@ export function PulseRightsSection({ value, onChange, disabled, mayGiveEveryone,
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 40 }}>
                     <LabeledSwitch label="Can export it" checked={value.export} disabled={disabled || seesNobody} onChange={(mayExport) => onChange({ ...value, export: mayExport })} />
                     <Typography sx={{ fontSize: '0.82rem', color: 'var(--mui-palette-text-primary)' }}>Can export it</Typography>
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 40 }}>
+                    <LabeledSwitch label="Can see their location" checked={value.location} disabled={disabled || seesNobody} onChange={(location) => onChange({ ...value, location })} />
+                    <Typography sx={{ fontSize: '0.82rem', color: 'var(--mui-palette-text-primary)' }}>Can see and ping their location</Typography>
                 </Box>
             </Box>
         </Box>

@@ -3,14 +3,15 @@ import type { PulseMe } from '@/types/pulse.types';
 import type { PulseDays } from '@/types/pulseScreens.types';
 
 /** The tabs of the Pulse page, in order. */
-export const PULSE_TABS = ['now', 'team', 'usage', 'neglected', 'views', 'settings'] as const;
+export const PULSE_TABS = ['now', 'location', 'team', 'usage', 'neglected', 'views', 'settings'] as const;
 export type PulseTab = (typeof PULSE_TABS)[number];
 
-export const TAB_LABELS: Record<PulseTab, string> = { now: 'Right now', team: 'Team', usage: 'CRM usage', neglected: 'Neglected', views: 'View log', settings: 'Settings' };
+export const TAB_LABELS: Record<PulseTab, string> = { now: 'Right now', location: 'Location', team: 'Team', usage: 'CRM usage', neglected: 'Neglected', views: 'View log', settings: 'Settings' };
 
 /** What each tab tells, in a line under its name. */
 export const TAB_HINTS: Record<PulseTab, string> = {
     now: 'Who is using the CRM at this moment, what they have open, and who may need help.',
+    location: 'Where people are, or were last, while they had the CRM open.',
     team: 'What each person got done on the days you pick, and how much of it was on time.',
     usage: 'How much people use the CRM, and which modules nobody opens.',
     neglected: 'Open leads and opportunities that nobody has touched for a while, and whose they are.',
@@ -57,8 +58,8 @@ export const pulseHref = (...place: Parameters<typeof pulseQuery>) => `${ROUTES.
 const ADMIN_TABS: readonly PulseTab[] = ['views', 'settings'];
 export const isAdminTab = (tab: PulseTab): boolean => ADMIN_TABS.includes(tab);
 
-/** The tabs a person may open: those about people for who sees anybody, the others for who holds the admin area Pulse. */
-export const tabsFor = ({ sees, manages }: PulseMe): readonly PulseTab[] => PULSE_TABS.filter((tab) => (isAdminTab(tab) ? manages : sees !== 'nobody'));
+/** The tabs a person may open: those about people for who sees anybody, Location with the right to it, the others for who holds the admin area Pulse. */
+export const tabsFor = ({ sees, locates, manages }: PulseMe): readonly PulseTab[] => PULSE_TABS.filter((tab) => (isAdminTab(tab) ? manages : tab === 'location' ? locates : sees !== 'nobody'));
 
 /** The days in the address of a person's page: `date=` one, `from=&to=` several; null = today. */
 export function personDaysOf(params: Pick<URLSearchParams, 'get'>): PulseDays | null {
