@@ -18,7 +18,7 @@ import { momentText } from '../kit/time';
 import { PulseFrame } from '../PulseFrame';
 import type { PulseTab } from '../tabs';
 
-/** Pulse › View log (CRM-711): who looked at whose activity, and who took it out as a file. */
+/** Pulse › View log (CRM-711): who looked at whose activity, who pinged whom for their location, and who took it out as a file. */
 export function ViewLogTab({ tabs }: { tabs: readonly PulseTab[] }) {
     const { users } = useMasterData();
     const [viewer, setViewer] = useState<string | null>(null);
@@ -34,7 +34,7 @@ export function ViewLogTab({ tabs }: { tabs: readonly PulseTab[] }) {
             actions={
                 <>
                     <PersonPill label="Who looked" people={people} value={viewer} onChange={setViewer} />
-                    <PersonPill label="Whose day" people={people} value={person} onChange={setPerson} />
+                    <PersonPill label="Whose activity" people={people} value={person} onChange={setPerson} />
                 </>
             }
         >
@@ -67,8 +67,9 @@ const peopleText = (count: number) => `${fmtCount(count)} ${count === 1 ? 'perso
 function wordsOf({ screen, person, team, people, rows, from, to }: PulseViewEntry, today: string): { what: string; details: string } {
     const days = from && to ? daysText({ from, to }, today) : null;
     const details = [days, people === null ? null : peopleText(people), rows === null ? null : `${fmtCount(rows)} ${rows === 1 ? 'row' : 'rows'}`];
+    const name = person?.name ?? 'somebody';
     const of = team ? ` of ${team.name}’s team` : '';
-    const what = { day: `${person?.name ?? 'Somebody'}’s day`, now: `Right now${of}`, team: `Team numbers${of}`, usage: `CRM usage${of}`, neglected: `Neglected records${of}`, export: 'Exported the team numbers' }[screen];
+    const what = { day: `${name}’s day`, now: `Right now${of}`, team: `Team numbers${of}`, usage: `CRM usage${of}`, neglected: `Neglected records${of}`, location: `Location${of}`, places: `Where ${name} was`, ping: `Pinged ${name} for their location`, export: 'Exported the team numbers' }[screen];
     return { what, details: details.filter(Boolean).join(' · ') };
 }
 

@@ -21,6 +21,7 @@ export interface SeedRole {
     /** Whose activity it sees in Pulse (roles/pulseRights.ts). */
     pulseView: string;
     pulseExport: boolean;
+    pulseLocation: boolean;
     isSystem: boolean;
     description: string | null;
 }
@@ -47,6 +48,7 @@ export function rolesToSeed(existing: readonly string[], held: readonly string[]
             permissionsJson: JSON.stringify(role.permissions),
             pulseView: role.pulse.view,
             pulseExport: role.pulse.export,
+            pulseLocation: role.pulse.location,
             isSystem: role.superAdmin,
             description: DESCRIPTIONS[key] ?? null,
         });

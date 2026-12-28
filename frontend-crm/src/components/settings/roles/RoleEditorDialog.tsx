@@ -40,7 +40,7 @@ export function RoleEditorDialog(props: RoleEditorDialogProps) {
 function initialValues(role: RoleDto | null, template?: RolePayload | null): RolePayload {
     if (role) return { name: role.name, description: role.description, adminAreas: roleAdminAreas(role), permissions: normalizePermissions(role.permissions), exportRowLimit: role.exportRowLimit ?? null, pulse: role.pulse };
     if (template) return { ...template, permissions: normalizePermissions(template.permissions) };
-    return { name: '', description: null, adminAreas: [], permissions: OWN_RECORDS_PERMISSIONS, pulse: { view: 'team', export: false } };
+    return { name: '', description: null, adminAreas: [], permissions: OWN_RECORDS_PERMISSIONS, pulse: { view: 'team', export: false, location: false } };
 }
 
 function RoleEditor({ open, role, template, onClose, onSaved }: RoleEditorDialogProps) {

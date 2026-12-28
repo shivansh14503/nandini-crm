@@ -37,8 +37,8 @@ const exportRowLimit = z
     .max(MAX_EXPORT_ROW_LIMIT, { message: 'Export limit cannot exceed 1,000,000 rows.' })
     .nullable();
 
-/** Whose activity the role sees in Pulse and whether it may export it (roles/pulseRights.ts). */
-const pulse = z.strictObject({ view: z.enum(PULSE_VIEWS, { error: 'Pick whose activity the role sees.' }), export: z.boolean() });
+/** Whose activity the role sees in Pulse and whether it may export it and see their location (roles/pulseRights.ts). */
+const pulse = z.strictObject({ view: z.enum(PULSE_VIEWS, { error: 'Pick whose activity the role sees.' }), export: z.boolean(), location: z.boolean() });
 
 /** Any object; `normalizePermissions` makes it complete and consistent. */
 const permissions = z.record(z.string(), z.record(z.string(), z.string()));

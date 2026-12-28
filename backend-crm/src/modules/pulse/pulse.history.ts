@@ -4,7 +4,8 @@ import { prisma } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { fromDateOnly, toDateOnly } from '../../utils/mappers.js';
 import { isUniqueViolation } from '../../utils/prismaErrors.js';
-import { addDays, zonedDayOf } from '../../utils/zonedTime.js';
+import { addDays, zonedDayOf, zonedStartOfDay } from '../../utils/zonedTime.js';
+import { deletePlacesBefore } from './location/location.record.js';
 import { loadPulse, TOTALS_KEPT_DAYS } from './pulse.setting.js';
 import { spansOf } from './pulse.record.js';
 import { totalsOf, type DayTotals } from './pulse.spans.js';
@@ -105,13 +106,14 @@ async function deleteSpansBefore(day: string): Promise<number> {
 }
 
 /** The nightly step: yesterday's totals, then what is past its time. */
-export async function runPulseNightly(now = new Date()): Promise<{ totals: number; spans: number; days: number }> {
-    const { keep } = await loadPulse();
+export async function runPulseNightly(now = new Date()): Promise<{ totals: number; spans: number; days: number; places: number }> {
+    const { keep, location } = await loadPulse();
     const today = zonedDayOf(now, ENV.BUSINESS_TIMEZONE);
     const detailsFrom = addDays(today, -keep.detailDays);
     const totals = await writeTotals(detailsFrom, today);
     const spans = await deleteSpansBefore(detailsFrom);
     const { count: days } = await prisma.pulseDay.deleteMany({ where: { day: { lt: fromDateOnly(addDays(today, -Math.max(TOTALS_KEPT_DAYS, keep.detailDays))) } } });
-    if (totals || spans || days) logger.info({ totals, spans, days }, 'Pulse: daily totals written, old activity deleted');
-    return { totals, spans, days };
+    const places = await deletePlacesBefore(zonedStartOfDay(addDays(today, -location.keepDays), ENV.BUSINESS_TIMEZONE));
+    if (totals || spans || days || places) logger.info({ totals, spans, days, places }, 'Pulse: daily totals written, old activity deleted');
+    return { totals, spans, days, places };
 }

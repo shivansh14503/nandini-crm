@@ -1,6 +1,7 @@
 import { lastUserInput, subscribeUserInput } from '@/lib/user-activity/userActivity';
 import { pulseService } from '@/services/pulse.service';
 import { subscribeOpenRecords, topRecord } from './openRecords';
+import { isPublicPage } from './publicPages';
 import { NO_LEAD, readLead, speaks, writeLead } from './tabLead';
 
 /** The beats of the open web app (Pulse, CRM-686): what the person has open and when they last clicked, typed or scrolled. */
@@ -13,10 +14,6 @@ const SETTLE_MS = 1_500;
 const BACK_AFTER_MS = 60_000;
 /** While the person works the shared "last used" is written at most this often. */
 const SHARE_MS = 5_000;
-
-/** Pages anybody can open without signing in: not the CRM. */
-const PUBLIC_PAGES = ['/login', '/forgot-password', '/set-password', '/book/', '/web-forms/'];
-const isPublic = (path: string) => PUBLIC_PAGES.some((page) => path === page || path.startsWith(page));
 
 export interface Beats {
     /** The page may have changed. */
@@ -36,7 +33,7 @@ export function startBeats(userId: number, onRefused: () => void): Beats {
         soon = undefined;
         const now = Date.now();
         const lead = readLead(userId);
-        if (stopped || isPublic(window.location.pathname) || !speaks(lead, tab, now)) return;
+        if (stopped || isPublicPage(window.location.pathname) || !speaks(lead, tab, now)) return;
         const inputAt = Math.max(lead.inputAt, lastUserInput(now));
         writeLead(userId, { tab, inputAt, beatAt: now });
         try {

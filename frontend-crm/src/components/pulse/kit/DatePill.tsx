@@ -8,6 +8,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { Box, Popover } from '@mui/material';
 import { CustomRange } from '@/components/dashboards/filters/PeriodPill';
 import { PILL_HEIGHT, pillSx } from '@/components/dashboards/filters/pill';
+import { RangeCalendar } from '@/components/dashboards/filters/RangeCalendar';
 import { dash, focusRing, HOVER, plainButton, tint, type Sx } from '@/components/dashboards/kit/dash';
 import { daysApart, daysText, monthOf, plural, shiftDay } from '@/components/dashboards/kit/numbers';
 import type { PulseDays } from '@/types/pulseScreens.types';
@@ -19,6 +20,8 @@ export interface DatePillProps {
     today: string;
     /** The first day there can be anything of. */
     min: string;
+    /** Only ever one day: picked with one press. */
+    single?: boolean;
     onChange: (days: PulseDays) => void;
 }
 
@@ -51,7 +54,7 @@ function textOf(days: PulseDays, today: string): string {
 const button: Sx = { appearance: 'none', font: 'inherit', cursor: 'pointer', ...pillSx, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px', flexShrink: 0, ...focusRing };
 
 /** One day, or the days from one to another, with those before and after them a press away. */
-export function DatePill({ days, today, min, onChange }: DatePillProps) {
+export function DatePill({ days, today, min, single = false, onChange }: DatePillProps) {
     const field = useRef<HTMLButtonElement>(null);
     const [picking, setPicking] = useState(false);
     const { from, to } = days;
@@ -86,7 +89,7 @@ export function DatePill({ days, today, min, onChange }: DatePillProps) {
                 component="button"
                 type="button"
                 aria-haspopup="dialog"
-                data-tip="Pick a day, or a first and a last day"
+                data-tip={single ? 'Pick a day' : 'Pick a day, or a first and a last day'}
                 onClick={() => setPicking(true)}
                 sx={{ ...button, px: '12px', flex: { xs: 1, sm: '0 0 auto' }, minWidth: { sm: 148 }, whiteSpace: 'nowrap' }}
             >
@@ -102,8 +105,8 @@ export function DatePill({ days, today, min, onChange }: DatePillProps) {
                 transformOrigin={{ vertical: 'top', horizontal: 'center' }}
                 slotProps={{ paper: { sx: { mt: '6px', p: 2, borderRadius: '16px', boxShadow: dash.shadowPop } } }}
             >
-                <Box role="group" aria-label="Days often picked" sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', width: '100%', maxWidth: 296, mx: 'auto', mb: '12px', pb: '12px', borderBottom: `1px solid ${dash.line}` }}>
-                    {shortcuts(today).map((one) => {
+                <Box role="group" aria-label="Days often picked" sx={{ display: 'grid', gridTemplateColumns: `repeat(${single ? 2 : 3}, 1fr)`, gap: '6px', width: '100%', maxWidth: 296, mx: 'auto', mb: '12px', pb: '12px', borderBottom: `1px solid ${dash.line}` }}>
+                    {(single ? shortcuts(today).filter(({ days: some }) => some.from === some.to) : shortcuts(today)).map((one) => {
                         const on = isSame(one.days, days);
                         return (
                             <Box
@@ -134,7 +137,13 @@ export function DatePill({ days, today, min, onChange }: DatePillProps) {
                         );
                     })}
                 </Box>
-                <CustomRange oneDay initial={days} today={today} min={min} max={today} most={MAX_DAYS} onApply={(first, last) => pick({ from: first, to: last })} />
+                {single ? (
+                    <Box sx={{ width: '100%', maxWidth: 296, mx: 'auto' }}>
+                        <RangeCalendar from={from} to={to} today={today} min={min} max={today} onChange={(day) => pick({ from: day, to: day })} />
+                    </Box>
+                ) : (
+                    <CustomRange oneDay initial={days} today={today} min={min} max={today} most={MAX_DAYS} onApply={(first, last) => pick({ from: first, to: last })} />
+                )}
             </Popover>
         </Box>
     );

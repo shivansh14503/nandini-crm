@@ -1926,6 +1926,9 @@ Shivansh saw a Pulse screen in BizDarpan and asked for one here. Off until an ad
 - [x] A person's page covers one day or a range of days, picked in one calendar (CRM-725, 2026-12-28).
 - [x] The graph of a day says what was going on where it is pointed at, and names its gaps (CRM-726, 2026-12-28).
 - [x] Plain headings, descriptions, tooltips and legends on every Pulse screen (CRM-727, 2026-12-28).
+- [x] Location: after a message and the browser's own question, where people are while the CRM is open, on a map; a ping by
+      whoever's role allows it; how often it updates is a setting (CRM-728, 2026-12-28). Works only once the CRM is opened
+      over https://, so on the live server it waits for a domain.
 
 ### Phase 34 — Combined discount policy (epic CRM-696, 2026-12-24)
 

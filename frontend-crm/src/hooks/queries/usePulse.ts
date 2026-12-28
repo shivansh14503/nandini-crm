@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { useAuth } from '@/context/AuthContext';
 import { pulseService, type PulseNeglectedQuery, type PulseTeamQuery, type PulseViewsFilter } from '@/services/pulse.service';
 import type { GoalTargetInput } from '@/types/dashboard.types';
+import type { LocationScreen } from '@/types/pulseLocation.types';
 import type { PulseDays, PulseGoalKey, PulseNeglected, PulseNow, PulsePersonDay, PulseTeamWork } from '@/types/pulseScreens.types';
 import { saveBlob } from '@/utils/csvExport';
 
@@ -15,6 +16,8 @@ export const pulseKeys = {
     neglected: ['pulse', 'neglected'] as const,
     views: ['pulse', 'views'] as const,
     goals: ['pulse', 'goals'] as const,
+    location: ['pulse', 'location'] as const,
+    places: ['pulse', 'places'] as const,
 };
 
 /** How soon an open tab notices that an admin turned Pulse on or off. */
@@ -73,6 +76,39 @@ export function useSavePulseGoals() {
     return useMutation({
         mutationFn: (goals: GoalTargetInput<PulseGoalKey>[]) => pulseService.saveGoals(goals),
         onSuccess: () => Promise.all([pulseKeys.now, pulseKeys.day, pulseKeys.team].map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
+    });
+}
+
+/** Somebody's open CRM answers a ping within this long, or it is in the background or closed. */
+export const PING_ANSWER_MS = 60_000;
+/** While a ping waits for its answer the screen reads itself again this often. */
+const PING_REFRESH_MS = 4_000;
+
+/** Whether the place of anybody was asked for a moment ago, and hasn't come yet. */
+const isAnswerDue = (screen: LocationScreen | undefined) => Boolean(screen?.people.some(({ pingedAt, inFront }) => pingedAt && inFront && Date.now() - Date.parse(pingedAt) < PING_ANSWER_MS));
+
+/** Where everybody is, or was last; `team` narrows it to a manager and the people below them. */
+export const usePulseLocations = (team: string | null, enabled: boolean) =>
+    useQuery({
+        queryKey: [...pulseKeys.location, team],
+        queryFn: () => pulseService.locations(team),
+        enabled,
+        refetchInterval: ({ state }) => (isAnswerDue(state.data) ? PING_REFRESH_MS : NOW_REFRESH_MS),
+        refetchIntervalInBackground: false,
+        refetchOnWindowFocus: true,
+        placeholderData: keepPreviousData,
+    });
+
+/** One person's places on a day; `lastAt` = when the last one known is from, so a new one is read at once. */
+export const usePulsePlaces = (username: string, date: string | null, lastAt: string | null) =>
+    useQuery({ queryKey: [...pulseKeys.places, username, date, date === null ? lastAt : null], queryFn: () => pulseService.places(username, date), placeholderData: (before, query) => (query?.queryKey[2] === username ? before : undefined) });
+
+/** Asks somebody's open CRM where they are now; the answer comes with the next readings of the screen. */
+export function usePingPerson() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (username: string) => pulseService.ping(username),
+        onSuccess: (row) => queryClient.setQueriesData<LocationScreen>({ queryKey: pulseKeys.location }, (screen) => screen && { ...screen, people: screen.people.map((one) => (one.person.username === row.person.username ? row : one)) }),
     });
 }
 

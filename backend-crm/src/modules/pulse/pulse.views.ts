@@ -10,8 +10,9 @@ import { photoUrlOf } from '../profile/profile.dto.js';
 import { usernamesAbove } from '../roles/hierarchy.js';
 
 /**
- * Who looked at whose activity (Pulse, CRM-711): every view of Right now, of the Team, CRM usage and Neglected tabs and of
- * somebody else's day is an entry of the audit log (VIEW on `PulseView`), one per visit. The Pulse exports, which the audit log has
+ * Who looked at whose activity (Pulse, CRM-711): every view of Right now, of the Team, CRM usage and Neglected tabs, of
+ * somebody else's day and of where people are is an entry of the audit log (VIEW on `PulseView`), one per visit; so is each
+ * ping for somebody's location, every time (CRM-728). The Pulse exports, which the audit log has
  * anyway, are listed with them. Read by the holders of the admin area Pulse, without what people above them looked at or
  * who looked at theirs (CRM-724). Someone's own day isn't logged.
  */
@@ -21,13 +22,21 @@ export const PULSE_VIEW_ENTITY = 'PulseView';
 const SEVERAL = '*';
 
 /** The screens about several people. */
-const SEVERAL_SCREENS = ['now', 'team', 'usage', 'neglected'] as const;
+const SEVERAL_SCREENS = ['now', 'team', 'usage', 'neglected', 'location'] as const;
+/** The screens about one person: their day, their places on a day, and a ping for where they are. */
+const PERSON_SCREENS = ['day', 'places', 'ping'] as const;
+type PersonScreen = (typeof PERSON_SCREENS)[number];
 
-/** What was opened. `day` = one person's day, or several of them. */
+interface Viewed {
+    username: string;
+    name: string;
+}
+
+/** What was opened. `day` = one person's day, or several of them; `places` = where they were on one. */
 export type PulseScreenView =
-    | { screen: 'now' | 'neglected'; team: string | null; people: number }
+    | { screen: 'now' | 'neglected' | 'location'; team: string | null; people: number }
     | { screen: 'team' | 'usage'; team: string | null; people: number; from: string; to: string }
-    | { screen: 'day'; person: { username: string; name: string }; from: string; to: string };
+    | { screen: 'day' | 'places'; person: Viewed; from: string; to: string };
 
 /** Asking for the same again within this long is still the same visit: an open Right now asks each 30 seconds. */
 export const VISIT_SECONDS = 30 * 60;
@@ -58,17 +67,23 @@ async function beginsVisit(key: string): Promise<boolean> {
 
 /** Writes the view down unless it goes on from one that is written down already. Asked before anything is sent. */
 export async function noteView(viewer: AuthUser, view: PulseScreenView): Promise<void> {
-    if (view.screen !== 'day' && view.people === 0) return;
+    const ofPerson = 'person' in view;
+    if (!ofPerson && view.people === 0) return;
     // Not how many people there are: that changes during a visit.
-    const what = [view.screen === 'day' ? view.person.username : view.team, ...('from' in view ? [view.from, view.to] : [])];
+    const what = [ofPerson ? view.person.username : view.team, ...('from' in view ? [view.from, view.to] : [])];
     if (!(await beginsVisit(`pulse:view:${JSON.stringify([viewer.id, currentAuditOrigin()?.impersonatedBy ?? null, view.screen, ...what])}`))) return;
     await auditService.enqueue({
         entityType: PULSE_VIEW_ENTITY,
-        entityId: view.screen === 'day' ? view.person.username : SEVERAL,
+        entityId: ofPerson ? view.person.username : SEVERAL,
         action: 'VIEW',
         changedBy: viewer.username,
-        changes: view.screen === 'day' ? { screen: view.screen, name: view.person.name, from: view.from, to: view.to } : view,
+        changes: ofPerson ? { screen: view.screen, name: view.person.name, from: view.from, to: view.to } : view,
     });
+}
+
+/** Writes down that `viewer` asked where somebody is now: each time, however soon after the last. */
+export async function notePing(viewer: AuthUser, person: Viewed): Promise<void> {
+    await auditService.enqueue({ entityType: PULSE_VIEW_ENTITY, entityId: person.username, action: 'VIEW', changedBy: viewer.username, changes: { screen: 'ping', name: person.name } });
 }
 
 // ── The list ─────────────────────────────────────────────────────────────────
@@ -95,8 +110,8 @@ export interface PulseViewDto {
     /** The admin who was signed in as the viewer. */
     impersonatedBy: PulseViewPerson | null;
     /** `export`: the Team numbers as an Excel file. */
-    screen: PulseScreenView['screen'] | 'export';
-    /** Whose day it was; null on a screen about several people. */
+    screen: PulseScreenView['screen'] | 'ping' | 'export';
+    /** Whose day or place it was; null on a screen about several people. */
     person: PulseViewPerson | null;
     /** The manager it was narrowed to. */
     team: PulseViewPerson | null;
@@ -136,7 +151,7 @@ const count = (value: unknown) => (typeof value === 'number' ? value : null);
 export function viewDto(row: ViewRow, nameOf: (username: string, name?: string | null) => PulseViewPerson): PulseViewDto {
     const c = parsed(row.changesJson);
     const isFile = row.entityType !== PULSE_VIEW_ENTITY;
-    const screen = isFile ? 'export' : SEVERAL_SCREENS.find((one) => one === c.screen) ?? 'day';
+    const screen = isFile ? 'export' : SEVERAL_SCREENS.find((one) => one === c.screen) ?? PERSON_SCREENS.find((one) => one === c.screen) ?? 'day';
     const team = text(c.team);
     // One person's day was written down as `day` once.
     const day = text(c.day);
@@ -146,7 +161,7 @@ export function viewDto(row: ViewRow, nameOf: (username: string, name?: string |
         viewer: nameOf(row.changedBy),
         impersonatedBy: row.impersonatedBy ? nameOf(row.impersonatedBy) : null,
         screen,
-        person: screen === 'day' ? nameOf(row.entityId, text(c.name)) : null,
+        person: PERSON_SCREENS.includes(screen as PersonScreen) ? nameOf(row.entityId, text(c.name)) : null,
         team: team ? nameOf(team) : null,
         people: count(c.people),
         rows: isFile ? count(c.rows) : null,

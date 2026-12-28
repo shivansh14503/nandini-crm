@@ -539,9 +539,9 @@ export function installConnectionDouble(
      */
     const role = {
         findMany: async () => [
-            { name: 'Admin', adminPanel: true, adminAreasJson: null, pulseView: 'all', pulseExport: true },
-            { name: 'Channels Admin', adminPanel: true, adminAreasJson: '["channels"]', pulseView: 'team', pulseExport: false },
-            { name: 'Sales Executive', adminPanel: false, adminAreasJson: null, pulseView: 'team', pulseExport: false },
+            { name: 'Admin', adminPanel: true, adminAreasJson: null, pulseView: 'all', pulseExport: true, pulseLocation: true },
+            { name: 'Channels Admin', adminPanel: true, adminAreasJson: '["channels"]', pulseView: 'team', pulseExport: false, pulseLocation: false },
+            { name: 'Sales Executive', adminPanel: false, adminAreasJson: null, pulseView: 'team', pulseExport: false, pulseLocation: false },
         ],
     };
 

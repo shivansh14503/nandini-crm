@@ -1,4 +1,5 @@
 import type { ApiResponse } from '@/types/api.types';
+import type { LocationCheck, LocationDay, LocationRow, LocationScreen, LocationSignal } from '@/types/pulseLocation.types';
 import type { PulseBeat, PulseMe, PulseViewEntry } from '@/types/pulse.types';
 import type { GoalTargetInput } from '@/types/dashboard.types';
 import type { PulseDailyGoals, PulseDays, PulseGoalKey, PulseNeglected, PulseNeglectedKind, PulseNow, PulsePersonDay, PulseTeamWork, PulseUsage } from '@/types/pulseScreens.types';
@@ -80,6 +81,29 @@ export const pulseService = {
     async day(username: string, days: PulseDays | null): Promise<PulsePersonDay> {
         const query = days && new URLSearchParams(days.from === days.to ? { date: days.from } : { from: days.from, to: days.to });
         return (await apiClient.get<ApiResponse<PulsePersonDay>>(`${BASE}/people/${encodeURIComponent(username)}/day${query ? `?${query}` : ''}`)).data;
+    },
+    /** What the browser says about giving its location; whether it is wanted now. */
+    async locationCheck(signal: LocationSignal, inFront: boolean): Promise<LocationCheck> {
+        return (await apiClient.post<ApiResponse<LocationCheck>>(`${BASE}/location/check`, { signal, inFront })).data;
+    },
+    /** The user read that their location is recorded, and went on. */
+    async locationNoticed(): Promise<void> {
+        await apiClient.post(`${BASE}/location/noticed`, {});
+    },
+    async place(place: { latitude: number; longitude: number; accuracy: number }): Promise<void> {
+        await apiClient.post(`${BASE}/location/place`, place);
+    },
+    /** Where everybody is, or was last. */
+    async locations(team: string | null): Promise<LocationScreen> {
+        return (await apiClient.get<ApiResponse<LocationScreen>>(`${BASE}/location${team ? `?team=${encodeURIComponent(team)}` : ''}`)).data;
+    },
+    /** One person's places on a day; null = today. */
+    async places(username: string, date: string | null): Promise<LocationDay> {
+        return (await apiClient.get<ApiResponse<LocationDay>>(`${BASE}/location/people/${encodeURIComponent(username)}${date ? `?date=${date}` : ''}`)).data;
+    },
+    /** Asks somebody's open CRM where they are now. */
+    async ping(username: string): Promise<LocationRow> {
+        return (await apiClient.post<ApiResponse<LocationRow>>(`${BASE}/location/people/${encodeURIComponent(username)}/ping`, {})).data;
     },
     /** About their work in general, or about one open record of theirs. */
     async remind(username: string, record: { module: string; id: string } | null): Promise<{ remindedAt: string }> {

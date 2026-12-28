@@ -1,6 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270505090000_employee_location` (Jira CRM-728: the new `LocationPoint` and `LocationState`, §4.64, and
+> `Roles.pulseLocation`, §4.1c), as of 2026-12-28. Before it
 > `20270504090000_pulse_no_notice` (Jira CRM-721: drops `PulseNoticeAcceptance`; Pulse recording is auto-on for everyone,
 > with no staff notice to accept, §4.61), as of 2026-12-28. Before it
 > `20270503090000_customer_health_months` (Jira CRM-718: the new `CustomerHealthMonth`, §4.63), as of 2026-12-26. Before it
@@ -241,6 +243,8 @@ erDiagram
     Users ||--o{ DailyGoal : "daily goals"
     Users ||--o{ PulseSpan : "active and idle time"
     Users ||--o{ PulseDay : "daily totals"
+    Users ||--o{ LocationPoint : "was at"
+    Users ||--o| LocationState : "answered about location"
     Users ||--o{ RecordOpen : "opened on a day"
     Users ||--o{ UserDevice : "signs in with"
 ```
@@ -335,6 +339,7 @@ role a user can hold; `Users.Role` stores the role's `name`.
 | `exportRowLimit` | INT NULL | Most rows one list export may hold for the role's users (DAT-05, migration `20270127090000_role_export_limit`); NULL = only the system limit (10,000). Ignored for Super Admin |
 | `pulseView` | NVARCHAR(10) NOT NULL, default `team` | Whose activity the role sees in Pulse: `all`, `team` (the people below them in Reports to) or `none` (CRM-711, migration `20270430090000_pulse_rights`: `all` for full admins and roles with the Monitoring area, which also got the area `pulse`; `none` for the others where the old Pulse setting kept managers out). Super Admin always sees everyone |
 | `pulseExport` | BIT NOT NULL, default 0 | May export it. Set by the migration only for the roles that see everyone; 0 while `pulseView` is `none` |
+| `pulseLocation` | BIT NOT NULL, default 0 | May see and ping where the people it sees are (CRM-728, migration `20270505090000_employee_location`, which set it for the roles that see everyone); 0 while `pulseView` is `none` |
 | `isSystem` | BIT NOT NULL, default 0 | Super Admin: always full access and the admin panel whatever the row says; can't be edited, renamed or deleted |
 | `createdAt`, `createdBy`, `updatedAt`, `updatedBy` | | |
 
@@ -2618,6 +2623,20 @@ stood in a month: `month` CHAR(7) `YYYY-MM` of the business calendar, `level` NV
 design §8.67). An organization that is no customer has no row. FK `organizationId` → `Organization`, cascade: it goes when the
 organization is purged. Rows are kept: one small row a customer and month.
 
+### 4.64 `LocationPoint`, `LocationState` (Pulse › Location, CRM-728)
+
+Migration `20270505090000_employee_location`. FK `userId` → `Users`, cascade (both). System design §8.65. Nothing is
+written before the person went on from the message about it and said yes in the browser, nor outside business hours.
+
+**`LocationPoint`** (`id` INT IDENTITY; indexes `(userId, at)` for a person's last place and day, `(at)` for the retention
+delete): where somebody's device was. `at` DATETIME2 by the server's clock, `latitude` and `longitude` FLOAT, `accuracy` INT
+(within how many metres, as the browser says), `asked` BIT (a ping brought it, not the automatic update). Kept
+`location.keepDays` (30 by default).
+
+**`LocationState`** (PK `userId`): `noticeAt` when they went on from the message (null = not yet), `signal` NVARCHAR(12) what
+their browser said last (`granted` \| `denied` \| `prompt` \| `insecure` \| `unavailable`), `seenAt` and `inFront` when the
+CRM was last heard and whether it was in front, `pingedAt` the last ping.
+
 ## 5. Index strategy
 
 - **Scoped list composites** match the most common query: "live records I own or created, newest first"
@@ -2727,7 +2746,7 @@ organization is purged. Rows are kept: one small row a customer and month.
 | User deactivated (Admin › Users) | App lock on the user → `isActive = 0, deactivatedAt = now`, outstanding `UserInvites` revoked → `AuditLog` STATUS_CHANGE; after commit every Redis session of the user is deleted |
 | Set-password link sent (Admin › Users) | INSERT `UserInvites` → email sent → older links of the user revoked + `AuditLog` INVITE_SENT (a failed send deletes the new row instead) |
 | Set-password link used | App lock on the user → `UserInvites.usedAt` (conditional) + the user's other links revoked + the replaced hash into `PasswordHistory` (not for an invite) + `passwordHash`, `passwordChangedAt`, `invitePending = 0` → `AuditLog` PASSWORD_SET; after commit every Redis session of the user is deleted and a new one opened (`LOGIN`) |
-| Nightly retention (00:20) | Hard delete of old `Notification` and `EmailLog` rows (see §4.26); `PulseDay` rows of finished days written, old `PulseSpan` (2,000 a time) and `PulseDay` rows deleted (§4.61); old `RecordOpen` (5,000 a time) and `UserDevice` rows deleted (§4.62) |
+| Nightly retention (00:20) | Hard delete of old `Notification` and `EmailLog` rows (see §4.26); `PulseDay` rows of finished days written, old `PulseSpan` (2,000 a time) and `PulseDay` rows deleted (§4.61); old `LocationPoint` rows (2,000 a time) deleted (§4.64); old `RecordOpen` (5,000 a time) and `UserDevice` rows deleted (§4.62) |
 | Pulse beat (CRM-686) | One transaction: app lock `pulse:<userId>` → the day's last `PulseSpan` read → its `endedAt` / `state` UPDATEd and / or the next one INSERTed. Not audited |
 | Daily goals saved (CRM-713) | One transaction: the changed `DailyGoal` rows of today UPSERTed. Not audited, as `UserGoal`: the row says who set it |
 | Record opened (CRM-712) | No transaction: `RecentView` upserted and `RecordOpen` INSERTed unless it is there. Not audited |
