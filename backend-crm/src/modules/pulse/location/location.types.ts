@@ -8,8 +8,8 @@
  */
 
 /**
- * What a browser says about giving its location: allowed, refused, not asked yet, opened over plain http:// (where browsers
- * give none), or the device has none to give.
+ * What a browser says about giving its location: allowed, refused, it would ask (not answered yet, or allowed for one time
+ * only), opened over plain http:// (where browsers give none), or the device has none to give.
  */
 export const LOCATION_SIGNALS = ['granted', 'denied', 'prompt', 'insecure', 'unavailable'] as const;
 export type LocationSignal = (typeof LOCATION_SIGNALS)[number];

@@ -26,7 +26,8 @@ export function statusText(row: LocationRow, screen: Pick<LocationScreen, 'asOf'
     if (signal === null) return 'CRM not opened yet';
     if (signal === 'denied') return 'Said no in the browser';
     if (signal === 'insecure') return 'Opened the CRM without HTTPS: no location';
-    if (signal === 'prompt' || !noticed) return 'Hasn’t answered yet';
+    if (!noticed) return 'Hasn’t answered yet';
+    if (signal === 'prompt') return 'Not allowed for every visit in the browser';
     if (signal === 'unavailable') return 'Their device gives no location';
     if (isAsking(row, screen)) return 'Asking…';
     if (!open) return pingedAt ? 'CRM closed. Asked, last known place' : 'CRM closed';

@@ -129,8 +129,8 @@ export const pulseService = {
     async locationNoticed(): Promise<void> {
         await apiClient.post(`${BASE}/location/noticed`, {});
     },
-    async place(place: { latitude: number; longitude: number; accuracy: number }): Promise<void> {
-        await apiClient.post(`${BASE}/location/place`, place);
+    async place({ latitude, longitude, accuracy }: Pick<GeolocationCoordinates, 'latitude' | 'longitude' | 'accuracy'>): Promise<void> {
+        await apiClient.post(`${BASE}/location/place`, { latitude, longitude, accuracy });
     },
     /** Where everybody is, or was last. */
     async locations(team: string | null): Promise<LocationScreen> {
