@@ -7643,7 +7643,8 @@ Each user may connect their own Gmail (or Google Workspace) mailbox, so the cust
 ### 8.65 Pulse: who is using what (epic CRM-685)
 
 Managers see what their people have open, how active they are and what they get done. **Off until an admin switches it
-on** (Pulse › Settings, `/pulse?tab=settings`, also Admin › Pulse: one entry, with Settings and View log as its tabs, CRM-723).
+on** (Pulse › Settings, `/pulse?tab=settings`). Admin › Pulse is one entry (CRM-723) that opens the same page as the menu does,
+on Overview (CRM-741); who holds only the admin area Pulse and sees nobody's activity has no such tab and gets the View log.
 
 - **What is recorded.** Which page and record a person has open, and whether they are using it. Never screenshots, what
   they type or anything outside the CRM. Where they are is recorded apart from it, once they said yes (**Location**, below). Calls, meetings, emails and changes aren't recorded again: they

@@ -535,12 +535,15 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         key: 'pulse',
         area: 'pulse',
         title: 'Pulse',
-        description: 'Switch recording on or off, choose what is recorded and for how long it is kept, say when somebody needs attention, and see who looked at whose activity.',
+        description: 'See how much people use the CRM, what they get done and what they take out of it. Choose what is recorded and for how long, and see who looked at whose activity.',
         icon: <PulseIcon />,
-        href: ROUTES.PULSE_SETTINGS,
-        highlights: ['Record activity', 'Needs attention', 'Daily summary', 'View log'],
-        keywords: ['user activity', 'employee activity', 'active time', 'idle time', 'monitoring', 'productivity', 'time spent', 'privacy', 'keep history'],
-        settings: [{ label: 'View log', href: ROUTES.PULSE_VIEWS, keywords: ['who looked', 'who viewed', 'access log', 'exports'] }],
+        href: ROUTES.PULSE,
+        highlights: ['Overview', 'Exports and prints', 'View log', 'Settings'],
+        keywords: ['user activity', 'employee activity', 'active time', 'monitoring', 'productivity', 'time spent'],
+        settings: [
+            { label: 'Pulse settings', href: ROUTES.PULSE_SETTINGS, keywords: ['record activity', 'recording', 'idle time', 'needs attention', 'usage levels', 'daily summary', 'location', 'privacy', 'keep history'] },
+            { label: 'View log', href: ROUTES.PULSE_VIEWS, keywords: ['who looked', 'who viewed', 'access log'] },
+        ],
     },
 ];
 
