@@ -46,8 +46,8 @@ describe('dailySummary', () => {
             { row: row('ravi', { flags: ['missing'], activeSeconds: 0 }), work: work() },
         ]);
         assert.deepEqual(attention, [
-            { name: 'ravi', href: `${APP}/pulse/ravi?date=${DAY}`, detail: 'Not signed in today' },
-            { name: 'asha', href: `${APP}/pulse/asha?date=${DAY}`, detail: '5 late, 41% on time in the last 3 working days' },
+            { name: 'ravi', href: `${APP}/pulse?person=ravi&date=${DAY}`, detail: 'Not signed in today' },
+            { name: 'asha', href: `${APP}/pulse?person=asha&date=${DAY}`, detail: '5 late, 41% on time in the last 3 working days' },
         ]);
         assert.equal(headline, '2 need attention · 5 of 10 done · 5 late');
     });
@@ -90,7 +90,7 @@ describe('renderDailySummary', () => {
     it('escapes names and links to each person’s day', () => {
         const { html, text } = renderDailySummary(summaryOf([{ row: row('a b', { person: { username: 'a b', name: '<b>Asha</b>', photoUrl: null, role: 'Sales' }, flags: ['missing'] }), work: work() }]));
         assert.ok(html.includes('&lt;b&gt;Asha&lt;/b&gt;') && !html.includes('<b>Asha'));
-        assert.ok(html.includes(`${APP}/pulse/a%20b?date=${DAY}`));
+        assert.ok(html.includes(`${APP}/pulse?person=a%20b&amp;date=${DAY}`));
         assert.ok(text.includes('NEEDS ATTENTION (1)\n- <b>Asha</b>: Not signed in today'));
     });
     it('leaves the attention list out when nobody is on it', () => {

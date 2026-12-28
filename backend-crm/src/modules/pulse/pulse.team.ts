@@ -35,7 +35,7 @@ import { followUpCounts, onTimeShare, workOf, type DayCount, type PersonWork } f
 const DAY_COLUMNS = 14;
 /** Active for less in an hour is no work in that hour. */
 const HOUR_COUNTS_FROM = 5 * 60;
-const PRESETS = ['this_week', 'last_week', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'custom'] as const;
+const PRESETS = ['today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'custom'] as const;
 
 /** Whose days, and which: a screen's query. `usual` are the days without any asked for. */
 export const daysQuerySchema = (usual: (typeof PRESETS)[number]) =>
@@ -109,7 +109,8 @@ export function columnsOf(period: PulseDays, users: readonly PulseUser[], facts:
         return [...Map.groupBy(days, (day) => addDays(day, -weekdayOf(day))).values()].map((week) => ({ from: week[0], to: week.at(-1)! }));
     }
     const something = (day: string) => users.some(({ id, person }) => facts.totals.get(id)?.has(day) || facts.work.get(lower(person.username))?.days.has(day));
-    return days.filter((day) => isBusinessDay(calendar, day) || something(day)).map((day) => ({ from: day, to: day }));
+    // One day is asked for by itself, whatever is on it.
+    return days.filter((day) => days.length === 1 || isBusinessDay(calendar, day) || something(day)).map((day) => ({ from: day, to: day }));
 }
 
 /** One cell for one or more people. Pure. */

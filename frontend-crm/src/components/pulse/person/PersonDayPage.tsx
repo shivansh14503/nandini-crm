@@ -31,7 +31,7 @@ export interface PersonDayPageProps {
     back: string | null;
 }
 
-/** /pulse/<username>: what one person did on a day or several, for who sees their activity. */
+/** /pulse?person=<username>: what one person did on a day or several, for who sees their activity. */
 export function PersonDayPage({ username, days, back }: PersonDayPageProps) {
     const router = useRouter();
     const { user } = useAuth();

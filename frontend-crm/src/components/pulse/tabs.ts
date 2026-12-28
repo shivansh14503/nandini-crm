@@ -20,7 +20,7 @@ export const TAB_HINTS: Record<PulseTab, string> = {
 };
 
 /** The periods of the Team and CRM usage tabs (backend `daysQuerySchema`). */
-export const TEAM_PERIODS = ['this_week', 'last_week', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'custom'] as const;
+export const TEAM_PERIODS = ['today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'custom'] as const;
 export type TeamPeriod = (typeof TEAM_PERIODS)[number];
 export interface TeamPeriodPick {
     period: TeamPeriod;
@@ -71,6 +71,5 @@ export function personDaysOf(params: Pick<URLSearchParams, 'get'>): PulseDays | 
 /** The address of what one person did on some days, today by default; `back` is the query (`pulseQuery`) of the screen it was opened from. */
 export function personHref(username: string, { days = null, back = null }: { days?: PulseDays | null; back?: string | null } = {}): string {
     const query: Record<string, string> = days === null ? {} : days.from === days.to ? { date: days.from } : { from: days.from, to: days.to };
-    const params = new URLSearchParams({ ...query, ...(back ? { back } : {}) }).toString();
-    return `${ROUTES.PULSE}/${encodeURIComponent(username)}${params ? `?${params}` : ''}`;
+    return `${ROUTES.PULSE}?${new URLSearchParams({ person: username, ...query, ...(back ? { back } : {}) }).toString()}`;
 }

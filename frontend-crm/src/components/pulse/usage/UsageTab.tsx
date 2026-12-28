@@ -23,7 +23,7 @@ import { pulseHref, pulseQuery, type PulseTab, type TeamPeriodPick } from '../ta
 import { PeriodPill } from '../team/PeriodPill';
 import { ModuleUse } from './ModuleUse';
 import { UsageBlocks, UsageTable } from './UsageList';
-import { filterLabel, isInUsage, LEVELS, type UsageFilter } from './usageText';
+import { filterLabel, isInUsage, levelsOver, type UsageFilter } from './usageText';
 
 export interface UsageTabProps {
     tabs: readonly PulseTab[];
@@ -77,9 +77,12 @@ export function UsageTab({ tabs, me, team, period }: UsageTabProps) {
     );
 }
 
-function Usage({ data: { people, modules, since, today }, stale, back }: { data: PulseUsage; stale: boolean; back: string }) {
+function Usage({ data: { people, modules, period, since, today }, stale, back }: { data: PulseUsage; stale: boolean; back: string }) {
+    const levels = levelsOver(period, today);
     const phone = useMediaQuery(useTheme().breakpoints.down('md'));
-    const [filter, setFilter] = useState<UsageFilter | null>(null);
+    const [picked, setFilter] = useState<UsageFilter | null>(null);
+    // One day has other levels than several: a tile that is gone filters nothing.
+    const filter = picked && 'level' in picked && !levels.some(({ key }) => key === picked.level) ? null : picked;
     const [all, setAll] = useState(false);
     const { list, bringBack } = useBackInView<HTMLDivElement>();
     const found = people.filter(isInUsage(filter));
@@ -89,7 +92,7 @@ function Usage({ data: { people, modules, since, today }, stale, back }: { data:
         if (module !== null) bringBack();
     };
     const List = phone ? UsageBlocks : UsageTable;
-    const tiles = LEVELS.map((level) => ({ ...level, mark: <LevelMark level={level.key} />, count: people.filter(isInUsage({ level: level.key })).length }));
+    const tiles = levels.map((level) => ({ ...level, mark: <LevelMark level={level.key} />, count: people.filter(isInUsage({ level: level.key })).length }));
     return (
         <>
             <Box sx={{ ...surface, overflow: 'hidden', ...staleSx(stale) }}>
@@ -98,17 +101,17 @@ function Usage({ data: { people, modules, since, today }, stale, back }: { data:
             <Box ref={list} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: { xs: '12px', md: '14px' }, scrollMarginTop: '90px' }}>
                 <PulseCard
                     title="People"
-                    hint="Who uses the CRM least comes first."
+                    hint={`Who uses the CRM least comes first.${period.from === today ? ' This is today so far: the day isn’t over yet.' : ''}`}
                     stale={stale}
                     aside={
                         <>
                             {since && <Box sx={{ ...type.small, color: dash.ink2 }}>Counted from {fmtShortDay(since)}, when Pulse began recording</Box>}
-                            {filter && <FilterChip label={filterLabel(filter)} onClear={() => setFilter(null)} />}
+                            {filter && <FilterChip label={filterLabel(filter, levels)} onClear={() => setFilter(null)} />}
                         </>
                     }
                     sx={{ flex: '999 1 700px', maxWidth: '100%' }}
                 >
-                    {rows.length > 0 ? <List rows={rows} today={today} withModules={modules !== null} back={back} /> : <Box sx={{ ...type.label, color: dash.muted, p: '22px 16px', textAlign: 'center' }}>Nobody.</Box>}
+                    {rows.length > 0 ? <List rows={rows} period={period} today={today} withModules={modules !== null} back={back} /> : <Box sx={{ ...type.label, color: dash.muted, p: '22px 16px', textAlign: 'center' }}>Nobody.</Box>}
                     {rows.length < found.length && (
                         <Box sx={{ display: 'flex', justifyContent: 'center', borderTop: `1px solid ${dash.line}`, pb: '4px' }}>
                             <MoreButton onClick={() => setAll(true)}>Show all {found.length}</MoreButton>

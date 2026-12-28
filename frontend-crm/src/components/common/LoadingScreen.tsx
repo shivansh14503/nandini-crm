@@ -39,7 +39,7 @@ function variantForPath(pathname: string | null): PageSkeletonVariant | 'spinner
 /**
  * LoadingScreen is mostly used as a page's `<Suspense>` fallback, and a fallback renders outside its own
  * boundary. With `cacheComponents`, `usePathname()` suspends while a route with an unknown dynamic param
- * (`/leads/[id]/convert`, `/[...slug]`) is prerendered, so reading it there blocks the whole route. The
+ * (`/leads/[id]/convert`) is prerendered, so reading it there blocks the whole route. The
  * route-based skeleton therefore reads the pathname inside a boundary of its own; its plain backdrop only
  * shows in the prerendered shell until the route streams in. An explicit `variant` skips the pathname.
  */
