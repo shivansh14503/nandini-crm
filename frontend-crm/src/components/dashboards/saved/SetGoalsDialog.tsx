@@ -12,8 +12,16 @@ const COUNTED: Readonly<Record<GoalMetricKey, string>> = {
     activities: 'Activities of the month that were completed, by Assigned To',
 };
 
+export interface SetGoalsDialogProps {
+    /** Whose row it starts on; the first one without. */
+    person?: string;
+    /** Says what was saved; a dashboard says it by itself. */
+    say?: (message: string) => void;
+    onClose: () => void;
+}
+
 /** The monthly goals: they stand from this month on. */
-export function SetGoalsDialog({ onClose }: { onClose: () => void }) {
+export function SetGoalsDialog({ person, say, onClose }: SetGoalsDialogProps) {
     const desk = useDesk();
     const targets = useGoalTargets(true);
     const save = useSaveGoalTargets();
@@ -24,9 +32,10 @@ export function SetGoalsDialog({ onClose }: { onClose: () => void }) {
             since={month ? { text: `from ${month.split(' ')[0]}`, tip: `From ${month} on\nA goal stands every month until you change it. An empty box is no goal.\nEarlier months keep the goals they had.` } : undefined}
             counted={COUNTED}
             targets={targets}
+            person={person}
             saving={save.isPending}
             onSave={save.mutateAsync}
-            onSaved={(goals) => desk.say(`Saved ${plural(goals, 'goal')}`)}
+            onSaved={(goals) => (say ?? desk.say)(`Saved ${plural(goals, 'goal')}`)}
             onClose={onClose}
         />
     );

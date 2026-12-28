@@ -70,7 +70,7 @@ describe('toProfileDto', () => {
 describe('toAuthMeDto', () => {
     it('adds photoUrl and keeps the names', () => {
         const base = { id: 7, username: 'palak', role: 'Admin', fullName: 'Palak Sharma', firstName: 'Palak', lastName: 'Sharma' };
-        const access = { adminPanel: true, adminAreas: [...ADMIN_AREA_KEYS], fullAdmin: true, superAdmin: false, permissions: FULL_PERMISSIONS, pulse: { view: 'all' as const, export: true, location: true }, teammates: ['palak'] };
+        const access = { adminPanel: true, adminAreas: [...ADMIN_AREA_KEYS], fullAdmin: true, superAdmin: false, permissions: FULL_PERMISSIONS, pulse: { view: 'all' as const, export: true, location: true }, teammates: ['palak'], employees: true };
         assert.deepEqual(toAuthMeDto({ ...base, photo: { id: 'p1' } }), { ...base, photoUrl: '/api/user-photos/p1', access, impersonator: null });
         assert.deepEqual(toAuthMeDto({ ...base, photo: null }), { ...base, photoUrl: null, access, impersonator: null });
     });
@@ -91,6 +91,7 @@ describe('toAuthMeDto', () => {
             permissions: FULL_PERMISSIONS,
             pulse: { view: 'all', export: true, location: true },
             teammates: ['ravi'],
+            employees: true,
         });
         assert.deepEqual(toAuthMeDto({ ...base, role: 'Sales Executive' }).access, {
             adminPanel: false,
@@ -100,6 +101,7 @@ describe('toAuthMeDto', () => {
             permissions: OWN_RECORDS_PERMISSIONS,
             pulse: { view: 'team', export: false, location: false },
             teammates: ['ravi'],
+            employees: false,
         });
     });
 });

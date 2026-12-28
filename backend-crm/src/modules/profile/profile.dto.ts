@@ -1,6 +1,7 @@
 import type { AdminAreaKey } from '../roles/adminAreas.js';
 import type { RolePermissions } from '../roles/permissions.js';
 import type { PulseRights } from '../roles/pulseRights.js';
+import { looksAfterPeople } from '../roles/hierarchy.js';
 import { resolveRole, teammatesOf } from '../roles/roleRegistry.js';
 import type { SessionRecord } from '../auth/sessionRecord.js';
 import { describeUserAgent } from './userAgent.js';
@@ -211,6 +212,8 @@ export interface UserAccessDto {
      * included. The app hides Edit / Delete on records outside it; the API enforces the same rule.
      */
     teammates: string[];
+    /** Looks after people: opens Home › Employees and their pages (Employee 360). */
+    employees: boolean;
 }
 
 export function accessDtoOf(role: string, username: string): UserAccessDto {
@@ -223,6 +226,7 @@ export function accessDtoOf(role: string, username: string): UserAccessDto {
         permissions: resolved.permissions,
         pulse: resolved.pulse,
         teammates: teammatesOf(username),
+        employees: looksAfterPeople({ username, role }),
     };
 }
 

@@ -8,6 +8,10 @@ const wallOf = (iso: string) => businessWallClock(iso) ?? '';
 /** The business day a moment falls on. */
 export const dayOf = (iso: string): string => wallOf(iso).slice(0, 10);
 
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/** `Mon`. */
+export const weekdayOf = (day: string): string => WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()];
+
 /** `3:24 PM`. */
 export const clockOf = (iso: string): string => {
     const wall = wallOf(iso);

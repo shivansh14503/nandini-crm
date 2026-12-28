@@ -54,7 +54,7 @@ export async function listedPeople(usernames: Iterable<string>): Promise<Map<str
 }
 
 /** The managers among `users` whose people are among them too, to narrow a screen to one team. */
-export function teamsOf(users: readonly PulseUser[]): PulseTeam[] {
+export function teamsOf(users: readonly { person: Pick<PulsePerson, 'username' | 'name'> }[]): PulseTeam[] {
     const shown = new Set(users.map(({ person }) => lower(person.username)));
     return users.flatMap(({ person }) => {
         const people = reportsOf(person.username).filter((name) => shown.has(lower(name))).length;
@@ -63,7 +63,7 @@ export function teamsOf(users: readonly PulseUser[]): PulseTeam[] {
 }
 
 /** `users` narrowed to a manager's team: them and the people below them. */
-export function inTeam(users: readonly PulseUser[], manager: string | null): PulseUser[] {
+export function inTeam<User extends { person: Pick<PulsePerson, 'username'> }>(users: readonly User[], manager: string | null): User[] {
     if (!manager) return [...users];
     const team = new Set([manager, ...reportsOf(manager)].map(lower));
     return users.filter(({ person }) => team.has(lower(person.username)));

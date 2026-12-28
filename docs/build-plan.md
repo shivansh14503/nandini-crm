@@ -1968,7 +1968,17 @@ The owner's manager asked for a 360 of customers and of employees; customers fir
       and what it was last month (CRM-718).
 - [x] Business and support by financial year, and the products similar customers bought and this one didn't (CRM-719).
 
-Later: Employee 360, on top of Pulse. Outstanding payments and satisfaction need Tally invoices (INT-05) and ratings (SVC-03).
+Later: outstanding payments and satisfaction need Tally invoices (INT-05) and ratings (SVC-03).
+
+### Phase 37 — Employee 360 (epic CRM-744, from 2026-12-28)
+
+The second half of what the owner's manager asked for: one page per employee, as designed and approved on 2026-12-28 (system
+design §8.69).
+
+- [x] The page of one employee, and everybody's own as My 360: workload, open work, customers, goals, deals or tickets, what was
+      done (CRM-745).
+- [x] The Employees list: who needs help and why, who has room, who is away soon, with its Excel export (CRM-746).
+- [ ] Hand work over while somebody is away, with a person suggested for each thing, and give it back by itself (CRM-747).
 
 ## Part 3 — Keeping these documents current
 

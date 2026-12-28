@@ -5,7 +5,7 @@ import CheckIcon from '@mui/icons-material/Check';
 import MailOutlinedIcon from '@mui/icons-material/MailOutlined';
 import { Box, Menu, MenuItem } from '@mui/material';
 import { MoreButton } from '@/components/dashboards/kit/Card';
-import { dash, tnum, type } from '@/components/dashboards/kit/dash';
+import { dash, type } from '@/components/dashboards/kit/dash';
 import { useShowAll } from '@/components/dashboards/kit/useShowAll';
 import { plural } from '@/components/dashboards/kit/numbers';
 import { WarnChip } from '@/components/pulse/kit/marks';
@@ -14,46 +14,14 @@ import { RowButton } from '@/components/pulse/kit/RowButton';
 import { RemindButton } from '@/components/pulse/now/RemindButton';
 import { recordHref } from '@/components/settings/audit-log/auditLogUi';
 import { ROUTES } from '@/config/constants';
-import type { Customer360Dto, Module360, Ours360, Record360, Theirs360 } from '@/types/customer360.types';
+import type { Customer360Dto, Ours360, Record360, Theirs360 } from '@/types/customer360.types';
 import { fmtCount } from '@/utils/formats';
 import type { WriteEmail } from './EmailDesk';
-import { lateRowSx, listEndSx, listSx, PAD, RecordTile, RecordTitle, twoLines } from './kit';
+import { listEndSx, listSx, PAD, RecordRow, rowButtonSx } from './kit';
 import { dayText, dueText, joined, lateText, listEmail, MODULE_WORD, oursText, rowEmail, sinceText, theirsText } from './words';
 
 /** Rows of a side before "Show all". */
 const FIRST = 4;
-/** The buttons of a column are as wide as each other. */
-const buttonSx = { minWidth: 82 } as const;
-
-interface RowProps {
-    record: Record360;
-    module: Module360;
-    activityType?: string | null;
-    title: string;
-    about: string;
-    when: ReactNode;
-    late?: boolean;
-    children: ReactNode;
-}
-
-/** One pending thing: what, on what and whose, when, and what to do about it. On a phone the button stands under the date. */
-const Row = ({ record, module, activityType, title, about, when, late = false, children }: RowProps) => (
-    <Box component="li" sx={{ display: 'flex', alignItems: 'center', gap: '12px', minHeight: 55, px: PAD, py: '8px', ...(late ? lateRowSx : {}) }}>
-        <RecordTile module={module} type={activityType} />
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Box data-tip-cut sx={{ ...twoLines, fontSize: '0.84rem', lineHeight: 1.4 }}>
-                <RecordTitle record={record} sx={{ fontWeight: 600 }}>
-                    {title}
-                </RecordTitle>
-            </Box>
-            <Box sx={{ ...type.small, color: dash.ink2, overflowWrap: 'anywhere' }}>{about}</Box>
-        </Box>
-        <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, alignItems: { xs: 'flex-end', sm: 'center' }, gap: { xs: '6px', sm: '12px' }, flexShrink: 0 }}>
-            <Box sx={{ fontSize: '0.79rem', color: dash.ink2, whiteSpace: 'nowrap', ...tnum }}>{when}</Box>
-            {children}
-        </Box>
-    </Box>
-);
 
 /** One side: how much is pending, and its first rows. */
 function Side<T>({ title, rows, chip, action, render }: { title: string; rows: readonly T[]; chip?: ReactNode; action?: ReactNode; render: (row: T) => ReactNode }) {
@@ -97,7 +65,7 @@ function OursAction({ row, organizationId, title, sending, onRemind, onPlan }: {
                 href={opportunityId ? ROUTES.OPPORTUNITY_CREATE_QUOTE(opportunityId) : `${ROUTES.OPPORTUNITY_NEW}?organizationId=${encodeURIComponent(organizationId)}`}
                 label={`Create quote: ${title}`}
                 tip={opportunityId ? 'From the open opportunity for it' : 'Opens a new opportunity first: a quotation is made from one'}
-                sx={buttonSx}
+                sx={rowButtonSx}
             >
                 Create quote
             </RowButton>
@@ -105,14 +73,14 @@ function OursAction({ row, organizationId, title, sending, onRemind, onPlan }: {
     }
     if (action === 'plan') {
         return (
-            <RowButton onClick={onPlan} label={`Plan visit: ${title}`} sx={buttonSx}>
+            <RowButton onClick={onPlan} label={`Plan visit: ${title}`} sx={rowButtonSx}>
                 Plan visit
             </RowButton>
         );
     }
-    if (action === 'remind') return <RemindButton name={`${owner?.name ?? 'its owner'} of ${title}`} remindedAt={remindedAt} sending={sending} onRemind={onRemind} sx={buttonSx} />;
+    if (action === 'remind') return <RemindButton name={`${owner?.name ?? 'its owner'} of ${title}`} remindedAt={remindedAt} sending={sending} onRemind={onRemind} sx={rowButtonSx} />;
     return (
-        <RowButton href={recordHref(module, id) ?? ''} label={`Open ${title}`} sx={buttonSx}>
+        <RowButton href={recordHref(module, id) ?? ''} label={`Open ${title}`} sx={rowButtonSx}>
             Open
         </RowButton>
     );
@@ -195,7 +163,7 @@ export function PendingCard({ organizationId, data: { pending, people, day: toda
                         const { title, about } = oursText(row);
                         const { kind, module, id } = row;
                         return (
-                            <Row
+                            <RecordRow
                                 key={`${kind}:${id}`}
                                 record={{ module, id }}
                                 module={kind === 'renewal' ? 'quotations' : kind === 'followup' ? 'activities' : module}
@@ -206,7 +174,7 @@ export function PendingCard({ organizationId, data: { pending, people, day: toda
                                 when={row.late ? <WarnChip>{lateText(row, today, asOf)}</WarnChip> : dueText(row, today)}
                             >
                                 <OursAction row={row} organizationId={organizationId} title={title} sending={sending === id} onRemind={() => onRemind({ module, id })} onPlan={() => onPlanVisit(id)} />
-                            </Row>
+                            </RecordRow>
                         );
                     }}
                 />
@@ -218,13 +186,13 @@ export function PendingCard({ organizationId, data: { pending, people, day: toda
                         const { module, id, email, contact, since } = row;
                         const title = theirsText(row);
                         return (
-                            <Row key={`${module}:${id}`} record={{ module, id }} module={module} title={title} about={joined(MODULE_WORD[module], contact?.name)} when={<span data-tip={`Since ${dayText(since, today)}`}>{sinceText(since, today)}</span>}>
+                            <RecordRow key={`${module}:${id}`} record={{ module, id }} module={module} title={title} about={joined(MODULE_WORD[module], contact?.name)} when={<span data-tip={`Since ${dayText(since, today)}`}>{sinceText(since, today)}</span>}>
                                 {email && (
-                                    <RowButton onClick={() => onEmail(email, rowEmail(row, today))} label={`Email about ${title}`} sx={buttonSx}>
+                                    <RowButton onClick={() => onEmail(email, rowEmail(row, today))} label={`Email about ${title}`} sx={rowButtonSx}>
                                         Email
                                     </RowButton>
                                 )}
-                            </Row>
+                            </RecordRow>
                         );
                     }}
                 />

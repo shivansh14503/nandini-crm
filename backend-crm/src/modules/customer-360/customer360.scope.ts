@@ -63,6 +63,7 @@ export interface FollowupTypes {
     /** The types that are a talk with the customer: a call, a meeting, a visit, a chat. Not a task, a note or an email. */
     talks: string[];
     visits: string[];
+    tasks: string[];
 }
 
 const NO_TALK = new Set(['task', 'note', 'email']);
@@ -75,6 +76,7 @@ export function followupTypes(configs: Configs): FollowupTypes {
         iconOf: (type) => icons.get((type ?? '').trim().toLowerCase()) ?? null,
         talks: withIcon((icon) => !icon || !NO_TALK.has(icon)),
         visits: withIcon((icon) => icon === 'visit'),
+        tasks: withIcon((icon) => icon === 'task'),
     };
 }
 

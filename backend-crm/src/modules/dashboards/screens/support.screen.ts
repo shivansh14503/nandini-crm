@@ -277,7 +277,7 @@ export function waitOf(wait: Wait, tickets: readonly TimedTicket[], minutes: Bus
 }
 
 /** The business calendar from `first` to `last`. `businessCalendar` reads a little over a year of holidays; a year held against the one before needs more. */
-async function calendarOver(first: Date, last: Date): Promise<BusinessCalendar> {
+export async function calendarOver(first: Date, last: Date): Promise<BusinessCalendar> {
     const calendar = await businessCalendar(first);
     const [read, lastDay] = [addDays(zonedDayOf(first, calendar.timeZone), SEARCH_DAYS), zonedDayOf(last, calendar.timeZone)];
     if (lastDay <= read) return calendar;
