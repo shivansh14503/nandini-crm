@@ -12,6 +12,7 @@ import type {
     PulseNow,
     PulseOverview,
     PulsePersonDay,
+    PulseSignedInAsList,
     PulseTakenKind,
     PulseTakenThing,
     PulseTeamWork,
@@ -44,6 +45,11 @@ export interface PulseExportsQuery extends PulseTeamQuery {
     person: string | null;
     /** The same thing only; null = anything. */
     thing: PulseTakenThing | null;
+}
+/** What the Signed in as tab asks for: who it was and in whose account; null = anybody. */
+export interface PulseSignedInAsQuery extends PulseTeamQuery {
+    by: string | null;
+    as: string | null;
 }
 /** Whose looking, and at whose day; null = anybody's. */
 export interface PulseViewsFilter {
@@ -102,6 +108,11 @@ export const pulseService = {
             ...(thing ? { thingKind: thing.kind, thingModule: thing.module, ...(thing.name === null ? {} : { thingName: thing.name }) } : {}),
         });
         return (await apiClient.get<ApiResponse<PulseExports>>(`${BASE}/exports?${teamParams(query)}&${wanted}`)).data;
+    },
+    /** Who was signed in as whom over some days, and what they did then, a page at a time. */
+    async signedInAs({ by, as, ...query }: PulseSignedInAsQuery, offset: number): Promise<PulseSignedInAsList> {
+        const wanted = new URLSearchParams({ offset: String(offset), ...(by ? { by } : {}), ...(as ? { as } : {}) });
+        return (await apiClient.get<ApiResponse<PulseSignedInAsList>>(`${BASE}/signed-in-as?${teamParams(query)}&${wanted}`)).data;
     },
     /** Open leads and opportunities nothing has happened on for days, a page at a time. */
     async neglected({ team, days, kind, owner }: PulseNeglectedQuery, offset: number): Promise<PulseNeglected> {

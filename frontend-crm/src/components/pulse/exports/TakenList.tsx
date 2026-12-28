@@ -5,7 +5,7 @@ import { dash, ellipsis, HOVER, stillSx, tint, tnum, type, type Sx } from '@/com
 import { plural } from '@/components/dashboards/kit/numbers';
 import type { PulseTaken } from '@/types/pulseScreens.types';
 import { fmtCount } from '@/utils/formats';
-import { PersonName } from '../kit/PersonName';
+import { ListedName } from '../kit/ListedName';
 import { RecordName } from '../kit/RecordName';
 import { momentText } from '../kit/time';
 import { placeName } from '../places';
@@ -25,17 +25,11 @@ export function TakenIcon({ kind }: { kind: PulseTaken['kind'] }) {
     return <Icon aria-hidden sx={{ fontSize: 17, flexShrink: 0, color: dash.ink2 }} />;
 }
 
-/** Who took it; somebody who left has no day to open. */
+/** Who took it. */
 function Who({ row: { person, signedInAs }, back }: { row: PulseTaken; back: string }) {
     return (
         <Box data-tip={signedInAs ? `${person.name}\nSigned in as ${signedInAs}` : undefined} sx={{ display: 'flex', alignItems: 'baseline', gap: '5px', minWidth: 0 }}>
-            {person.active ? (
-                <PersonName person={person} back={back} />
-            ) : (
-                <Box component="span" data-tip="They no longer use the CRM" sx={{ color: dash.muted, ...ellipsis }}>
-                    {person.name} (left)
-                </Box>
-            )}
+            <ListedName person={person} back={back} />
             {signedInAs && <Box component="span" sx={{ ...type.small, ...ellipsis }}>as {signedInAs}</Box>}
         </Box>
     );

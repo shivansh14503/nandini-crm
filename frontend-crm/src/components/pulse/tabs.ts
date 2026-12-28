@@ -3,7 +3,7 @@ import type { PulseMe } from '@/types/pulse.types';
 import type { PulseDays, PulseUsageLevel } from '@/types/pulseScreens.types';
 
 /** The tabs of the Pulse page, in order. */
-export const PULSE_TABS = ['overview', 'now', 'location', 'team', 'usage', 'exports', 'neglected', 'views', 'settings'] as const;
+export const PULSE_TABS = ['overview', 'now', 'location', 'team', 'usage', 'exports', 'signed-in-as', 'neglected', 'views', 'settings'] as const;
 export type PulseTab = (typeof PULSE_TABS)[number];
 
 export const TAB_LABELS: Record<PulseTab, string> = {
@@ -13,6 +13,7 @@ export const TAB_LABELS: Record<PulseTab, string> = {
     team: 'Team',
     usage: 'CRM usage',
     exports: 'Exports and prints',
+    'signed-in-as': 'Signed in as',
     neglected: 'Neglected',
     views: 'View log',
     settings: 'Settings',
@@ -26,12 +27,13 @@ export const TAB_HINTS: Record<PulseTab, string> = {
     team: 'What each person got done on the days you pick, and how much of it was on time.',
     usage: 'How much people use the CRM, and which modules nobody opens.',
     exports: 'What people took out of the CRM: exported files, PDFs of records, and printed pages.',
+    'signed-in-as': 'Who signed in as another person, for how long, and what they changed while they were in that account.',
     neglected: 'Open leads and opportunities that nobody has touched for a while, and whose they are.',
     views: 'Who looked at whose activity in Pulse, and when.',
     settings: 'What Pulse records, who counts as needing attention, and how long it is all kept.',
 };
 
-/** The periods of the tabs about some days: Overview, Team, CRM usage, Exports and prints (backend `daysQuerySchema`). */
+/** The periods of the tabs about some days: Overview, Team, CRM usage, Exports and prints, Signed in as (backend `daysQuerySchema`). */
 export const TEAM_PERIODS = ['today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'custom'] as const;
 export type TeamPeriod = (typeof TEAM_PERIODS)[number];
 export interface TeamPeriodPick {
@@ -46,6 +48,7 @@ export const USUAL_PERIOD = {
     team: { period: 'last_7_days' },
     usage: { period: 'last_30_days' },
     exports: { period: 'last_30_days' },
+    'signed-in-as': { period: 'last_30_days' },
 } as const satisfies Partial<Record<PulseTab, TeamPeriodPick>>;
 
 const isDay = (value: string | null): value is string => value !== null && /^\d{4}-\d{2}-\d{2}$/.test(value);
@@ -80,8 +83,15 @@ export const pulseHref = (...place: Parameters<typeof pulseQuery>) => `${ROUTES.
 const ADMIN_TABS: readonly PulseTab[] = ['views', 'settings'];
 export const isAdminTab = (tab: PulseTab): boolean => ADMIN_TABS.includes(tab);
 
-/** The tabs a person may open: those about people for who sees anybody, Location with the right to it, the others for who holds the admin area Pulse. */
-export const tabsFor = ({ sees, locates, manages }: PulseMe): readonly PulseTab[] => PULSE_TABS.filter((tab) => (isAdminTab(tab) ? manages : tab === 'location' ? locates : sees !== 'nobody'));
+/** The tabs a person may open: those about people for who sees anybody, the others by a right of their own. */
+export const tabsFor = ({ sees, locates, manages }: PulseMe): readonly PulseTab[] =>
+    PULSE_TABS.filter((tab) => {
+        if (isAdminTab(tab)) return manages;
+        if (tab === 'location') return locates;
+        // Told only to who sees both people: a manager doesn't see the admin who was in an account of their team.
+        if (tab === 'signed-in-as') return sees === 'everyone';
+        return sees !== 'nobody';
+    });
 
 /** The days in the address of a person's page: `date=` one, `from=&to=` several; null = today. */
 export function personDaysOf(params: Pick<URLSearchParams, 'get'>): PulseDays | null {

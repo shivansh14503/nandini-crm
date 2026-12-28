@@ -18,10 +18,16 @@ interface Gap {
     after: string | null;
     before: string | null;
 }
+interface As {
+    from: string;
+    to: string;
+    name: string;
+}
 interface Line {
     stretches: PulseStretch[];
     open: PulseOpen[];
     moments: PulseMoment[];
+    signedInAs: As[];
     hours: PulseHours;
     now: string | null;
 }
@@ -32,6 +38,7 @@ interface Point {
     to: string;
     gap: Gap | null;
     open: PulseOpen | null;
+    signedInAs: As | null;
     busy: PulseMoment | null;
     did: PulseMoment[];
 }
@@ -81,6 +88,7 @@ describe('the moment pointed at', { skip }, () => {
         stretches: day,
         open: [opened('09:00', '09:30', 'leads'), opened('09:30', '10:20', 'quotations')],
         moments: [moment('meeting', '10:30', '11:30'), moment('change', '09:40'), moment('email', '09:42'), moment('open', '09:30', '10:20')],
+        signedInAs: [{ from: at('10:25'), to: at('10:40'), name: 'Priya Nair' }],
         hours,
         now: at('12:30'),
     };
@@ -90,8 +98,11 @@ describe('the moment pointed at', { skip }, () => {
         assert.deepEqual([active.state, active.from, active.to, active.open?.module, active.did.length], ['active', at('09:00'), at('10:00'), 'leads', 0]);
         const idle = pointAt(line, ms('10:10'), MINUTE);
         assert.deepEqual([idle.state, idle.open?.module], ['idle', 'quotations']);
-        const out = pointAt(line, ms('10:25'), MINUTE);
-        assert.deepEqual([out.state, out.gap?.after, out.gap?.before, out.open], ['out', at('10:20'), at('11:00'), null]);
+        const out = pointAt(line, ms('10:22'), MINUTE);
+        assert.deepEqual([out.state, out.gap?.after, out.gap?.before, out.open, out.signedInAs], ['out', at('10:20'), at('11:00'), null, null]);
+        const asPriya = pointAt(line, ms('10:35'), MINUTE);
+        assert.deepEqual([asPriya.state, asPriya.signedInAs?.name], ['out', 'Priya Nair']);
+        assert.equal(pointAt(line, ms('10:24'), 2 * MINUTE).at, at('10:25'));
         assert.equal(pointAt(line, ms('10:45'), MINUTE).busy?.kind, 'meeting');
         assert.equal(pointAt(line, ms('15:00'), MINUTE).state, 'ahead');
         assert.equal(pointAt({ ...line, now: null }, ms('15:00'), MINUTE).state, 'out');

@@ -69,7 +69,7 @@ function wordsOf({ screen, person, team, people, rows, from, to }: PulseViewEntr
     const details = [days, people === null ? null : peopleText(people), rows === null ? null : `${fmtCount(rows)} ${rows === 1 ? 'row' : 'rows'}`];
     const name = person?.name ?? 'somebody';
     const of = team ? ` of ${team.name}’s team` : '';
-    const what = { day: `${name}’s day`, overview: `Overview${of}`, now: `Right now${of}`, team: `Team numbers${of}`, usage: `CRM usage${of}`, exports: `Exports and prints${of}`, neglected: `Neglected records${of}`, location: `Location${of}`, places: `Where ${name} was`, ping: `Pinged ${name} for their location`, export: 'Exported the team numbers' }[screen];
+    const what = { day: `${name}’s day`, overview: `Overview${of}`, now: `Right now${of}`, team: `Team numbers${of}`, usage: `CRM usage${of}`, exports: `Exports and prints${of}`, 'signed-in-as': `Who signed in as whom${of}`, neglected: `Neglected records${of}`, location: `Location${of}`, places: `Where ${name} was`, ping: `Pinged ${name} for their location`, export: 'Exported the team numbers' }[screen];
     return { what, details: details.filter(Boolean).join(' · ') };
 }
 

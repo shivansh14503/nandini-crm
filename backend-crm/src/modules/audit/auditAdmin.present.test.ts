@@ -286,6 +286,7 @@ describe('summarize', () => {
         const viewed = (changes: object) => summarize('VIEW', 'pulse', changes, labeler);
         assert.equal(viewed({ screen: 'overview', team: null, people: 12 }), 'Viewed the overview (12 people) in Pulse');
         assert.equal(viewed({ screen: 'exports', team: null, people: 1 }), 'Viewed what people exported and printed (1 person) in Pulse');
+        assert.equal(viewed({ screen: 'signed-in-as', team: null, people: 12 }), 'Viewed who signed in as whom (12 people) in Pulse');
         assert.equal(viewed({ screen: 'day', name: 'Asha Rao', from: '2026-12-22', to: '2026-12-24' }), 'Viewed the day of Asha Rao (2026-12-22 to 2026-12-24) in Pulse');
         assert.equal(viewed({ screen: 'places', name: 'Asha Rao', from: '2026-12-24', to: '2026-12-24' }), 'Viewed the places of Asha Rao (2026-12-24) in Pulse');
         assert.equal(viewed({ screen: 'ping', name: 'Asha Rao' }), 'Asked where Asha Rao is now');

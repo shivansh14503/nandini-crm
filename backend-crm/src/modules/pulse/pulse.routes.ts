@@ -16,6 +16,7 @@ import { beatSchema, recordBeat } from './pulse.record.js';
 import { remind } from './pulse.remind.js';
 import { exportTeamWork, teamWork } from './pulse.team.js';
 import { crmUsage } from './pulse.usage.js';
+import { pulseSignedInAs } from './pulse.signedInAs.js';
 import { pulseViews } from './pulse.views.js';
 
 /**
@@ -41,6 +42,9 @@ import { pulseViews } from './pulse.views.js';
  *   GET  /exports?team=&period=&from=&to=&kind=&person=&thingKind=&thingModule=&thingName=&offset=  → PulseExports: the
  *                          exports, PDFs and prints of everybody I see (the last 30 days by default, at most 92): who took
  *                          how much, what was taken most, and each of them, 50 at a time
+ *   GET  /signed-in-as?team=&period=&from=&to=&by=&as=&offset=  → PulseSignedInAsList: who was signed in as whom ("Sign in as"
+ *                          in Admin › Users), from when to when and what they did then (the last 30 days by default, at
+ *                          most 92), 20 at a time; only where I see both people
  *   GET  /neglected?team=&days=&kind=&owner=&offset=  → PulseNeglected: their open leads and opportunities nothing has
  *                          happened on for `days` (14 by default), the longest first, 50 at a time
  *   GET  /people/:username/day?date=  → PulsePersonDay: one person's day (today by default), or with `?from=&to=` at most
@@ -104,6 +108,10 @@ pulseRouter.get('/usage', reading, async (req: Request, res: Response) => {
 
 pulseRouter.get('/exports', reading, async (req: Request, res: Response) => {
     sendSuccess(res, await pulseExports(req.query, requireUser(req)));
+});
+
+pulseRouter.get('/signed-in-as', reading, async (req: Request, res: Response) => {
+    sendSuccess(res, await pulseSignedInAs(req.query, requireUser(req)));
 });
 
 pulseRouter.get('/neglected', reading, async (req: Request, res: Response) => {

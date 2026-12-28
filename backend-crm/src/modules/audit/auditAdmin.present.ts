@@ -199,6 +199,7 @@ const PULSE_SCREENS: Record<string, string> = {
     team: 'the team’s work',
     usage: 'how much people use the CRM',
     exports: 'what people exported and printed',
+    'signed-in-as': 'who signed in as whom',
     neglected: 'whose records are neglected',
     location: 'where everyone is',
 };

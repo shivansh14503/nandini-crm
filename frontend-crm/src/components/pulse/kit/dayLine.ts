@@ -41,11 +41,20 @@ export function seenOf(day: readonly PulseStretch[]): { first: string; last: str
     return stretches.length ? { first: stretches[0].from, last: stretches.reduce((last, { to }) => (to > last ? to : last), '') } : null;
 }
 
+/** They were in the CRM in somebody else's account: nothing else is recorded of that time. */
+export interface DayAs {
+    from: string;
+    to: string;
+    /** Whose account it was. */
+    name: string;
+}
+
 export interface DayLine {
     stretches: readonly PulseStretch[];
     /** What was open when. */
     open: readonly PulseOpen[];
     moments: readonly PulseMoment[];
+    signedInAs: readonly DayAs[];
     hours: PulseHours;
     /** The moment it is now; null for a day that is over. */
     now: string | null;
@@ -62,6 +71,7 @@ export interface DayPoint {
     /** For `out`: the ends that aren't the day's own. */
     gap: DayGap | null;
     open: PulseOpen | null;
+    signedInAs: DayAs | null;
     /** The call, meeting or visit then. */
     busy: PulseMoment | null;
     /** What they did there: changes, emails, signing in. */
@@ -75,13 +85,13 @@ const DID: readonly PulseMoment['kind'][] = ['change', 'email', 'signin'];
  * What was going on at `at` (ms). Something that happened within `reach` (ms) of it is what is meant: a change is a hair
  * wide on a graph, and so are the edges of a short stretch.
  */
-export function pointAt({ stretches, open, moments, hours, now }: DayLine, at: number, reach: number): DayPoint {
+export function pointAt({ stretches, open, moments, signedInAs, hours, now }: DayLine, at: number, reach: number): DayPoint {
     const off = (iso: string) => Math.abs(Date.parse(iso) - at);
     const nearest = (all: readonly string[]) => all.filter((iso) => off(iso) <= reach).sort((a, b) => off(a) - off(b))[0];
     const here = inCrm(stretches);
     const within = (iso: string) => here.some(({ from, to }) => from <= iso && iso <= to);
     const asked = new Date(Math.min(Math.max(at, Date.parse(hours.from)), Date.parse(hours.to))).toISOString();
-    const happened = nearest(moments.filter((one) => one.kind !== 'open').map((one) => one.at));
+    const happened = nearest([...moments.filter((one) => one.kind !== 'open').map((one) => one.at), ...signedInAs.map(({ from }) => from)]);
     const spot = happened ?? (within(asked) ? asked : (nearest(here.flatMap(({ from, to }) => [from, to])) ?? asked));
 
     const didNear = (one: PulseMoment) => DID.includes(one.kind) && Math.abs(Date.parse(one.at) - Date.parse(spot)) <= reach;
@@ -90,6 +100,7 @@ export function pointAt({ stretches, open, moments, hours, now }: DayLine, at: n
         gap: null,
         // Of two that meet there the one that begins.
         open: open.findLast(({ from, to }) => from <= spot && spot <= to) ?? null,
+        signedInAs: signedInAs.find(({ from, to }) => from <= spot && spot <= to) ?? null,
         busy: moments.find((one) => BUSY.includes(one.kind) && one.at <= spot && spot <= (one.to ?? one.at)) ?? null,
         did: moments.filter(didNear).sort((a, b) => a.at.localeCompare(b.at)),
     };

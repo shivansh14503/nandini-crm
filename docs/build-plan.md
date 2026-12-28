@@ -1938,6 +1938,8 @@ Shivansh saw a Pulse screen in BizDarpan and asked for one here. Off until an ad
 - [x] Overview, the first tab: everybody on one page (CRM-730, 2026-12-28); Admin › Pulse opens it too (CRM-741).
 - [x] Exports and prints: who took what out of the CRM; the browser's Print command is recorded from now on (CRM-731,
       2026-12-28).
+- [x] Signed in as: who was in whose account, from when to when, and what they changed there, field by field; also on the
+      pages of both people (CRM-742, 2026-12-28).
 
 ### Phase 34 — Combined discount policy (epic CRM-696, 2026-12-24)
 

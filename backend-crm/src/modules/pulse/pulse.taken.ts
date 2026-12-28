@@ -3,8 +3,9 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { BACKGROUND_KEYS } from '../audit/auditUsers.js';
 import { inJsonList } from '../shared/listQuery/criteriaSql.js';
+import { momentOf } from './pulse.events.js';
 import { recordNames } from './pulse.records.js';
-import type { PulseTaken, PulseTakenCounts, PulseTakenKind, PulseTakenThing } from './pulse.types.js';
+import type { PulseMoment, PulseTaken, PulseTakenCounts, PulseTakenKind, PulseTakenThing } from './pulse.types.js';
 
 /**
  * What people took out of the CRM (Pulse, CRM-731), from the audit log: exported files, PDFs of records and pages they
@@ -60,6 +61,7 @@ export interface TakenRow {
     at: Date;
     username: string;
     signedInAs: string | null;
+    sessionId: string | null;
     kind: PulseTakenKind;
     module: string;
     name: string | null;
@@ -69,20 +71,23 @@ export interface TakenRow {
 
 export interface TakenWanted {
     usernames: readonly string[];
+    /** Only what was taken in these sign-in sessions. */
+    sessionIds?: readonly string[];
     kind?: PulseTakenKind;
     thing?: PulseTakenThing;
 }
 
 /** What `usernames` took out between two moments one by one, the newest first. */
-export async function takenBetween({ usernames, kind, thing }: TakenWanted, from: Date, to: Date, { offset = 0, take }: { offset?: number; take: number }): Promise<TakenRow[]> {
+export async function takenBetween({ usernames, sessionIds, kind, thing }: TakenWanted, from: Date, to: Date, { offset = 0, take }: { offset?: number; take: number }): Promise<TakenRow[]> {
     if (usernames.length === 0) return [];
     const only = [
+        ...(sessionIds ? [inJsonList(Prisma.sql`[a].[sessionId]`, sessionIds)] : []),
         ...(kind ? [Prisma.sql`[a].[action] = ${ACTIONS[kind]}`] : []),
         ...(thing ? [Prisma.sql`[a].[action] = ${ACTIONS[thing.kind]}`, Prisma.sql`[a].[module] = ${thing.module}`, thing.name === null ? Prisma.sql`${NAME} IS NULL` : Prisma.sql`${NAME} = ${thing.name}`] : []),
     ];
     const rows = await prisma.$queryRaw<(Omit<TakenRow, 'kind'> & { action: string })[]>(Prisma.sql`
         SELECT [a].[id], [a].[createdAt] AS [at], ${PERSON} AS [username], CASE WHEN [a].[impersonatedBy] IS NOT NULL THEN [a].[changedBy] END AS [signedInAs],
-            [a].[action], [a].[module], ${NAME} AS [name], ${ROWS} AS [rows], CASE [a].[action] WHEN 'PDF_GENERATED' THEN [a].[entityId] WHEN 'PRINT' THEN ${said('recordId')} END AS [recordId]
+            [a].[sessionId], [a].[action], [a].[module], ${NAME} AS [name], ${ROWS} AS [rows], CASE [a].[action] WHEN 'PDF_GENERATED' THEN [a].[entityId] WHEN 'PRINT' THEN ${said('recordId')} END AS [recordId]
         FROM [dbo].[AuditLog] AS [a]
         WHERE ${taken(from, to)} AND ${inJsonList(PERSON, usernames)} ${only.length ? Prisma.sql`AND ${Prisma.join(only, ' AND ')}` : Prisma.empty}
         ORDER BY [a].[id] DESC OFFSET ${offset} ROWS FETCH NEXT ${take} ROWS ONLY`);
@@ -95,5 +100,8 @@ export async function presentTaken(rows: readonly TakenRow[], viewer: AuthUser):
         rows.flatMap(({ module, recordId }) => (recordId ? [{ module, id: recordId }] : [])),
         viewer,
     );
-    return rows.map(({ id, at, recordId, ...row }) => ({ ...row, id: String(id), at: at.toISOString(), record: recordId ? names(row.module, recordId) : null }));
+    return rows.map(({ id, at, recordId, sessionId, ...row }) => ({ ...row, id: String(id), at: at.toISOString(), record: recordId ? names(row.module, recordId) : null }));
 }
+
+/** What `presentTaken` tells, among the other things they did. Where it was taken from is told even without a record: a list, a report. */
+export const takenMoment = ({ kind, id, at, name, module, record }: Omit<PulseTaken, 'person'>): PulseMoment => momentOf(kind, id, new Date(at), { text: name, record: record ?? { module, id: null, name: null } });

@@ -5,7 +5,7 @@ import { Box, useMediaQuery, useTheme } from '@mui/material';
 import { LegendItem, Swatch } from '@/components/dashboards/kit/Card';
 import { dash, ellipsis, focusRing, tint, tnum, type, type Sx } from '@/components/dashboards/kit/dash';
 import type { PulseHours, PulseMoment, PulsePersonDay } from '@/types/pulseScreens.types';
-import { gapsOf, idleSecondsOf, pointAt, seenOf, type DayLine, type DayPoint } from '../kit/dayLine';
+import { gapsOf, idleSecondsOf, pointAt, seenOf, type DayAs, type DayLine, type DayPoint } from '../kit/dayLine';
 import { activeFill, busyFill, gapSx, gapText, HourAxis, idleFill, placeAt, STATE_WORDS, StripLegend } from '../kit/DayStrip';
 import { StateMark } from '../kit/marks';
 import { PulseCard } from '../kit/PulseCard';
@@ -28,13 +28,17 @@ const REACH_PX = 5;
 const KEY_MS = 5 * 60_000;
 
 /** The day as a line; who is there now goes on until now, though the last sign of it is up to a minute old. */
-function lineOf({ rows: [row], open, moments, now, asOf }: PulsePersonDay): DayLine {
-    if (!now || (now.state !== 'active' && now.state !== 'idle')) return { stretches: row.stretches, open, moments, hours: row.hours, now: now && asOf };
+function lineOf({ person, rows: [row], open, moments, signedInAs: times, now, asOf }: PulsePersonDay): DayLine {
+    const signedInAs = times
+        .filter(({ by }) => by.username === person.username)
+        // Without a known end it goes on until the last thing they did there.
+        .map(({ from, to, active, as, moments: [last] }) => ({ from, to: to ?? (active ? asOf : (last?.at ?? from)), name: as.name }));
+    if (!now || (now.state !== 'active' && now.state !== 'idle')) return { stretches: row.stretches, open, moments, signedInAs, hours: row.hours, now: now && asOf };
     const goesOn = <One extends { to: string }>(all: readonly One[], isIt: (one: One) => boolean): One[] => {
         const last = all.reduce((found, one, i) => (isIt(one) && (found < 0 || one.to > all[found].to) ? i : found), -1);
         return all.map((one, i) => (i === last ? { ...one, to: asOf } : one));
     };
-    return { stretches: goesOn(row.stretches, ({ kind }) => kind !== 'busy'), open: goesOn(open, () => true), moments, hours: row.hours, now: asOf };
+    return { stretches: goesOn(row.stretches, ({ kind }) => kind !== 'busy'), open: goesOn(open, () => true), moments, signedInAs, hours: row.hours, now: asOf };
 }
 
 export function DayGraph({ data, stale }: { data: PulsePersonDay; stale: boolean }) {
@@ -42,7 +46,7 @@ export function DayGraph({ data, stale }: { data: PulsePersonDay; stale: boolean
     const [pointed, setPointed] = useState<{ at: number; reach: number } | null>(null);
     const track = useRef<HTMLDivElement>(null);
     const line = lineOf(data);
-    const { hours, stretches, moments, now } = line;
+    const { hours, stretches, moments, signedInAs, now } = line;
     const [start, end] = [Date.parse(hours.from), Date.parse(hours.to)];
     const count = Math.round((end - start) / HOUR_MS);
     const step = phone ? (count <= 14 ? 2 : count <= 18 ? 3 : 4) : count <= 15 ? 1 : 2;
@@ -104,6 +108,13 @@ export function DayGraph({ data, stale }: { data: PulsePersonDay; stale: boolean
                                 <InGap>Still to come</InGap>
                             </Box>
                         )}
+                        {signedInAs.map(({ from, to, name }) => (
+                            <Box key={from} data-ink sx={namedSpanSx} style={range(from, to)}>
+                                <Box component="span" sx={ellipsis}>
+                                    As {name}
+                                </Box>
+                            </Box>
+                        ))}
                         {stretches
                             .filter((one) => one.kind !== 'busy')
                             .map(({ from, to, kind }) => (
@@ -114,7 +125,7 @@ export function DayGraph({ data, stale }: { data: PulsePersonDay; stale: boolean
                         {moments
                             .filter((one) => one.kind === 'meeting' || one.kind === 'visit')
                             .map(({ id, at: from, to, record }) => (
-                                <Box key={id} data-ink sx={{ ...spanSx, boxSizing: 'border-box', ...busyFill, display: 'flex', alignItems: 'center', px: '5px', fontSize: '0.72rem', fontWeight: 600, color: dash.ink2 }} style={range(from, to ?? from)}>
+                                <Box key={id} data-ink sx={namedSpanSx} style={range(from, to ?? from)}>
                                     <Box component="span" sx={ellipsis}>
                                         {record?.name}
                                     </Box>
@@ -166,6 +177,8 @@ export function DayGraph({ data, stale }: { data: PulsePersonDay; stale: boolean
 }
 
 const spanSx: Sx = { position: 'absolute', top: 0, bottom: 0, minWidth: '2px', borderRadius: '5px' };
+/** One with a name in it, where there is room. */
+const namedSpanSx: Sx = { ...spanSx, boxSizing: 'border-box', ...busyFill, display: 'flex', alignItems: 'center', px: '5px', fontSize: '0.72rem', fontWeight: 600, color: dash.ink2 };
 const lineSx: Sx = { position: 'absolute', top: 0, bottom: 0, pointerEvents: 'none' };
 
 /** What a stretch without anything is, where there is room to say it. */
@@ -202,15 +215,16 @@ const BUSY_WORDS: Partial<Record<PulseMoment['kind'], string>> = { call: 'Call',
 const placeOf = ({ open }: DayPoint) => (open ? (open.record?.name ? `${open.record.name}, ${placeName(open.module)}` : placeName(open.module)) : null);
 
 /** Since when and for how long: of a record that was open its own time, else the stretch's. */
-function whenOf({ state, open, from, to, gap }: DayPoint, { now }: DayLine): string {
+function whenOf({ state, open, signedInAs, from, to, gap }: DayPoint, { now }: DayLine): string {
     if (state === 'ahead') return '';
-    if (state === 'out') return gap?.after && gap.before ? `${spanText(from, to)}, ${lengthText(secondsBetween(from, to))}` : '';
-    const span = state === 'active' && open ? open : { from, to };
+    if (state === 'out' && !signedInAs) return gap?.after && gap.before ? `${spanText(from, to)}, ${lengthText(secondsBetween(from, to))}` : '';
+    const span = (state === 'out' ? signedInAs : state === 'active' ? open : null) ?? { from, to };
     const length = lengthText(secondsBetween(span.from, span.to));
     return span.to === now ? `since ${clockOf(span.from)}, ${length}` : `${spanText(span.from, span.to)}, ${length}`;
 }
 
-const outText = ({ gap }: DayPoint, { now }: DayLine) => (gap ? gapText(gap, now !== null) : STATE_WORDS.out);
+const asText = ({ name }: DayAs) => `Signed in as ${name}`;
+const outText = ({ gap, signedInAs }: DayPoint, { now }: DayLine) => (signedInAs ? asText(signedInAs) : gap ? gapText(gap, now !== null) : STATE_WORDS.out);
 
 /** All of it in one line, for a screen reader. */
 function spokenOf(point: DayPoint, line: DayLine): string {
@@ -228,8 +242,9 @@ function spokenOf(point: DayPoint, line: DayLine): string {
 
 /** What was going on at the moment pointed at: when, whether they were there, what they had open and what they did. */
 function Readout({ point, isNow, line, onLeave, sx }: { point: DayPoint; isNow: boolean; line: DayLine; onLeave: boolean; sx: Sx }) {
-    const { state, open, busy, did } = point;
+    const { state, open, signedInAs, busy, did } = point;
     const there = state === 'active' || state === 'idle';
+    const elsewhere = state === 'out' ? signedInAs : null;
     const when = whenOf(point, line);
     const first = busy ?? did[0];
     const about = first && recordOf(first);
@@ -241,9 +256,9 @@ function Readout({ point, isNow, line, onLeave, sx }: { point: DayPoint; isNow: 
                 <Box component="span" sx={{ fontSize: '0.9375rem', fontWeight: 700, color: dash.ink, whiteSpace: 'nowrap', ...tnum }}>
                     {isNow ? `Now, ${clockOf(point.at)}` : clockOf(point.at)}
                 </Box>
-                <StateMark mark={onLeave && isNow ? 'leave' : there ? state : 'offline'} size={11} />
+                <StateMark mark={onLeave && isNow ? 'leave' : there ? state : elsewhere ? 'active' : 'offline'} size={11} />
                 <Box component="span" sx={{ fontWeight: 600, color: dash.ink, ...ellipsis }}>
-                    {onLeave && isNow ? 'On leave' : HEADS[state]}
+                    {elsewhere ? asText(elsewhere) : onLeave && isNow ? 'On leave' : HEADS[state]}
                 </Box>
             </Box>
             <Box sx={{ display: 'flex', gap: '5px', minWidth: 0, whiteSpace: 'nowrap', ...tnum }}>
@@ -260,7 +275,7 @@ function Readout({ point, isNow, line, onLeave, sx }: { point: DayPoint; isNow: 
                     {more > 0 && <span>and {more} more</span>}
                 </Box>
             ) : (
-                <Box sx={{ color: dash.muted, ...ellipsis }}>{state === 'idle' ? 'The CRM was open, but not used' : state === 'out' && when ? 'Closed, or the computer was asleep' : ''}</Box>
+                <Box sx={{ color: dash.muted, ...ellipsis }}>{state === 'idle' ? 'The CRM was open, but not used' : state === 'out' && when && !elsewhere ? 'Closed, or the computer was asleep' : ''}</Box>
             )}
         </Box>
     );

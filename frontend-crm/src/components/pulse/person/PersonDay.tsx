@@ -12,6 +12,7 @@ import { DueTile } from '../kit/DueTile';
 import { FigureTile, figureTilesSx } from '../kit/FigureTile';
 import { GOAL_COUNTS, GOAL_LABELS } from '../kit/goals';
 import { DayFeed } from './DayFeed';
+import { DaySignedInAs } from './DaySignedInAs';
 import { DayTasks } from './DayTasks';
 import { WhereTimeWent, LastDays } from './DayTime';
 import { DayGraph } from './DayGraph';
@@ -26,6 +27,8 @@ export interface PersonDayProps {
     stale: boolean;
     /** Where one of several days opens. */
     openDay: DaysGraphProps['open'];
+    /** The query of the Pulse screen it was opened from. */
+    back?: string | null;
     /** One's own day, in My Profile: nobody to remind. */
     own?: boolean;
 }
@@ -34,7 +37,7 @@ export interface PersonDayProps {
  * What one person did on a day (CRM-689): what they got done beside their usual, the day along its hours, and what is left
  * of it. Or on several (CRM-725): the same added up, and each day along its hours.
  */
-export function PersonDay({ data, stale, openDay, own = false }: PersonDayProps) {
+export function PersonDay({ data, stale, openDay, back = null, own = false }: PersonDayProps) {
     const { person, period, today, detailsFrom, calls, meetings, followUps, emails, changes, recordsOpened, due, tasks, rows, modules, records, days, activeSeconds } = data;
     const remind = useRemindPerson();
     const single = period.from === period.to;
@@ -72,7 +75,8 @@ export function PersonDay({ data, stale, openDay, own = false }: PersonDayProps)
                 <DayGraph key={period.to} data={data} stale={stale} />
             )}
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: { xs: '12px', md: '14px' } }}>
-                <Box sx={{ flex: '999 1 560px', minWidth: 0, maxWidth: '100%' }}>
+                <Box sx={{ flex: '999 1 560px', minWidth: 0, maxWidth: '100%', display: 'flex', flexDirection: 'column', gap: { xs: '12px', md: '14px' } }}>
+                    {data.signedInAs.length > 0 && <DaySignedInAs data={data} own={own} back={back} stale={stale} />}
                     <DayFeed key={`${period.from}${period.to}`} data={data} own={own} stale={stale} />
                 </Box>
                 <Box sx={{ flex: '1 1 380px', minWidth: 0, maxWidth: '100%', display: 'flex', flexDirection: 'column', gap: { xs: '12px', md: '14px' } }}>

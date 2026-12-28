@@ -1,15 +1,11 @@
 import { z } from 'zod';
-import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { sharedRead } from '../../utils/sharedRead.js';
-import { addDays, zonedStartOfDay } from '../../utils/zonedTime.js';
-import type { Clock } from '../dashboards/screens/screen.context.js';
-import { photoUrlOf } from '../profile/profile.dto.js';
 import { sees } from './pulse.access.js';
-import { asked, daysQuerySchema, type Asked } from './pulse.asked.js';
-import { teamsOf } from './pulse.people.js';
+import { asked, daysQuerySchema, momentsOf, type Asked } from './pulse.asked.js';
+import { listedPeople, teamsOf } from './pulse.people.js';
 import { countKinds, isThing, presentTaken, takenBetween, takenCounts, type TakenCount } from './pulse.taken.js';
-import type { PulseDays, PulseExports, PulseTakenPerson, PulseTakenThing } from './pulse.types.js';
+import type { PulseExports, PulseListedPerson, PulseTakenThing } from './pulse.types.js';
 import { noteView } from './pulse.views.js';
 
 /** Pulse › Exports and prints (CRM-731): who took what out of the CRM (pulse.taken.ts). */
@@ -39,7 +35,7 @@ const lower = (name: string) => name.trim().toLowerCase();
 // ── Pure ─────────────────────────────────────────────────────────────────────
 
 /** Who took how much, the most first. */
-export function byPerson(counts: readonly TakenCount[], people: ReadonlyMap<string, PulseTakenPerson>): PulseExports['people'] {
+export function byPerson(counts: readonly TakenCount[], people: ReadonlyMap<string, PulseListedPerson>): PulseExports['people'] {
     return [...Map.groupBy(counts, ({ username }) => lower(username))]
         .flatMap(([name, theirs]) => {
             const person = people.get(name);
@@ -64,20 +60,11 @@ export function byThing(counts: readonly TakenCount[]): PulseExports['things'] {
 const SHARED_MS = 30_000;
 const shared = sharedRead<{ counts: TakenCount[]; at: Date }>(SHARED_MS);
 
-const momentsOf = ({ from, to }: PulseDays, { timeZone }: Clock): [Date, Date] => [zonedStartOfDay(from, timeZone), zonedStartOfDay(addDays(to, 1), timeZone)];
-
 /** What was taken out by those asked for; who sees everyone also sees what people took who are gone. */
 export async function takenBy({ users, team, sight, period, clock }: Asked): Promise<{ counts: TakenCount[]; at: Date }> {
     const { counts, at } = await shared(JSON.stringify(period), async () => ({ counts: await takenCounts(...momentsOf(period, clock)), at: clock.now }));
     const shown = new Set(users.map(({ person }) => lower(person.username)));
     return { counts: counts.filter(({ username }) => (sight.kind === 'everyone' && !team ? sees(sight, username) : shown.has(lower(username)))), at };
-}
-
-/** The people behind `names`, by username in lower case; one without an account any more goes by the username. */
-async function peopleNamed(names: ReadonlySet<string>): Promise<Map<string, PulseTakenPerson>> {
-    const users = await prisma.user.findMany({ select: { username: true, fullName: true, isActive: true, photo: { select: { id: true } } } });
-    const known = new Map(users.map((user) => [lower(user.username), { username: user.username, name: user.fullName.trim() || user.username, photoUrl: photoUrlOf(user.photo?.id), active: user.isActive }]));
-    return new Map([...names].map((name) => [name, known.get(name) ?? { username: name, name, photoUrl: null, active: false }]));
 }
 
 /** GET /api/pulse/exports. */
@@ -95,11 +82,10 @@ export async function pulseExports(query: unknown, viewer: AuthUser, now = new D
     const total = listed.reduce((sum, { count }) => sum + count, 0);
     const [start, end] = momentsOf(period, clock);
     const [people, page] = await Promise.all([
-        peopleNamed(new Set(counts.map(({ username }) => lower(username)))),
+        listedPeople(counts.map(({ username }) => username)),
         // Not what came after the count.
         takenBetween({ usernames: [...new Set(listed.map(({ username }) => username))], kind, thing }, start, end < at ? end : at, { offset, take: PAGE }),
     ]);
-    const nameOf = (username: string) => people.get(lower(username)) ?? { username, name: username, photoUrl: null, active: false };
     const names = new Map(everyone.map(({ person: { username, name } }) => [lower(username), name]));
     return {
         asOf: at.toISOString(),
@@ -111,7 +97,7 @@ export async function pulseExports(query: unknown, viewer: AuthUser, now = new D
             people,
         ),
         things: byThing(counts.filter((row) => isKind(row) && isTheirs(row))).slice(0, THINGS_SHOWN),
-        taken: (await presentTaken(page, viewer)).map(({ username, signedInAs, ...row }) => ({ ...row, person: nameOf(username), signedInAs: signedInAs && (names.get(lower(signedInAs)) ?? signedInAs) })),
+        taken: (await presentTaken(page, viewer)).map(({ username, signedInAs, ...row }) => ({ ...row, person: people.get(lower(username))!, signedInAs: signedInAs && (names.get(lower(signedInAs)) ?? signedInAs) })),
         total,
         next: page.length === PAGE && offset + PAGE < total ? offset + PAGE : null,
         teams: teamsOf(everyone),
