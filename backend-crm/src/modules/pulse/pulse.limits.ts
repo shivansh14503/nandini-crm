@@ -8,6 +8,7 @@ import { requireUser } from '../../utils/requestContext.js';
 export const LIMITS = {
     beat: { max: 120, windowSeconds: 60, message: 'Too many requests. Please wait a minute.' },
     read: { max: 120, windowSeconds: 60, message: 'You are opening Pulse screens too fast. Please wait a minute.' },
+    print: { max: 30, windowSeconds: 60, message: 'Too many requests. Please wait a minute.' },
     export: { max: 10, windowSeconds: 600, message: 'Too many exports. Please wait a few minutes.' },
     goals: { max: 60, windowSeconds: 600, message: 'Too many changes of goals. Please wait a few minutes.' },
     /** Browsers in front ask four times a minute, and once more when somebody comes back to them. */

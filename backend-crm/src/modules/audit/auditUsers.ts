@@ -95,7 +95,7 @@ const BACKGROUND_ACTORS = [
     { username: SLA_USER, name: 'SLA policies', role: 'SLA escalation' },
     { username: EMAIL_TICKET_USER, name: 'Email to ticket', role: 'Support mailboxes' },
 ] as const;
-const BACKGROUND_KEYS: ReadonlySet<string> = new Set(BACKGROUND_ACTORS.map((a) => a.username));
+export const BACKGROUND_KEYS: ReadonlySet<string> = new Set(BACKGROUND_ACTORS.map((a) => a.username));
 
 const key = (username: string) => username.toLowerCase();
 

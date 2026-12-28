@@ -6,6 +6,7 @@ import { Alert, Box, Button, Skeleton, Typography } from '@mui/material';
 import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import { useQueryClient } from '@tanstack/react-query';
 import { SaveActions } from '@/components/common/SaveActions';
+import { minutesText } from '@/components/dashboards/kit/numbers';
 import { TimePicker } from '@/components/forms/TimePicker';
 import { errorMessage, LabeledSwitch, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { ROUTES } from '@/config/constants';
@@ -20,6 +21,8 @@ import {
     ATTENTION_ON_TIME_CHOICES,
     DETAIL_DAYS_CHOICES,
     IDLE_AFTER_CHOICES,
+    LEVEL_HIGH_CHOICES,
+    LEVEL_MEDIUM_CHOICES,
     LOCATION_DAYS_CHOICES,
     LOCATION_EVERY_CHOICES,
     PULSE_SETTING_KEY,
@@ -34,6 +37,7 @@ import { ChoiceField, FIELD_WIDTH, SettingCard, SettingRow } from './SettingRows
 
 const NOT_SIGNED_IN_DEFAULT = '11:00';
 const minutes = (n: number) => `${n} minutes`;
+const activeText = (n: number) => `${minutesText(n)} a day`;
 const everyText = (n: number) => (n === 1 ? 'Every minute' : n === 60 ? 'Every hour' : `Every ${n} minutes`);
 
 /**
@@ -66,7 +70,7 @@ export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
 
     const busy = save.isPending || reset.isPending;
     const unsaved = JSON.stringify(setting.value) !== JSON.stringify(draft);
-    const set = <K extends 'record' | 'attention' | 'summary' | 'access' | 'keep' | 'location'>(key: K, patch: Partial<PulseSettings[K]>) =>
+    const set = <K extends 'record' | 'attention' | 'levels' | 'summary' | 'access' | 'keep' | 'location'>(key: K, patch: Partial<PulseSettings[K]>) =>
         setDraft((now) => (now ? { ...now, [key]: { ...now[key], ...patch } } : now));
 
     const run = async (change: () => Promise<unknown>, done: string) => {
@@ -81,7 +85,7 @@ export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
         }
     };
     const changedBy = setting.updatedBy ? findCrmUser(setting.updatedBy)?.name || setting.updatedBy : null;
-    const { attention, record, access, summary, keep, location } = draft;
+    const { attention, levels, record, access, summary, keep, location } = draft;
 
     return (
         <PulseFrame
@@ -140,6 +144,14 @@ export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
                             <ChoiceField label="On time below" value={attention.onTimeBelow} choices={ATTENTION_ON_TIME_CHOICES} text={(n) => `${n}%`} offLabel="Off" onChange={(onTimeBelow) => set('attention', { onTimeBelow })} />
                         </SettingRow>
                     </SettingCard>
+                    <SettingCard title="Usage levels">
+                        <SettingRow label="High use from" hint="Active in the CRM on an average working day">
+                            <ChoiceField label="High use from" value={levels.highMinutes} choices={LEVEL_HIGH_CHOICES} text={activeText} onChange={(highMinutes) => set('levels', { highMinutes })} />
+                        </SettingRow>
+                        <SettingRow label="Medium use from" hint="Less than this is low. Not opening the CRM at all is inactive.">
+                            <ChoiceField label="Medium use from" value={levels.mediumMinutes} choices={LEVEL_MEDIUM_CHOICES} text={activeText} onChange={(mediumMinutes) => set('levels', { mediumMinutes })} />
+                        </SettingRow>
+                    </SettingCard>
                     <SettingCard title="What Pulse records">
                         <SettingRow label="Pages and records opened" hint="Which one, and for how long">
                             <LabeledSwitch label="Pages and records opened" checked={record.pages} onChange={(pages) => set('record', { pages })} />
@@ -150,6 +162,7 @@ export function PulseSettingsTab({ tabs }: { tabs: readonly PulseTab[] }) {
                         <SettingRow label="Calls, meetings and visits" hint="From Activities">
                             <LabeledSwitch label="Calls, meetings and visits" checked={record.meetings} onChange={(meetings) => set('record', { meetings })} />
                         </SettingRow>
+                        <SettingRow label="Exports, PDFs and prints" hint="Always, at any hour. The audit log keeps them." />
                         <SettingRow label="Business hours only" hint="The company’s hours in Admin › Business Hours">
                             <LabeledSwitch label="Business hours only" checked={record.businessHoursOnly} onChange={(businessHoursOnly) => set('record', { businessHoursOnly })} />
                         </SettingRow>

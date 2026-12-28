@@ -1,6 +1,6 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
-import { pulseService, type PulseNeglectedQuery, type PulseTeamQuery, type PulseViewsFilter } from '@/services/pulse.service';
+import { pulseService, type PulseExportsQuery, type PulseNeglectedQuery, type PulseTeamQuery, type PulseViewsFilter } from '@/services/pulse.service';
 import type { GoalTargetInput } from '@/types/dashboard.types';
 import type { LocationScreen } from '@/types/pulseLocation.types';
 import type { PulseDays, PulseGoalKey, PulseNeglected, PulseNow, PulsePersonDay, PulseTeamWork } from '@/types/pulseScreens.types';
@@ -9,10 +9,12 @@ import { saveBlob } from '@/utils/csvExport';
 export const pulseKeys = {
     all: ['pulse'] as const,
     me: ['pulse', 'me'] as const,
+    overview: ['pulse', 'overview'] as const,
     now: ['pulse', 'now'] as const,
     day: ['pulse', 'day'] as const,
     team: ['pulse', 'team'] as const,
     usage: ['pulse', 'usage'] as const,
+    exports: ['pulse', 'exports'] as const,
     neglected: ['pulse', 'neglected'] as const,
     views: ['pulse', 'views'] as const,
     goals: ['pulse', 'goals'] as const,
@@ -55,11 +57,19 @@ export const usePulseDay = (username: string, days: PulseDays | null, enabled = 
         placeholderData: (before, query) => (query?.queryKey[2] === username ? before : undefined),
     });
 
+/** Everybody on one page: how much the CRM was used over some days, what was done and what left it. */
+export const usePulseOverview = (query: PulseTeamQuery, enabled: boolean) =>
+    useQuery({ queryKey: [...pulseKeys.overview, query], queryFn: () => pulseService.overview(query), enabled, placeholderData: keepPreviousData });
+
 /** What people got done over some days. */
 export const usePulseTeam = (query: PulseTeamQuery, enabled: boolean) => useQuery({ queryKey: [...pulseKeys.team, query], queryFn: () => pulseService.team(query), enabled, placeholderData: keepPreviousData });
 
-/** How often people use the CRM over some days. */
+/** How much people use the CRM over some days. */
 export const usePulseUsage = (query: PulseTeamQuery, enabled: boolean) => useQuery({ queryKey: [...pulseKeys.usage, query], queryFn: () => pulseService.usage(query), enabled, placeholderData: keepPreviousData });
+
+/** What people exported, made PDFs of and printed over some days. */
+export const usePulseExports = (query: PulseExportsQuery, enabled: boolean) =>
+    useInfiniteQuery({ queryKey: [...pulseKeys.exports, query], queryFn: ({ pageParam }) => pulseService.exports(query, pageParam), initialPageParam: 0, getNextPageParam: (last) => last.next, enabled, placeholderData: keepPreviousData });
 
 /** Open leads and opportunities nothing has happened on for days. */
 export const usePulseNeglected = (query: PulseNeglectedQuery, enabled: boolean) =>

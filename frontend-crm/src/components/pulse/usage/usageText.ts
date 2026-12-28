@@ -1,34 +1,41 @@
-import type { PulseDays, PulseUsageLevel, PulseUsageRow } from '@/types/pulseScreens.types';
+import { minutesText } from '@/components/dashboards/kit/numbers';
+import type { PulseUsage, PulseUsageLevel, PulseUsageRow } from '@/types/pulseScreens.types';
 import { momentText } from '../kit/time';
 import { placeName } from '../places';
 
 /** What the CRM usage tab says, the same in the table and in the list of a phone. */
 
-/** The shares: backend pulse.usage.ts. */
-const LEVELS: readonly { key: PulseUsageLevel; label: string; short: string; tip: string }[] = [
-    { key: 'never', label: 'Not at all', short: 'Not at all', tip: 'Didn’t open the CRM on any of these days' },
-    { key: 'hardly', label: 'Hardly', short: 'Hardly', tip: 'On fewer than 1 in 4 working days' },
-    { key: 'sometimes', label: 'Sometimes', short: 'Sometimes', tip: 'On fewer than 6 in 10 working days' },
-    { key: 'regularly', label: 'Regularly', short: 'Regularly', tip: 'On at least 6 in 10 working days' },
-];
+export interface UsageLevel {
+    key: PulseUsageLevel;
+    label: string;
+    /** In the list, and on a small screen. */
+    short: string;
+    /** How long somebody at it is active. */
+    range: string;
+    tip: string;
+}
 
-const ONE_DAY: typeof LEVELS = [
-    { key: 'never', label: 'Didn’t use it', short: 'Didn’t use it', tip: 'Didn’t open the CRM that day' },
-    { key: 'regularly', label: 'Used it', short: 'Used it', tip: 'Opened the CRM, signed in or changed something that day' },
-];
-const TODAY: typeof LEVELS = [{ ...ONE_DAY[0], label: 'Not in it yet', short: 'Not yet', tip: 'Hasn’t opened the CRM today so far' }, ONE_DAY[1]];
+/** The levels, the most first; how long somebody at each is active is a setting. */
+export function levelsOver({ period: { from, to }, today, limits }: Pick<PulseUsage, 'period' | 'today' | 'limits'>): readonly UsageLevel[] {
+    const [high, medium] = [minutesText(limits.highMinutes), minutesText(limits.mediumMinutes)];
+    const isToday = from === today;
+    const when = isToday ? 'today so far' : from === to ? 'that day' : 'on an average working day';
+    return [
+        { key: 'high', label: 'High use', short: 'High', range: `${high} or more`, tip: `Active for ${high} or more ${when}` },
+        { key: 'medium', label: 'Medium use', short: 'Medium', range: `${medium} to ${high}`, tip: `Active for ${medium} to ${high} ${when}` },
+        { key: 'low', label: 'Low use', short: 'Low', range: `Under ${medium}`, tip: `Used the CRM, but active for less than ${medium} ${when}` },
+        { key: 'inactive', label: isToday ? 'Not in it yet' : 'Inactive', short: isToday ? 'Not yet' : 'Inactive', range: 'Not opened', tip: `Didn’t open the CRM ${from === to ? when : 'on any of these days'}` },
+    ];
+}
 
-/** The levels over some days; of one day only whether they used it. */
-export const levelsOver = ({ from, to }: PulseDays, today: string) => (from !== to ? LEVELS : to === today ? TODAY : ONE_DAY);
-
-/** What the list of people is narrowed to: how often they use the CRM, or a module they could open and didn't. */
+/** What the list of people is narrowed to: how much they use the CRM, or a module they could open and didn't. */
 export type UsageFilter = { level: PulseUsageLevel } | { module: string };
 
 export const isInUsage = (filter: UsageFilter | null) => (row: PulseUsageRow) => filter === null || ('level' in filter ? row.level === filter.level : row.unused.includes(filter.module));
 
-export const filterLabel = (filter: UsageFilter, levels: typeof LEVELS): string => ('level' in filter ? levels.find(({ key }) => key === filter.level)!.label : `Didn’t open ${placeName(filter.module)}`);
+export const filterLabel = (filter: UsageFilter, levels: readonly UsageLevel[]): string => ('level' in filter ? levels.find(({ key }) => key === filter.level)!.label : `Didn’t open ${placeName(filter.module)}`);
 
-/** Why it can't be told how often somebody uses the CRM; null when it can. */
+/** Why it can't be told how much somebody uses the CRM; null when it can. */
 export function unknownText({ level, onLeave }: PulseUsageRow, oneDay: boolean): string | null {
     if (level !== null) return null;
     if (onLeave) return 'On leave';

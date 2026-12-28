@@ -21,13 +21,13 @@ export const StateMark = ({ mark, size = 12 }: { mark: Mark; size?: number }) =>
     </Box>
 );
 
-const BARS: Record<PulseUsageLevel, number> = { never: 0, hardly: 1, sometimes: 2, regularly: 3 };
+const BARS: Record<PulseUsageLevel, number> = { inactive: 0, low: 1, medium: 2, high: 3 };
 
-/** How often somebody uses the CRM: none to three of three bars. */
+/** How much somebody uses the CRM: none to three of three bars. */
 export const LevelMark = ({ level, size = 12 }: { level: PulseUsageLevel; size?: number }) => (
     <Box component="svg" aria-hidden data-ink viewBox="0 0 12 12" sx={{ width: size, height: size, flexShrink: 0, display: 'block' }}>
         {[4, 7.5, 11].map((height, i) => (
-            <rect key={height} x={0.5 + i * 4} y={11.5 - height} width="3" height={height} rx="1" fill={i < BARS[level] ? (level === 'hardly' ? dash.warn : dash.accent) : tint(dash.ink2, 26)} />
+            <rect key={height} x={0.5 + i * 4} y={11.5 - height} width="3" height={height} rx="1" fill={i < BARS[level] ? (level === 'low' ? dash.warn : dash.accent) : tint(dash.ink2, 26)} />
         ))}
     </Box>
 );

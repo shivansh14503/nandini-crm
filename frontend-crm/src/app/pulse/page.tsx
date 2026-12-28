@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { PendingPage } from '@/components/layout/PendingPage';
 import { PersonDayPage } from '@/components/pulse/person/PersonDayPage';
 import { PulsePage } from '@/components/pulse/PulsePage';
-import { neglectedDaysOf, personDaysOf, teamPeriodOf } from '@/components/pulse/tabs';
+import { neglectedDaysOf, personDaysOf, teamPeriodOf, usageLevelOf } from '@/components/pulse/tabs';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 
@@ -20,12 +20,12 @@ function SignedInPulse() {
     if (!user) return null;
     const person = params.get('person');
     if (person) return <PersonDayPage key={person} username={person} days={personDaysOf(params)} back={params.get('back')} />;
-    return <PulsePage tab={params.get('tab')} team={params.get('team')} period={teamPeriodOf(params)} days={neglectedDaysOf(params.get('days'))} />;
+    return <PulsePage tab={params.get('tab')} team={params.get('team')} period={teamPeriodOf(params)} level={usageLevelOf(params.get('level'))} days={neglectedDaysOf(params.get('days'))} />;
 }
 
 /**
  * /pulse (CRM-685): `?tab=` opens a tab, `&team=` narrows it to a manager's people, `&period=` (`&from=&to=`) picks the days
- * of the Team and CRM usage tabs, `&days=` those of Neglected. `?person=<username>` (CRM-689, CRM-733) shows what one person
+ * of the tabs about some days, `&level=` who CRM usage shows, `&days=` those of Neglected. `?person=<username>` (CRM-689, CRM-733) shows what one person
  * did today, on `&date=`, or over `&from=&to=`. Every hook runs inside the Suspense boundary (useSearchParams needs one).
  */
 export default function Page() {

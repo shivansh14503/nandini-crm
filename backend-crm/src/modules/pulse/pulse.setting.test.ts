@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { defaultPulse, pulseSettingsSchema, type PulseSettings } from './pulse.setting.js';
+import { defaultPulse, LEVEL_HIGH_CHOICES, LEVEL_MEDIUM_CHOICES, pulseSettingsSchema, type PulseSettings } from './pulse.setting.js';
 
 const messageOf = (change: (settings: PulseSettings) => void): string | undefined => {
     const settings = defaultPulse();
@@ -17,6 +17,14 @@ describe('the Pulse setting', () => {
         const { location, ...before } = defaultPulse();
         assert.deepEqual(pulseSettingsSchema.parse(before).location, location);
         assert.equal(messageOf((s) => (s.location.everyMinutes = 0)), 'Pick how often the location updates.');
+    });
+
+    it('reads a setting saved before use had levels, with the usual ones, and takes only the offered ones', () => {
+        const { levels, ...before } = defaultPulse();
+        assert.deepEqual([pulseSettingsSchema.parse(before).levels, levels], [levels, { highMinutes: 120, mediumMinutes: 30 }]);
+        assert.equal(messageOf((s) => (s.levels.highMinutes = 30)), 'Pick from when on use is high.');
+        assert.equal(messageOf((s) => (s.levels.mediumMinutes = 90)), 'Pick from when on use is medium.');
+        assert.ok(Math.max(...LEVEL_MEDIUM_CHOICES) < Math.min(...LEVEL_HIGH_CHOICES));
     });
 
     it('lets each attention rule be switched off', () => {

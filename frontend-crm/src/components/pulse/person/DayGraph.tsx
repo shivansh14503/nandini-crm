@@ -12,7 +12,7 @@ import { PulseCard } from '../kit/PulseCard';
 import { RecordName } from '../kit/RecordName';
 import { clockOf, lengthText, secondsBetween, spanText } from '../kit/time';
 import { placeName } from '../places';
-import { didText, MOMENT_LOOK } from './momentLook';
+import { didText, MOMENT_LOOK, recordOf } from './momentLook';
 
 /**
  * One day along its hours (CRM-726): in the CRM, in contact with customers, and making changes. Pointing at any spot of it
@@ -220,7 +220,7 @@ function spokenOf(point: DayPoint, line: DayLine): string {
         state === 'active' || state === 'idle' ? placeOf(point) : null,
         whenOf(point, line),
         busy && `${BUSY_WORDS[busy.kind]}${busy.record?.name ? `: ${busy.record.name}` : ''}`,
-        ...did.map((one) => [didText(one), one.record?.name].filter(Boolean).join(' ')),
+        ...did.map((one) => [didText(one), recordOf(one)?.name].filter(Boolean).join(' ')),
     ]
         .filter(Boolean)
         .join(', ');
@@ -232,6 +232,7 @@ function Readout({ point, isNow, line, onLeave, sx }: { point: DayPoint; isNow: 
     const there = state === 'active' || state === 'idle';
     const when = whenOf(point, line);
     const first = busy ?? did[0];
+    const about = first && recordOf(first);
     const Icon = first && MOMENT_LOOK[first.kind].Icon;
     const more = did.length - (busy ? 0 : 1);
     return (
@@ -255,7 +256,7 @@ function Readout({ point, isNow, line, onLeave, sx }: { point: DayPoint; isNow: 
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: '5px', minWidth: 0, whiteSpace: 'nowrap' }}>
                     <Icon aria-hidden sx={{ fontSize: 15, flexShrink: 0 }} />
                     <span>{busy ? BUSY_WORDS[busy.kind] : didText(first)}</span>
-                    {first.record && <RecordName record={first.record} />}
+                    {about && <RecordName record={about} />}
                     {more > 0 && <span>and {more} more</span>}
                 </Box>
             ) : (

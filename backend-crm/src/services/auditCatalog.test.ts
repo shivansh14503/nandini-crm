@@ -54,6 +54,12 @@ describe('security alerts and list exports (SEC-12)', () => {
         assert.equal(severityFor('EXPORT', 'SECURITY'), 'NOTICE');
         assert.equal(labelFromChanges('ListExport', 'form-customization', changes), 'Form Customization list export');
     });
+    it('a page printed from the browser is filed under the module it was of (CRM-731)', () => {
+        assert.equal(moduleFor('PagePrint', { module: 'leads' }), 'leads');
+        assert.equal(moduleFor('PagePrint'), 'pulse');
+        assert.equal(categoryFor('PagePrint', 'PRINT'), 'SECURITY');
+        assert.equal(severityFor('PRINT', 'SECURITY'), 'INFO');
+    });
     it('an alert raised is a SECURITY warning on the Audit Log; acknowledging and resolving it are notices', () => {
         assert.equal(moduleFor('SecurityAlert'), 'audit-log');
         for (const action of ['SECURITY_ALERT', 'SECURITY_ALERT_ACK', 'SECURITY_ALERT_RESOLVE'] as const) assert.equal(categoryFor('SecurityAlert', action), 'SECURITY');
