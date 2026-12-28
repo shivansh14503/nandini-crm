@@ -538,12 +538,9 @@ export const ADMIN_PAGES: readonly AdminPage[] = [
         description: 'See how much people use the CRM, what they get done and what they take out of it. Choose what is recorded and for how long, and see who looked at whose activity.',
         icon: <PulseIcon />,
         href: ROUTES.PULSE,
-        highlights: ['Overview', 'Exports and prints', 'View log', 'Settings'],
-        keywords: ['user activity', 'employee activity', 'active time', 'monitoring', 'productivity', 'time spent'],
-        settings: [
-            { label: 'Pulse settings', href: ROUTES.PULSE_SETTINGS, keywords: ['record activity', 'recording', 'idle time', 'needs attention', 'usage levels', 'daily summary', 'location', 'privacy', 'keep history'] },
-            { label: 'View log', href: ROUTES.PULSE_VIEWS, keywords: ['who looked', 'who viewed', 'access log'] },
-        ],
+        highlights: ['Overview', 'Right now', 'Team', 'Exports and prints'],
+        // Its settings and view log are tabs of Pulse, never results of their own (CRM-743): their words find Pulse.
+        keywords: ['user activity', 'employee activity', 'active time', 'monitoring', 'productivity', 'time spent', 'location', 'signed in as', 'settings', 'record activity', 'recording', 'idle time', 'needs attention', 'usage levels', 'daily summary', 'privacy', 'keep history', 'view log', 'who looked', 'who viewed', 'access log'],
     },
 ];
 
