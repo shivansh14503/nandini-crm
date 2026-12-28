@@ -57,7 +57,7 @@ export function LocationNotice({ terms: { everyMinutes, keepDays }, failed, onLa
                     ))}
                 </Box>
                 <Typography sx={{ mt: 2, fontSize: '0.85rem', lineHeight: 1.55, color: 'var(--crm-slate-700)' }}>
-                    Your browser asks for your permission next. Without it your location isn’t recorded, and whoever may see locations sees that yours is missing. You can change your answer in the browser at any time.
+                    If your browser asks for your permission next, allow it for every visit, not just this time, so that it doesn’t ask again. Without it your location isn’t recorded, and whoever may see locations sees that yours is missing. You can change your answer in the browser at any time.
                 </Typography>
                 {failed && (
                     <Alert severity="error" sx={{ mt: 2 }}>
