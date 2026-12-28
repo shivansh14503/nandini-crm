@@ -23,7 +23,7 @@ export function PulseRightsSection({ value, onChange, disabled, mayGiveEveryone,
         <Box>
             <Typography sx={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--crm-slate-900)', mb: 0.25 }}>Pulse</Typography>
             <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-secondary)', mb: 1.25 }}>
-                Whose activity people with this role see. Everything they look at is kept in Pulse › View log.
+                Whose activity people with this role see. Never that of somebody above them: only a Super Admin sees a Super Admin, and nobody sees their own managers. Everything they look at is kept in Pulse › View log.
             </Typography>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: '8px 24px' }}>
                 <TextField

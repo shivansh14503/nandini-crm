@@ -27,6 +27,8 @@ interface Snapshot {
     loadedAt: number;
     roles: Map<string, ResolvedRole>;
     userRoles: Map<number, string>;
+    /** Every user with their role, active or not. */
+    everybody: readonly { username: string; role: string }[];
     /** Lower-cased username → usernames their "Group" level covers (themselves included); absent = in no active group. */
     teammates: Map<string, string[]>;
     /** Lower-cased username → everyone below them in Reports to (Admin › Users), at any depth; absent = nobody. */
@@ -100,6 +102,7 @@ async function load(): Promise<void> {
         loadedAt: Date.now(),
         roles: new Map(roles.map((r) => [normalizeRole(r.name), toResolved(r)])),
         userRoles: new Map(users.map((u) => [u.id, u.role])),
+        everybody: users.map(({ username, role }) => ({ username, role })),
         teammates: teammatesByUser(
             groups,
             members.map((m) => ({ groupId: m.groupId, username: m.user.username })),
@@ -177,6 +180,11 @@ export function teammatesOf(username: string): string[] {
     return snapshot?.teammates.get(username.trim().toLowerCase()) ?? [username];
 }
 
+/** Every user with their role; empty before the snapshot loads. */
+export function everybody(): readonly { username: string; role: string }[] {
+    return snapshot?.everybody ?? [];
+}
+
 /** Everyone below `username` in Reports to (direct and indirect reports); empty when nobody reports to them. */
 export function reportsOf(username: string): string[] {
     return snapshot?.reports.get(username.trim().toLowerCase()) ?? [];
@@ -208,6 +216,7 @@ export function setSnapshotForTests(
     teammates: [string, string[]][] = [],
     reports: [string, string[]][] = [],
     helpdeskTeams: [string, HelpdeskTeamsOfUser][] = [],
+    everybody: { username: string; role: string }[] = [],
 ): void {
     snapshot = roles
         ? {
@@ -227,6 +236,7 @@ export function setSnapshotForTests(
                   ]),
               ),
               userRoles: new Map(userRoles),
+              everybody,
               teammates: new Map(teammates.map(([user, names]) => [user.toLowerCase(), names])),
               reports: new Map(reports.map(([user, names]) => [user.toLowerCase(), names])),
               helpdeskTeams: new Map(helpdeskTeams.map(([user, teams]) => [user.toLowerCase(), teams])),

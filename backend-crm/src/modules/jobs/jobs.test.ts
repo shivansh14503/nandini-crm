@@ -14,8 +14,8 @@ const NOW = new Date('2026-12-07T10:00:00.000Z');
 const ago = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
 
 const RECIPIENTS: AlertRecipient[] = [
-    { username: 'Mona', email: 'mona@nandini.in', firstName: 'Mona', fullName: 'Mona Iyer' },
-    { username: 'ravi', email: null, firstName: 'Ravi', fullName: 'Ravi Rao' },
+    { username: 'Mona', role: 'Admin', email: 'mona@nandini.in', firstName: 'Mona', fullName: 'Mona Iyer' },
+    { username: 'ravi', role: 'Admin', email: null, firstName: 'Ravi', fullName: 'Ravi Rao' },
 ];
 
 const beat = (over: Partial<WorkerBeat> = {}): WorkerBeat => ({

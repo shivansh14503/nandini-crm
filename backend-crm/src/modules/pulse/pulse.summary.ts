@@ -12,7 +12,7 @@ import { formatDay, formatDayLong } from '../notifications/notification.format.j
 import { crmUrl } from '../notifications/morningSummary.links.js';
 import { isOutOfOfficeToday } from '../preferences/preferences.dto.js';
 import { ensureFresh, reportsOf } from '../roles/roleRegistry.js';
-import { sightOf } from './pulse.access.js';
+import { sees, sightOf } from './pulse.access.js';
 import { goalsTogether, noGoals } from './pulse.goals.js';
 import { byNeed, calendarBack, nowRows, SLIPPING_DAYS } from './pulse.now.js';
 import { peopleOf } from './pulse.people.js';
@@ -150,9 +150,10 @@ async function managersWaiting(day: string) {
     );
 }
 
-/** The summary of the people below `manager`; null when nobody there is active any more. */
+/** The summary of the people below `manager` they may see; null when nobody there is active any more. */
 export async function dailySummaryFor(manager: { id: number; username: string; role: string }, settings: PulseSettings, clock: Clock, calendar: BusinessCalendar): Promise<DailySummary | null> {
-    const users = await peopleOf({ kind: 'people', usernames: reportsOf(manager.username) });
+    const sight = sightOf(manager);
+    const users = await peopleOf({ kind: 'people', usernames: reportsOf(manager.username).filter((name) => sees(sight, name)) });
     if (!users.length) return null;
     const { day } = clock;
     const [rows, counts, formats] = await Promise.all([

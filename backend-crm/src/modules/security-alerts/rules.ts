@@ -31,6 +31,12 @@ export const alertSeverity = (rule: SecurityAlertRule): SecurityAlertSeverity =>
 /** Rules that alert once per event (its own id), with no cooldown: every grant, every virus found, every new device. */
 export const isPerEventRule = (rule: SecurityAlertRule): boolean => rule === 'admin_granted' || rule === 'virus_found' || rule === 'new_device';
 
+/**
+ * Rules about what one person did, the alert's subject: alerts of them aren't for somebody the person is above (CRM-724,
+ * roles/hierarchy.ts). An alert of the other rules is about the CRM's data and accounts, and for every Monitoring admin.
+ */
+export const PERSONAL_RULES: readonly SecurityAlertRule[] = ['many_records', 'new_device'];
+
 /** Most sample audit entry ids (and granted users) an alert keeps in its details. */
 export const ALERT_SAMPLE_MAX = 20;
 

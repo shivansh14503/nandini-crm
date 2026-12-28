@@ -1921,6 +1921,8 @@ Shivansh saw a Pulse screen in BizDarpan and asked for one here. Off until an ad
       2026-12-28, the owner's decision; superseded CRM-720, which had only kept the old pop-up away at a first sign-in,
       and CRM-721's earlier "notice moves to My day" reading). The `PulseNoticeAcceptance` table was dropped.
 - [x] One entry named Pulse in the admin panel; Settings and View log are its tabs (CRM-723, 2026-12-28).
+- [x] Nobody sees the activity of people above them: an admin never sees a Super Admin, nor anybody their own managers
+      (CRM-724, 2026-12-28).
 
 ### Phase 34 — Combined discount policy (epic CRM-696, 2026-12-24)
 

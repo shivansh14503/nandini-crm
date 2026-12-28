@@ -113,15 +113,15 @@ router.post('/integrity/verify', async (req: Request, res: Response) => {
 
 // Before `/:id`, which would take `alerts` as an entry id.
 router.get('/alerts', async (req: Request, res: Response) => {
-    sendSuccess(res, await securityAlertService.list(req.query));
+    sendSuccess(res, await securityAlertService.list(req.query, requireUser(req)));
 });
 
-router.get('/alerts/summary', async (_req: Request, res: Response) => {
-    sendSuccess(res, await securityAlertService.summary());
+router.get('/alerts/summary', async (req: Request, res: Response) => {
+    sendSuccess(res, await securityAlertService.summary(requireUser(req)));
 });
 
 router.get('/alerts/:id', async (req: Request, res: Response) => {
-    sendSuccess(res, await securityAlertService.get(req.params));
+    sendSuccess(res, await securityAlertService.get(req.params, requireUser(req)));
 });
 
 router.post('/alerts/:id/acknowledge', async (req: Request, res: Response) => {
