@@ -4,7 +4,7 @@ import React from 'react';
 import { useRouter } from 'next/navigation';
 import { Box, Button, Typography } from '@mui/material';
 import { RecordLink } from '@/components/common/RecordLink';
-import { secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { smallText } from '@/components/settings/workflows/workflowUi';
 import type { ApprovalRequest } from '@/types/approval.types';
 import { fmtInstant } from '@/utils/formats';
@@ -52,7 +52,12 @@ export function ApprovalRequestRow({ request, onOpen }: { request: ApprovalReque
                     {request.closedAt ? ` · closed ${fmtInstant(request.closedAt)}${request.closedByName ? ` by ${request.closedByName}` : ''}` : ''}
                 </Typography>
             </Box>
-            <Button size="small" variant="outlined" onClick={onOpen} sx={{ ...secondaryButtonSx, minHeight: 36, ml: 'auto' }}>
+            <Button
+                size="small"
+                variant={request.canDecide ? 'contained' : 'outlined'}
+                onClick={onOpen}
+                sx={{ ...(request.canDecide ? primaryButtonSx : secondaryButtonSx), minHeight: 36, ml: 'auto' }}
+            >
                 {request.canDecide ? 'Decide' : 'Details'}
             </Button>
         </Box>

@@ -83,6 +83,7 @@ export function RecordApprovalBanner({ module, entityId, page = false }: RecordA
     if (!data || !approvalModule || !entityId || !message) return null;
     const tone = TONE_SX[message.tone];
     const request = data.request;
+    const showDecide = !open && !!request?.canDecide;
 
     const submit = () => {
         setError(null);
@@ -108,13 +109,13 @@ export function RecordApprovalBanner({ module, entityId, page = false }: RecordA
                     {request && (
                         <Button
                             size="small"
-                            variant="outlined"
+                            variant={showDecide ? 'contained' : 'outlined'}
                             onClick={() => setOpen((v) => !v)}
                             aria-expanded={open}
                             endIcon={<ExpandMoreRoundedIcon sx={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s ease' }} />}
-                            sx={{ ...secondaryButtonSx, minHeight: 36 }}
+                            sx={{ ...(showDecide ? primaryButtonSx : secondaryButtonSx), minHeight: 36 }}
                         >
-                            {open ? 'Hide details' : request.canDecide ? 'Decide' : 'Details'}
+                            {showDecide ? 'Decide' : open ? 'Hide details' : 'Details'}
                         </Button>
                     )}
                     {data.canSubmit && (
