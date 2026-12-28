@@ -44,7 +44,7 @@ export async function dealHeldFromBilling(tx: TransactionClient, deal: Opportuni
         const again = hold.state === 'rejected' || hold.state === 'recalled' ? ` Its last request was ${hold.state}.` : '';
         throw new HttpError(`${opportunityCode} needs approval before ${sub.subOpportunityCode} can be marked as Closed Won.${again}`, StatusCodes.CONFLICT, {
             code: 'APPROVAL_REQUIRED',
-            approval: { reasons: hold.reasons },
+            approval: { reasons: hold.reasons, discounts: hold.discounts },
         });
     }
     return {

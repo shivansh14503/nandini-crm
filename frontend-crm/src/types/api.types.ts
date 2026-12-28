@@ -1,3 +1,4 @@
+import type { ApprovalNeed } from './approval.types';
 import type { User } from './auth.types';
 import type { DuplicatePayload } from './duplicates.types';
 
@@ -47,7 +48,7 @@ export interface ApiError {
      */
     merged?: { module: string; id: string; code: string; fromCode: string };
     /** 409 APPROVAL_REQUIRED of a save that would close a deal as won (CRM-682): why it needs approval first. */
-    approval?: { reasons: string[] };
+    approval?: ApprovalNeed;
 }
 
 export interface ApiResponse<T> {

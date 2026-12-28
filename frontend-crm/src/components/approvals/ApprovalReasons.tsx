@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Box, Typography } from '@mui/material';
-import type { ApprovalRequest, DiscountOver } from '@/types/approval.types';
+import type { ApprovalNeed, DiscountOver } from '@/types/approval.types';
 import { fmtMoney, fmtNumber } from '@/utils/formats';
 
 const money = (amount: number): string => fmtMoney(amount, { minDecimals: Number.isInteger(amount) ? 0 : 2 });
@@ -109,19 +109,22 @@ function DiscountTable({ discounts }: { discounts: readonly DiscountOver[] }) {
 }
 
 /**
- * Why a request needs approval (CRM-736): how much it is over the discount policy, with a table of what was asked for
- * and what is permissible. Reasons that aren't discounts (another process's conditions, or a request made before its
- * figures were kept) are a list.
+ * Why a record needs approval (CRM-736), in a request and in the dialog that sends one: how much it is over the discount
+ * policy, with a table of what was asked for and what is permissible. Reasons that aren't discounts (another process's
+ * conditions, or a request made before its figures were kept) are a list, under `title` when no discount is over.
  */
-export function ApprovalReasons({ request }: { request: Pick<ApprovalRequest, 'processName' | 'reasons' | 'discounts'> }) {
-    const { discounts } = request;
+export function ApprovalReasons({ need, title }: { need: ApprovalNeed; title?: string }) {
+    const { discounts } = need;
+    const heading = discounts.length > 0 ? `${money(overBy(discounts))} over the discount policy` : title;
     const inTable = new Set(discounts.map((d) => d.reason));
-    const others = request.reasons.filter((reason) => !inTable.has(reason));
+    const others = need.reasons.filter((reason) => !inTable.has(reason));
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minWidth: 0 }}>
-            <Typography component="h3" sx={{ fontSize: { xs: '1.2rem', sm: '1.45rem' }, lineHeight: 1.3, fontWeight: 800, letterSpacing: '-0.01em', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
-                {discounts.length > 0 ? `${money(overBy(discounts))} over the discount policy` : request.processName}
-            </Typography>
+            {heading && (
+                <Typography component="h3" sx={{ fontSize: { xs: '1.2rem', sm: '1.45rem' }, lineHeight: 1.3, fontWeight: 800, letterSpacing: '-0.01em', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>
+                    {heading}
+                </Typography>
+            )}
             {discounts.length > 0 && <DiscountTable discounts={discounts} />}
             {others.length > 0 && (
                 <Box

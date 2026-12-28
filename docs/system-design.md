@@ -6674,8 +6674,9 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   2026-12-23).
 - **Closing a deal as won (CRM-682).** An opportunity save that makes the deal Closed Won, or changes what its process
   reads on a won one, is measured on the values being saved (`waitForApproval`, `closingHold`), on create too; imports
-  and Convert Lead are not held. Over a limit it answers `409 APPROVAL_REQUIRED` with `approval: { reasons }` and
-  nothing is saved; the form shows the dialog above, and **Send for approval** saves again with `sendForApproval:
+  and Convert Lead are not held. Over a limit it answers `409 APPROVAL_REQUIRED` with `approval: { reasons,
+  discounts }` and nothing is saved; the form shows the dialog above (discounts over the policy as the request popup's
+  headline and table, `ApprovalReasons`, CRM-737), and **Send for approval** saves again with `sendForApproval:
   true`. At any other Sales Stage a save asks nothing (CRM-683). Four built-in workflow rules (Admin › Workflows ›
   Opportunities, §8.37's built-in rules) decide this and move the deal (`opportunity.approvalStage.ts`,
   `opportunity.approvalClose.ts`):
@@ -6740,7 +6741,8 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   admin's log) and the banner's details share `ApprovalRequestPanes`: who asked and why on the left (`ApprovalReasons`: how
   much it is over the discount policy, and a table of asked for / permissible / over by from the request's `discounts`,
   kept in `discountsJson` when it is made; other reasons as a list), who can approve and the reader's decision in a panel
-  on the right (`ApprovalPeople`, `ApprovalDecision`), below on phones, tablets and in a drawer.
+  on the right (`ApprovalPeople`, `ApprovalDecision`), below on phones, tablets and in a drawer. `SendForApprovalDialog`
+  shows the same `ApprovalReasons` to the person about to send it (CRM-737).
 
 ### 8.44 Discount policy (CRM-696; first built as SAL-03, CRM-424)
 

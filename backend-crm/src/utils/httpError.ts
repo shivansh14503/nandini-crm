@@ -1,4 +1,5 @@
 import { StatusCodes } from 'http-status-codes';
+import type { ApprovalNeed } from '../modules/approvals/approval.core.js';
 import type { DuplicatePayload } from '../modules/duplicates/duplicate.types.js';
 
 /** One invalid field, matching the frontend's `ApiFieldError`. */
@@ -28,12 +29,12 @@ export class HttpError extends Error {
      */
     merged?: MergedPointer;
     /** 409 APPROVAL_REQUIRED of a save that would close a deal as won (CRM-682): why it needs approval, for the form's dialog. */
-    approval?: { reasons: string[] };
+    approval?: ApprovalNeed;
 
     constructor(
         message: string,
         statusCode: number = StatusCodes.INTERNAL_SERVER_ERROR,
-        options: { code?: string; errors?: ApiFieldError[]; duplicates?: DuplicatePayload; merged?: MergedPointer; approval?: { reasons: string[] } } = {},
+        options: { code?: string; errors?: ApiFieldError[]; duplicates?: DuplicatePayload; merged?: MergedPointer; approval?: ApprovalNeed } = {},
     ) {
         super(message);
         this.statusCode = statusCode;

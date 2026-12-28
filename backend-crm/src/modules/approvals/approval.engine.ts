@@ -25,7 +25,7 @@ import { acquireLocks, runInTransaction } from '../shared/transactions.js';
 import { APPROVALS_ENTITY_MODULE, APPROVAL_USER, isApprovalModule, MAX_STEP_APPROVERS, MODULE_HOLDS, SWEEP_BATCH, type ApprovalModule, type HoldAction, type RequestStatus, type TaskSource, type TaskStatus } from './approval.constants.js';
 import { DISCOUNT_BREACH_FIELDS, isDiscountBreachField, type DiscountBreaches, type DiscountOver } from '../discount-policy/discountPolicy.core.js';
 import { dealDiscountBreaches } from '../discount-policy/discountPolicy.service.js';
-import { approvalRecord, fingerprintOf, gateState, heldText, matchedReasons, mayRecall, parseHolds, policyFigures, statusOfGate, stepOutcome, withPolicyReasons, type ApprovalProcessDef, type ApprovalStep, type GateState } from './approval.core.js';
+import { approvalRecord, fingerprintOf, gateState, heldText, matchedReasons, mayRecall, parseHolds, policyFigures, statusOfGate, stepOutcome, withPolicyReasons, type ApprovalNeed, type ApprovalProcessDef, type ApprovalStep, type GateState } from './approval.core.js';
 import { setApprovalStatus, syncApprovalStatus } from './approval.status.js';
 import { openKeyOf } from './approval.lock.js';
 import { activeProcesses, approvalConditionFields, parseSteps, toProcessDef, type ApprovalProcessRow } from './approval.processes.js';
@@ -99,14 +99,11 @@ export async function approvalStanding(module: ApprovalModule, entityId: string,
 }
 
 /** A process that applies to a record's values, and where the record stands with it. */
-interface Assessment {
+interface Assessment extends ApprovalNeed {
     process: ApprovalProcessDef;
     state: GateState;
     /** The values the process reads, as an approval would cover them. */
     fingerprint: string;
-    reasons: string[];
-    /** The reasons that are discounts over the policy, as figures. */
-    discounts: DiscountOver[];
     /** The newest request of this process for the record. */
     last: ApprovalRequest | null;
 }
@@ -445,9 +442,8 @@ export interface SentDeal {
 }
 
 /** A deal about to be saved as Closed Won that isn't approved: why, and what sends it for approval with the save. */
-export interface ClosingHold {
+export interface ClosingHold extends ApprovalNeed {
     state: Exclude<GateState, 'open'>;
-    reasons: string[];
     /**
      * Sends the saved deal for approval in the save's own transaction. `won`: the saved record as the won deal it
      * becomes; `returnStage`: where it goes back to unless it is approved (null: its stage doesn't follow the request).
@@ -474,6 +470,7 @@ export async function closingHold(entityId: string | null, deal: Record<string, 
     return {
         state,
         reasons,
+        discounts,
         async send(tx, won, submitter, returnStage, note) {
             const notices: NotificationInput[] = [];
             const covered = coveredValues(process, await readable('opportunities', won, new Date()));

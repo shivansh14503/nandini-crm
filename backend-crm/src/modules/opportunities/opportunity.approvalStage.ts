@@ -147,7 +147,7 @@ export async function waitForApproval(tx: TransactionClient, stored: Opportunity
     const ask = await inSaveRule(tx, 'opportunity.askApproval', { record, previous });
     if (!ask) return null;
     if (!send) {
-        throw new HttpError(heldText(hold.state, 'opportunity', 'closedWon'), StatusCodes.CONFLICT, { code: 'APPROVAL_REQUIRED', approval: { reasons: hold.reasons } });
+        throw new HttpError(heldText(hold.state, 'opportunity', 'closedWon'), StatusCodes.CONFLICT, { code: 'APPROVAL_REQUIRED', approval: { reasons: hold.reasons, discounts: hold.discounts } });
     }
     const sendDeal = async (sendTx: TransactionClient, saved: OpportunityDto, user: AuthUser, returnTo: string | null): Promise<SentDeal> => {
         const sent = await hold.send(sendTx, asClosedWon({ ...saved }), user.username, returnTo);

@@ -157,6 +157,13 @@ export interface DiscountOver {
     reason: string;
 }
 
+/** Why a record needs approval before it is sent. */
+export interface ApprovalNeed {
+    reasons: string[];
+    /** The reasons that are discounts over the policy. */
+    discounts: DiscountOver[];
+}
+
 export interface ApprovalRequest {
     id: string;
     module: ApprovalModule;

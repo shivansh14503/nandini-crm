@@ -93,7 +93,8 @@ export function SavedRecordApproval() {
             <SendForApprovalDialog
                 open={open && asked?.pathname === pathname}
                 message={`This ${noun} was saved, but it needs approval.`}
-                reasons={asked?.reasons ?? []}
+                // Only an opportunity is measured against the discount policy, and its own form asks for it.
+                need={{ reasons: asked?.reasons ?? [], discounts: [] }}
                 sending={submit.isPending}
                 error={error}
                 onSend={send}
