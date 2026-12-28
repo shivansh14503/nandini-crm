@@ -11,7 +11,9 @@ import PendingActionsOutlinedIcon from '@mui/icons-material/PendingActionsOutlin
 import PriorityHighIcon from '@mui/icons-material/PriorityHigh';
 import NewReleasesOutlinedIcon from '@mui/icons-material/NewReleasesOutlined';
 import TimerOffOutlinedIcon from '@mui/icons-material/TimerOffOutlined';
-import { SLA_STATE_LABELS, clockText, currentClock } from '@/components/sla/slaUi';
+import { SLA_STATE_LABELS, clockText, currentClock, slaStateAt } from '@/components/sla/slaUi';
+import { useNow } from '@/hooks/useNow';
+import { businessNow, serverNow } from '@/utils/businessClock';
 import { CommonMasterView } from '../../common/CommonMasterView';
 import { useTableFilter } from '../../common/TableFilter';
 import { MasterHeaderActions, type MasterExportConfig } from '../../common/MasterHeaderActions';
@@ -54,12 +56,13 @@ const exportTicketDue = (value: string | undefined): string =>
  * left out.
  */
 /** "Resolution: Overdue by 2h (Breached)", as the SLA column reads; empty without a policy. */
-function exportSla(t: Ticket, now: number): string {
+function exportSla(t: Ticket): string {
+    const now = serverNow();
     const current = t.sla ? currentClock(t.sla) : null;
-    return t.sla && current ? `${current.label}: ${clockText(current.clock, now)} (${SLA_STATE_LABELS[t.sla.state]})` : '';
+    return t.sla && current ? `${current.label}: ${clockText(current.clock, now)} (${SLA_STATE_LABELS[slaStateAt(t.sla, now)]})` : '';
 }
 
-const ticketCsvColumns = (showTicketNumber: boolean, now: number): CsvColumn<Ticket>[] => [
+const ticketCsvColumns = (showTicketNumber: boolean): CsvColumn<Ticket>[] => [
     ...(showTicketNumber ? [{ header: 'Ticket No.', value: (t: Ticket) => t.ticketNumber }] : []),
     { header: 'Subject', value: (t) => t.ticketSubject || t.problemReported },
     { header: 'Organization', value: (t) => t.organizationName },
@@ -69,8 +72,8 @@ const ticketCsvColumns = (showTicketNumber: boolean, now: number): CsvColumn<Tic
     { header: 'Status', value: (t) => t.ticketStatus },
     { header: 'Nature of Call', value: (t) => t.natureOfCall },
     { header: 'Due Date', value: (t) => exportTicketDue(t.dueDate) },
-    { header: 'Overdue', value: (t) => exportYesNo(isTicketOverdue(t, now)) },
-    { header: 'SLA', value: (t) => exportSla(t, now) },
+    { header: 'Overdue', value: (t) => exportYesNo(isTicketOverdue(t, businessNow())) },
+    { header: 'SLA', value: (t) => exportSla(t) },
     { header: 'Helpdesk Team', value: (t) => t.team ?? '' },
     { header: 'Assigned To', value: (t) => exportUser(t.assignedTo) },
     { header: 'Contact Email', value: (t) => t.contactEmail },
@@ -115,14 +118,12 @@ export function TicketsMasterView() {
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     // Tracked by id so the drawer always shows the cached copy and closes if the ticket is deleted.
     const [drawerTicketId, setDrawerTicketId] = useState<string | null>(null);
-    // The overdue highlight and the search results' Recently Added tab compare against this (the page's load time once
-    // it has loaded).
-    const [mountedAt] = useState(Date.now);
-    const [pageLoadedAt, setPageLoadedAt] = useState(0);
-    const now = pageLoadedAt || mountedAt;
+    // The search results sort their own rows into the Recently Added and SLA Breached tabs by the clock. The list asks the
+    // server, and its cells tell the time themselves: the page needn't be drawn again every minute.
+    const now = useNow(embeddedInSearch).getTime();
     // ── Declarative Column Definitions ────────────────────────────────────────
     const openDrawerRecord = useCallback((record: Ticket) => setDrawerTicketId(record.id), []);
-    const columns = useTicketColumns(openDrawerRecord, now);
+    const columns = useTicketColumns(openDrawerRecord);
     const tableFilter = useTableFilter<Ticket>({
         module: 'tickets',
         // Only the search results filter in the browser; the list sends `criteria` to the server.
@@ -198,9 +199,7 @@ export function TicketsMasterView() {
         [search, sortField, sortOrder, criteria, activeTab, scorecardConfigured, scorecardActiveId, groupBy]
     );
     const pageQuery = useTicketListPage({ ...view, page: page + 1, limit: rowsPerPage }, { enabled: !embeddedInSearch });
-    const { refetch: refetchPage, dataUpdatedAt } = pageQuery;
-    // Keep "now" at the time the page last loaded (as the old list's dataUpdatedAt).
-    if (dataUpdatedAt && dataUpdatedAt !== pageLoadedAt) setPageLoadedAt(dataUpdatedAt);
+    const { refetch: refetchPage } = pageQuery;
     const refetch = useCallback(async () => {
         const [pageResult] = await Promise.all([refetchPage(), summaryQuery.refetch()]);
         return pageResult;
@@ -309,7 +308,7 @@ export function TicketsMasterView() {
             exportNoteRef.current = exportCutNote(res, 'tickets');
             return res.data;
         },
-        columns: ticketCsvColumns(showNumber('ticket'), now),
+        columns: ticketCsvColumns(showNumber('ticket')),
         onNotify: (message, severity) => {
             const note = exportNoteRef.current;
             exportNoteRef.current = null;

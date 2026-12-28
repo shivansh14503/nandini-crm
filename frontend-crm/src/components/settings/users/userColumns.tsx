@@ -9,7 +9,7 @@ import { formatDateTime } from '@/utils/date';
 import { formatPhoneDisplay } from '@/utils/phone';
 import { formatDayRange } from '@/utils/userAvailability';
 import type { AdminRoleOption, AdminUserDto } from '@/types/userAdmin.types';
-import { RoleAccessBadges, UserStatusChips, lastSignInText, userLabel } from './userAdminUi';
+import { LastSignIn, RoleAccessBadges, UserStatusChips, userLabel } from './userAdminUi';
 
 /** Modify Columns choices for Admin › Users, saved per browser like every other list. */
 export const USERS_TABLE_ID = 'admin_users';
@@ -181,7 +181,7 @@ export function buildUserColumns({ onOpen, lockReasonOf, roleOfUser }: UserColum
             width: 130,
             render: (u) => (
                 <Box component="span" title={u.lastLoginAt ? formatDateTime(u.lastLoginAt) : undefined} sx={{ whiteSpace: 'nowrap', ...(u.lastLoginAt ? {} : mutedSx) }}>
-                    {lastSignInText(u.lastLoginAt)}
+                    <LastSignIn iso={u.lastLoginAt} />
                 </Box>
             ),
         }),

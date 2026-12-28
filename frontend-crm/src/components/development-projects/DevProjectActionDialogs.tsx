@@ -43,7 +43,7 @@ import {
     type SendVersionFormValues,
     type TestVersionFormValues,
 } from '@/validations';
-import { localToday } from '@/utils/pastDates';
+import { useBusinessToday, useNewBusinessDay } from '@/utils/userAvailability';
 import { dangerButtonSx, dialogHintSx, dialogPaperSx, dialogTitleSx, outlinedButtonSx, primaryButtonSx } from './devProjectUi';
 
 /** What a dialog reports when it is done: a message for the toast. */
@@ -270,8 +270,10 @@ export function TestVersionDialog({
 // ── Mark deployed (Support) ───────────────────────────────────────────────────
 
 export function DeployDialog({ project, open, onClose, onNotify }: { project: DevelopmentProject; open: boolean; onClose: () => void; onNotify: DevProjectNotify }) {
-    const today = localToday();
-    const [deployedOn, setDeployedOn] = useState(today);
+    const today = useBusinessToday();
+    // Today until another day is picked, also when the page stays open past midnight.
+    const [picked, setPicked] = useState<string | null>(null);
+    const deployedOn = picked ?? today;
     const [notes, setNotes] = useState('');
     const [error, setError] = useState<string | null>(null);
     const action = useDevProjectAction(project.id, () => developmentProjectService.deploy(project.id, { deployedOn, notes: notes.trim() || undefined }));
@@ -307,7 +309,7 @@ export function DeployDialog({ project, open, onClose, onNotify }: { project: De
                 label="Deployed On"
                 required
                 value={deployedOn}
-                onChange={(e) => setDeployedOn(e.target.value)}
+                onChange={(e) => setPicked(e.target.value)}
                 error={future || !deployedOn}
                 helperText={future ? 'Deployed On cannot be in the future.' : !deployedOn ? 'Deployed On is required.' : undefined}
                 slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today } }}
@@ -428,7 +430,7 @@ export function CloseProjectDialog({
     onClose: () => void;
     onNotify: DevProjectNotify;
 }) {
-    const today = localToday();
+    const today = useBusinessToday();
     const doneLines = project.requirements.filter((r) => r.status === 'Done').map((r) => r.text);
     const methods = useForm<CloseProjectFormValues>({
         resolver: zodResolver(closeProjectFormSchema(today)),
@@ -440,6 +442,10 @@ export function CloseProjectDialog({
             finalTcpFiles: project.finalTcpFiles.length ? project.finalTcpFiles : (passedVersion?.tcpFiles ?? []),
             finalSampleDataFiles: project.finalSampleDataFiles,
         },
+    });
+    // The day the dialog filled in moves on at midnight; one from an earlier closing, or picked, stays.
+    useNewBusinessDay((now, before) => {
+        if (methods.getValues('closureDate') === before && project.closureDate !== before) methods.resetField('closureDate', { defaultValue: now });
     });
     const [error, setError] = useState<string | null>(null);
     const action = useDevProjectAction(project.id, (payload: CloseProjectPayload) => developmentProjectService.close(project.id, payload));

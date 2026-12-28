@@ -6,7 +6,8 @@ import { keyframes, type SxProps, type Theme } from '@mui/material/styles';
 import EventRepeatOutlinedIcon from '@mui/icons-material/EventRepeatOutlined';
 import EventAvailableOutlinedIcon from '@mui/icons-material/EventAvailableOutlined';
 import { useFormContext, useFormState, useWatch } from 'react-hook-form';
-import { localNow, parseTimeOfDay } from '@/utils/pastDates';
+import { businessNow } from '@/utils/businessClock';
+import { parseTimeOfDay } from '@/utils/pastDates';
 import { fmtDay, fmtTime, useDisplayFormats } from '@/utils/formats';
 import { focusFormField } from '@/utils/formFocus';
 import type { ConfigValidationIssue } from '@/utils/formConfig';
@@ -265,7 +266,7 @@ function slotDateTime({ date, time }: FollowUpSlot): string | null {
 }
 
 /** Whether the slot is missing or already in the past, so it can't be kept. */
-export function isFollowUpExpired(slot: FollowUpSlot, now = localNow()): boolean {
+export function isFollowUpExpired(slot: FollowUpSlot, now = businessNow()): boolean {
     const at = slotDateTime(slot);
     return !at || at <= now;
 }

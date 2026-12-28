@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useMemo, useCallback } from 'react';
+import React, { useMemo } from 'react';
 import { Box, Chip, Typography } from '@mui/material';
-import { localToday } from '@/utils/pastDates';
+import { useBusinessNow } from '@/hooks/useNow';
 import { isFollowUpExpired } from '../forms/FollowUpDecision';
 import { useLeadRatingConfig } from '@/utils/leadRating';
 import { RatingBadge } from '@/components/common/RatingBadge';
@@ -24,6 +24,78 @@ import { formatPhoneDisplay } from '@/utils/phone';
 const plainCellSx = { fontSize: '0.78rem', color: 'var(--crm-slate-700)' } as const;
 
 /**
+ * The next follow-up, marked TODAY, or OVERDUE once its time has passed (a closed lead has none to miss). The cell tells
+ * the time itself, on the business clock, so that the marks change on a page left open.
+ */
+function NextFollowUpCell({ lead, closed }: { lead: Lead; closed: boolean }) {
+    const now = useBusinessNow();
+    const isToday = lead.nextFollowupDate === now.slice(0, 10);
+    const overdue = !closed && Boolean(lead.nextFollowupDate) && isFollowUpExpired({ date: lead.nextFollowupDate, time: lead.nextFollowupTime ?? '' }, now);
+    return (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
+            <CalendarMonthOutlinedIcon
+                sx={{
+                    fontSize: 16,
+                    color: isToday ? 'var(--mui-palette-warning-main)' : 'var(--mui-palette-text-secondary)',
+                }}
+            />
+            <Box>
+                <Typography
+                    sx={{
+                        fontSize: '0.78rem',
+                        fontWeight: isToday ? 700 : 500,
+                        color: isToday ? 'var(--crm-amber-700)' : 'var(--crm-slate-700)',
+                    }}
+                >
+                    {fmtDayOrRaw(lead.nextFollowupDate) || '-'}
+                    {overdue ? (
+                        <Box
+                            component="span"
+                            sx={{
+                                ml: 0.6,
+                                px: 0.6,
+                                py: 0.1,
+                                borderRadius: '4px',
+                                fontSize: '0.62rem',
+                                fontWeight: 800,
+                                backgroundColor: 'var(--mui-palette-error-soft)',
+                                color: 'var(--crm-red-700)',
+                                border: '1px solid var(--mui-palette-error-softBorder)',
+                            }}
+                        >
+                            OVERDUE
+                        </Box>
+                    ) : isToday && (
+                        <Box
+                            component="span"
+                            sx={{
+                                ml: 0.6,
+                                px: 0.6,
+                                py: 0.1,
+                                borderRadius: '4px',
+                                fontSize: '0.62rem',
+                                fontWeight: 800,
+                                backgroundColor: 'var(--crm-amber-100)',
+                                color: 'var(--crm-amber-700)',
+                                border: '1px solid var(--mui-palette-warning-softBorder)',
+                            }}
+                        >
+                            TODAY
+                        </Box>
+                    )}
+                </Typography>
+                {(lead.nextFollowupTime || lead.followupType) && (
+                    <Typography sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)' }}>
+                        {lead.followupType ? `${lead.followupType} • ` : ''}
+                        {fmtTimeOrRaw(lead.nextFollowupTime) || ''}
+                    </Typography>
+                )}
+            </Box>
+        </Box>
+    );
+}
+
+/**
  * The Lead table's columns (built-in ones; form-field columns are added by the table). Shared by the
  * module's list page and the related-records table in other records' drawers, so both offer the same columns.
  * `openRecord` runs on a plain click of the record link.
@@ -31,14 +103,7 @@ const plainCellSx = { fontSize: '0.78rem', color: 'var(--crm-slate-700)' } as co
 export function useLeadColumns(openRecord: (record: Lead) => void): DataTableColumn<Lead>[] {
     const showNumber = useShowRecordNumber();
     const leadSourceLabel = useDropdownOptionLabel('shared_lead_source');
-    // Today on this device's clock (IST for the team), not UTC: UTC's date lags until 05:30 IST.
-    const todayStr = useMemo(() => localToday(), []);
-    // Overdue: an open lead whose next follow-up has passed (closed leads have none to miss).
     const { closingStatuses } = useLeadRatingConfig();
-    const isOverdue = useCallback(
-        (l: Lead) => !closingStatuses.has(l.status) && Boolean(l.nextFollowupDate) && isFollowUpExpired({ date: l.nextFollowupDate, time: l.nextFollowupTime ?? '' }),
-        [closingStatuses],
-    );
 
     return useMemo(
         () => [
@@ -246,73 +311,7 @@ export function useLeadColumns(openRecord: (record: Lead) => void): DataTableCol
                 label: 'NEXT FOLLOWUP DATE',
                 sortable: true,
                 minWidth: 150,
-                render: (l) => {
-                    const isToday = l.nextFollowupDate === todayStr;
-                    const overdue = isOverdue(l);
-
-                    return (
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.8 }}>
-                            <CalendarMonthOutlinedIcon
-                                sx={{
-                                    fontSize: 16,
-                                    color: isToday ? 'var(--mui-palette-warning-main)' : 'var(--mui-palette-text-secondary)',
-                                }}
-                            />
-                            <Box>
-                                <Typography
-                                    sx={{
-                                        fontSize: '0.78rem',
-                                        fontWeight: isToday ? 700 : 500,
-                                        color: isToday ? 'var(--crm-amber-700)' : 'var(--crm-slate-700)',
-                                    }}
-                                >
-                                    {fmtDayOrRaw(l.nextFollowupDate) || '-'}
-                                    {overdue ? (
-                                        <Box
-                                            component="span"
-                                            sx={{
-                                                ml: 0.6,
-                                                px: 0.6,
-                                                py: 0.1,
-                                                borderRadius: '4px',
-                                                fontSize: '0.62rem',
-                                                fontWeight: 800,
-                                                backgroundColor: 'var(--mui-palette-error-soft)',
-                                                color: 'var(--crm-red-700)',
-                                                border: '1px solid var(--mui-palette-error-softBorder)',
-                                            }}
-                                        >
-                                            OVERDUE
-                                        </Box>
-                                    ) : isToday && (
-                                        <Box
-                                            component="span"
-                                            sx={{
-                                                ml: 0.6,
-                                                px: 0.6,
-                                                py: 0.1,
-                                                borderRadius: '4px',
-                                                fontSize: '0.62rem',
-                                                fontWeight: 800,
-                                                backgroundColor: 'var(--crm-amber-100)',
-                                                color: 'var(--crm-amber-700)',
-                                                border: '1px solid var(--mui-palette-warning-softBorder)',
-                                            }}
-                                        >
-                                            TODAY
-                                        </Box>
-                                    )}
-                                </Typography>
-                                {(l.nextFollowupTime || l.followupType) && (
-                                    <Typography sx={{ fontSize: '0.7rem', color: 'var(--mui-palette-text-secondary)' }}>
-                                        {l.followupType ? `${l.followupType} • ` : ''}
-                                        {fmtTimeOrRaw(l.nextFollowupTime) || ''}
-                                    </Typography>
-                                )}
-                            </Box>
-                        </Box>
-                    );
-                },
+                render: (l) => <NextFollowUpCell lead={l} closed={closingStatuses.has(l.status)} />,
             },
             {
                 id: 'assignedTo',
@@ -333,6 +332,6 @@ export function useLeadColumns(openRecord: (record: Lead) => void): DataTableCol
                 render: (l) => <Typography sx={plainCellSx}>{formatDateTime(l.createdAt) || '-'}</Typography>,
             },
         ],
-        [todayStr, leadSourceLabel, showNumber, isOverdue, openRecord]
+        [leadSourceLabel, showNumber, closingStatuses, openRecord]
     );
 }

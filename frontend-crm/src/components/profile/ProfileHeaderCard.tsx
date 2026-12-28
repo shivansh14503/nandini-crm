@@ -11,7 +11,7 @@ import { formatDateTime } from '@/utils/date';
 import { PhotoCropDialog } from './PhotoCropDialog';
 import { ProfilePhotoDialog } from './ProfilePhotoDialog';
 import type { Notify } from './ProfileView';
-import { relativeInSentence } from './profileUi';
+import { AgoInSentence } from './profileUi';
 
 const AVATAR_SIZE = 88;
 
@@ -124,7 +124,7 @@ export function ProfileHeaderCard({ profile, notify }: { profile: ProfileDto; no
                         <>
                             {' · '}
                             <Tooltip title={formatDateTime(profile.lastLoginAt)} arrow>
-                                <span>Last signed in {relativeInSentence(profile.lastLoginAt)}</span>
+                                <span>Last signed in <AgoInSentence iso={profile.lastLoginAt} /></span>
                             </Tooltip>
                         </>
                     )}

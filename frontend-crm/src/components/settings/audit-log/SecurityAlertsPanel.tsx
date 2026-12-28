@@ -18,7 +18,7 @@ import {
     type SecurityAlertStatusFilter,
 } from '@/types/securityAlert.types';
 import { fmtCount, fmtInstant } from '@/utils/formats';
-import { TONES, relativeTime, type Tone } from './auditLogUi';
+import { TONES, TimeAgo, type Tone } from './auditLogUi';
 import { AlertRulesDialog } from './AlertRulesDialog';
 
 const PAGE_SIZE = 25;
@@ -128,7 +128,7 @@ function AlertRow({ alert, selected, onOpen }: { alert: SecurityAlertListItem; s
             <Box sx={{ gridArea: 'time', minWidth: 0, justifySelf: { xs: 'end', md: 'start' } }}>
                 <Tooltip title={fmtInstant(alert.createdAt)}>
                     <Typography component="span" sx={{ fontSize: '0.78rem', color: 'var(--crm-slate-700)', whiteSpace: 'nowrap' }}>
-                        {relativeTime(alert.createdAt)}
+                        <TimeAgo iso={alert.createdAt} />
                     </Typography>
                 </Tooltip>
             </Box>

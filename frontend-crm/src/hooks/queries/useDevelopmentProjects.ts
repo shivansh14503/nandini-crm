@@ -19,7 +19,7 @@ export const useBulkDeleteDevelopmentProjects = projectHooks.useBulkDelete;
  * the previous page on screen while the next one loads. Under `development-projects › list`, so every write refreshes it.
  */
 export function useDevelopmentProjectListPage(body: DevelopmentProjectListQuery, options: { enabled?: boolean } = {}) {
-    return useServerListPage(queryKeys['development-projects'].lists(), developmentProjectService, body, options);
+    return useServerListPage(queryKeys['development-projects'].lists(), developmentProjectService, body, { ...options, byDay: true });
 }
 
 /** Pill and card counts of the Development Projects list. */

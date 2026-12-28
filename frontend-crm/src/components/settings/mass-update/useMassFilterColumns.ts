@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import type { DataTableColumn } from '@/components/common/DataTable/types';
 import { useLeadColumns } from '@/components/leads/leadColumns';
 import { useOpportunityColumns } from '@/components/opportunities/opportunityColumns';
@@ -22,7 +21,6 @@ const noop = () => {};
  * own set is returned.
  */
 export function useMassFilterColumns(module: FormModuleKey): DataTableColumn<unknown>[] | undefined {
-    const [now] = useState(() => Date.now());
     // A module without a list of its own here (sub-opportunities, CRM-476) has no extra columns.
     const columns: Partial<Record<FormModuleKey, DataTableColumn<never>[]>> = {
         leads: useLeadColumns(noop),
@@ -30,7 +28,7 @@ export function useMassFilterColumns(module: FormModuleKey): DataTableColumn<unk
         quotations: useQuotationColumns(noop),
         organizations: useOrganizationColumns(noop),
         contacts: useContactColumns(noop),
-        tickets: useTicketColumns(noop, now),
+        tickets: useTicketColumns(noop),
         contracts: useContractColumns(noop),
         products: useProductColumns(noop),
         // The list engine can't filter by the Calendar column (worked out in the browser), so it isn't offered.

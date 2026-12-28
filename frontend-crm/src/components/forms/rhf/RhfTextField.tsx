@@ -14,7 +14,7 @@ import {
     type FieldSize,
     type FieldType,
 } from '../fieldSizing';
-import { localNow, localToday } from '@/utils/pastDates';
+import { FromNowTextField } from '../FromNowTextField';
 import { digitsOnly, emailText, rewriteValueKeepingCaret, setInputValueIfChanged, upperCase, useUndoSafeSanitizer } from '../undoSafeInput';
 import { formatPersonName } from '@/utils/personName';
 import { LongTextInput } from '../LongTextInput';
@@ -199,10 +199,11 @@ export function RhfTextField<T extends FieldValues>({
         );
     }
 
+    const resolvedMin = min ?? (existingHtmlInput.min as string | number | undefined);
     // Date pickers start at today: past days can't be picked in the CRM (forms also reject typed ones), except on
     // fields that record a past date (`allowPastDates`).
-    const pickerMin = allowPastDates ? undefined : inputProps.type === 'date' ? localToday() : inputProps.type === 'datetime-local' ? localNow() : undefined;
-    const resolvedMin = min ?? (existingHtmlInput.min as string | number | undefined) ?? pickerMin;
+    const startsNow = !allowPastDates && resolvedMin === undefined && (inputProps.type === 'date' || inputProps.type === 'datetime-local');
+    const Input = startsNow ? FromNowTextField : TextField;
 
     const mergedSlotProps = {
         ...slotProps,
@@ -250,7 +251,7 @@ export function RhfTextField<T extends FieldValues>({
 
     return (
         <FormField name={name} label={label} required={required} hint={hint} size={resolvedSize} fit={fit}>
-            <TextField
+            <Input
                 {...inputProps}
                 placeholder={override ? override.placeholder : inputProps.placeholder}
                 {...field}

@@ -1,21 +1,12 @@
+import { businessNow } from './businessClock';
 import type { ConfigValidationIssue } from './formConfig';
 
 /**
  * Dates and times can't be set in the past anywhere in the CRM. Pickers grey out past days (`min`), and forms
  * reject a past value before submit. Values a record already holds pass unchanged, so an old record can still be
- * edited. The API enforces the same rule (backend-crm/src/validators/notInPast.ts). Fields that record a past date
- * (an opportunity's Document Date) opt out with RhfTextField's `allowPastDates`.
+ * edited. The API enforces the same rule on the same clock, the business one (backend-crm/src/validators/notInPast.ts).
+ * Fields that record a past date (an opportunity's Document Date) opt out with RhfTextField's `allowPastDates`.
  */
-
-const pad = (n: number) => String(n).padStart(2, '0');
-
-/** Now on this device as `YYYY-MM-DDTHH:mm` (the `datetime-local` format). */
-export function localNow(date = new Date()): string {
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
-/** Today on this device as `YYYY-MM-DD` (the `date` input format). */
-export const localToday = (date = new Date()): string => localNow(date).slice(0, 10);
 
 /** `11:30 AM`, `11:30am`, `9 PM` or `14:30` → minutes since midnight; null when it isn't a time. */
 export function parseTimeOfDay(text: string | null | undefined): number | null {
@@ -35,7 +26,7 @@ export function parseTimeOfDay(text: string | null | undefined): number | null {
 }
 
 /** Whether a time-of-day option (`02:30 PM`) has already passed on `date` (only today's times can have). */
-export function isTimeOptionPast(date: string | null | undefined, time: string, now = localNow()): boolean {
+export function isTimeOptionPast(date: string | null | undefined, time: string, now = businessNow()): boolean {
     if ((date ?? '').slice(0, 10) !== now.slice(0, 10)) return false;
     const minutes = parseTimeOfDay(time);
     return minutes !== null && minutes < Number(now.slice(11, 13)) * 60 + Number(now.slice(14, 16));
@@ -78,7 +69,7 @@ const text = (value: unknown): string => (typeof value === 'string' ? value.trim
  * Past values among `fields`. `initial` holds the record's loaded values: a value equal to it (date and time
  * both, for a date + time pair) is the record's own and is not flagged.
  */
-export function pastDateIssues(fields: PastDateField[], values: unknown, initial: unknown, now = localNow()): ConfigValidationIssue[] {
+export function pastDateIssues(fields: PastDateField[], values: unknown, initial: unknown, now = businessNow()): ConfigValidationIssue[] {
     const today = now.slice(0, 10);
     const issues: ConfigValidationIssue[] = [];
     for (const field of fields) {

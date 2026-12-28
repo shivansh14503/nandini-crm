@@ -29,7 +29,7 @@ import { buildImportConfig } from '@/components/common/import/importFields';
 import { errorMessage } from '@/components/settings/form-customization/builderUi';
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import { useImportRun } from '@/hooks/queries/useImportHistory';
-import { isImportRunActive, isImportUndoActive, type ImportRunDetailsDto, type ImportRunDto } from '@/types/importHistory.types';
+import { isImportRunActive, isImportUndoActive, type ImportRunDetailsDto } from '@/types/importHistory.types';
 import { fmtCount } from '@/utils/formats';
 import {
     UNDO_OUTCOME_LABEL,
@@ -48,7 +48,7 @@ import {
     sectionTitleSx,
     undoCountsSummary,
     undoExpiresAt,
-    type ImportUndoOffer,
+    useImportUndoOffer,
 } from './importHistoryUi';
 import { ImportStatusPill } from './ImportStatusPill';
 
@@ -293,20 +293,18 @@ function DetailsBody({ run }: { run: ImportRunDetailsDto }) {
 export function ImportRunDetailsDialog({
     id,
     onClose,
-    undoOffer,
     onUndo,
 }: {
     id: string | null;
     onClose: () => void;
-    /** Whether this admin is offered "Undo this import" on the run (PR D); none: no Undo button. */
-    undoOffer?: (run: ImportRunDto) => ImportUndoOffer;
-    /** Opens the undo dialog (the caller closes this one). */
+    /** Opens the undo dialog (the caller closes this one); without it there is no Undo button. */
     onUndo?: (id: string) => void;
 }) {
     const theme = useTheme();
     const phone = useMediaQuery(theme.breakpoints.down('sm'));
     const run = useImportRun(id);
-    const offer = run.data && undoOffer ? undoOffer(run.data) : null;
+    const undoOffer = useImportUndoOffer(run.data);
+    const offer = onUndo ? undoOffer : null;
     const expires = run.data && offer && offer.kind !== 'progress' ? undoExpiresAt(run.data) : null;
 
     return (

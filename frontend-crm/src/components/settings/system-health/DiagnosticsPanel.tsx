@@ -16,7 +16,7 @@ import { systemHealthService } from '@/services/systemHealth.service';
 import type { ReadinessStatus, ServiceStatus } from '@/types/systemHealth.types';
 import { saveBlob } from '@/utils/csvExport';
 import { fmtCount, fmtInstant } from '@/utils/formats';
-import { hintSx, monoSx, PanelSkeleton, SectionCard, TonePill } from './systemHealthUi';
+import { Ago, hintSx, monoSx, PanelSkeleton, SectionCard, TonePill } from './systemHealthUi';
 
 const STATUS: Record<ServiceStatus | ReadinessStatus, { label: string; tone: (typeof TONES)[keyof typeof TONES]; icon: React.ReactNode }> = {
     ok: { label: 'OK', tone: TONES.success, icon: <CheckCircleRoundedIcon sx={{ fontSize: 18, color: TONES.success.color }} /> },
@@ -81,7 +81,14 @@ export function DiagnosticsPanel({ notify }: { notify: (message: string, severit
             </Alert>
 
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(0, 1fr)' }, gap: 2, alignItems: 'start' }}>
-                <SectionCard title="Services" subtitle="What the CRM runs on, checked just now.">
+                <SectionCard
+                    title="Services"
+                    subtitle={
+                        <>
+                            What the CRM runs on, checked <Ago iso={d.checkedAt} />.
+                        </>
+                    }
+                >
                     <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none' }}>
                         {d.services.map((s) => (
                             <Box component="li" key={s.key} sx={rowSx}>

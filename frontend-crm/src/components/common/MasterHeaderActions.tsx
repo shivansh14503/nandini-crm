@@ -8,6 +8,7 @@ import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 import { CreateSplitButton } from './CreateSplitButton';
 import { useMasterPermissions } from './masterPermissions';
+import { businessToday } from '@/utils/businessClock';
 import { downloadCsv, type CsvColumn } from '@/utils/csvExport';
 import { ExportDialog, type ServerExport } from './ExportDialog';
 
@@ -54,7 +55,7 @@ export async function runMasterExport<T>(config: MasterExportConfig<T>): Promise
         config.onNotify(`There are no ${config.noun.plural} to export.`, 'info');
         return;
     }
-    downloadCsv(`${config.fileName}-${new Date().toISOString().slice(0, 10)}.csv`, rows, config.columns);
+    downloadCsv(`${config.fileName}-${businessToday()}.csv`, rows, config.columns);
     config.onNotify(`Exported ${rows.length} ${rows.length === 1 ? config.noun.singular : config.noun.plural}.`, 'success');
 }
 

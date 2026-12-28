@@ -60,7 +60,7 @@ import { UserDetailsDrawer } from './UserDetailsDrawer';
 import { UserFormDrawer } from './UserFormDrawer';
 import { UserStatusDialog } from './UserStatusDialog';
 import { DeleteUserDialog } from './DeleteUserDialog';
-import { RoleAccessBadges, UserStatusChips, lastSignInText, userLabel } from './userAdminUi';
+import { LastSignIn, RoleAccessBadges, UserStatusChips, userLabel } from './userAdminUi';
 import { ReportsTo, USERS_TABLE_ID, UserIdentity, buildUserColumns } from './userColumns';
 import type { UserImportSummary } from './UserImportDialog';
 
@@ -525,7 +525,7 @@ export function UsersView() {
                                         )}
                                         <UserStatusChips user={user} />
                                         <Typography sx={{ fontSize: '0.74rem', color: 'var(--mui-palette-text-muted)' }} title={user.lastLoginAt ? formatDateTime(user.lastLoginAt) : undefined}>
-                                            Last sign-in: {lastSignInText(user.lastLoginAt)}
+                                            Last sign-in: <LastSignIn iso={user.lastLoginAt} />
                                         </Typography>
                                     </Box>
                                 ))}

@@ -21,21 +21,27 @@ import {
 } from '@/types/systemHealth.types';
 import { fmtDay, fmtInstant } from '@/utils/formats';
 import { RestoreDrillDialog } from './RestoreDrillDialog';
-import { agoLabel, cellSx, formatBytes, headCellSx, hintSx, hoursLabel, minutesLabel, monoSx, PanelSkeleton, SectionCard, SectionUnavailable, Tile, tookLabel, TonePill, WarningsList } from './systemHealthUi';
+import { useNow } from '@/hooks/useNow';
+import { Ago, cellSx, formatBytes, headCellSx, hintSx, hoursLabel, minutesLabel, monoSx, PanelSkeleton, SectionCard, SectionUnavailable, Tile, tookLabel, TonePill, WarningsList } from './systemHealthUi';
 
 type Notify = (message: string, severity?: 'success' | 'error') => void;
 
-const hoursSince = (iso: string) => Math.max(0, (Date.now() - new Date(iso).getTime()) / 3_600_000);
+/** Whether the last full backup is too old, also once it became so on a page left open (as the API's `backupLevel`). */
+function isStaleAt(b: BackupStatus, now: number): boolean {
+    if (!b.available || b.level === 'unknown') return false;
+    return b.level === 'stale' || (b.lastFull !== null && now - Date.parse(b.lastFull.finishedAt) > b.maxAgeHours * 3_600_000);
+}
 
 /** The headline: is the last full backup recent enough? `warningsOn`: the hourly check raises backup warnings. */
-function StatusBanner({ b, warningsOn }: { b: BackupStatus; warningsOn: boolean }) {
+function StatusBanner({ b, stale, warningsOn }: { b: BackupStatus; stale: boolean; warningsOn: boolean }) {
+    const now = useNow().getTime();
     if (!b.available || b.level === 'unknown') {
         return <SectionUnavailable what="the backup history (msdb)" reason={b.reason} hint={b.hint} />;
     }
-    if (b.level === 'stale') {
+    if (stale) {
         return (
             <Alert severity="error" sx={{ borderRadius: '10px', fontSize: '0.82rem' }}>
-                <strong>{b.lastFull ? `No full backup for ${hoursLabel(b.fullAgeHours ?? hoursSince(b.lastFull.finishedAt))}` : 'No full backup on record'}</strong>. A full
+                <strong>{b.lastFull ? `No full backup for ${hoursLabel((now - Date.parse(b.lastFull.finishedAt)) / 3_600_000)}` : 'No full backup on record'}</strong>. A full
                 backup is expected at least every {b.maxAgeHours} hours. Check the backup job on the SQL Server (SQL Agent job, Windows Task Scheduler or the
                 backup tool) and that its disk has room.
             </Alert>
@@ -43,7 +49,9 @@ function StatusBanner({ b, warningsOn }: { b: BackupStatus; warningsOn: boolean 
     }
     return (
         <Alert severity="success" sx={{ borderRadius: '10px', fontSize: '0.82rem' }}>
-            <strong>Last full backup {b.fullAgeHours !== null ? `${hoursLabel(b.fullAgeHours)} ago` : agoLabel(b.lastFull?.finishedAt)}</strong>.{' '}
+            <strong>
+                Last full backup <Ago iso={b.lastFull?.finishedAt} />
+            </strong>.{' '}
             {warningsOn
                 ? `Admins are warned when it is over ${b.maxAgeHours} hours old.`
                 : 'Backup warnings are turned off in Warning settings, so nobody is told if backups stop.'}
@@ -64,7 +72,7 @@ function backupHint(backup: BackupDto): React.ReactNode {
 
 function BackupTile({ label, backup, icon, none, stale }: { label: string; backup: BackupDto | null; icon: React.ReactNode; none: string; stale?: boolean }) {
     return backup ? (
-        <Tile label={label} value={agoLabel(backup.finishedAt)} hint={backupHint(backup)} icon={icon} tone={stale ? 'error' : backup.damaged ? 'warning' : undefined} />
+        <Tile label={label} value={<Ago iso={backup.finishedAt} />} hint={backupHint(backup)} icon={icon} tone={stale ? 'error' : backup.damaged ? 'warning' : undefined} />
     ) : (
         <Tile label={label} value="None" hint={none} icon={icon} tone={stale ? 'error' : 'neutral'} />
     );
@@ -97,7 +105,7 @@ function RecentBackupsCard({ b }: { b: BackupStatus }) {
                                     <TableCell sx={{ ...cellSx, whiteSpace: 'nowrap' }}>
                                         {fmtInstant(r.finishedAt)}
                                         <Box component="span" sx={{ display: 'block', ...hintSx, fontSize: '0.7rem' }}>
-                                            {agoLabel(r.finishedAt)}
+                                            <Ago iso={r.finishedAt} />
                                         </Box>
                                     </TableCell>
                                     <TableCell sx={{ ...cellSx, whiteSpace: 'nowrap' }}>{tookLabel(r.startedAt, r.finishedAt)}</TableCell>
@@ -256,6 +264,7 @@ export function BackupsPanel({ notify }: { notify: Notify }) {
     // Still loading (undefined) counts as on, so the banner doesn't flicker.
     const backupWarningsOn = useHealthWarningsSetting().query.data?.value.backups.enabled !== false;
     const [drillOpen, setDrillOpen] = useState(false);
+    const now = useNow().getTime();
     const b = query.data;
 
     if (!b) {
@@ -277,11 +286,11 @@ export function BackupsPanel({ notify }: { notify: Notify }) {
         return <PanelSkeleton />;
     }
 
-    const stale = b.available && b.level === 'stale';
+    const stale = isStaleAt(b, now);
     const fullBackups = b.recentFull;
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-            <StatusBanner b={b} warningsOn={backupWarningsOn} />
+            <StatusBanner b={b} stale={stale} warningsOn={backupWarningsOn} />
             {query.isError && (
                 <Alert severity="warning" sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>
                     {errorMessage(query.error, 'Could not refresh.')} Showing the reading from {fmtInstant(b.checkedAt)}.

@@ -1,70 +1,33 @@
 import { DATE_OPERATORS, DAYS_OPERATORS, type FilterCondition, type FilterCriteria, type FilterFieldDef } from './types';
 import { optionLabel } from './asyncOptions';
-import { fmtDay } from '@/utils/formats';
+import { dateRange as conditionDateRange, toDay } from '@/lib/conditions/conditions';
+import { fmtDay, getBusinessTimeZone } from '@/utils/formats';
 import { isDay } from '@/utils/zonedTime';
 
 // ── Dates ────────────────────────────────────────────────────────────────────
 
-const pad = (n: number) => String(n).padStart(2, '0');
-const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const addDays = (d: Date, days: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + days);
+/** The business-calendar day (YYYY-MM-DD) of a stored date, date-time or ISO timestamp, as the server's lists read it. */
+const dayOf = (value: unknown): string | undefined => toDay(value, getBusinessTimeZone());
 
-/** Local calendar date (YYYY-MM-DD) of a stored date, date-time or ISO timestamp. */
-export function toLocalYmd(value: unknown): string | undefined {
-    if (typeof value !== 'string' || !value) return undefined;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-    // ISO timestamps (createdAt …) are UTC: show them on the user's calendar day.
-    if (/T.*(Z|[+-]\d{2}:?\d{2})$/.test(value)) {
-        const d = new Date(value);
-        return Number.isNaN(d.getTime()) ? undefined : ymd(d);
-    }
-    const head = value.slice(0, 10);
-    return /^\d{4}-\d{2}-\d{2}$/.test(head) ? head : undefined;
+/**
+ * Inclusive [from, to] of a date operator ('' = open end); undefined when its inputs are missing. `today` is the business
+ * day: `useBusinessToday` in a component, so that Today moves on at midnight on a page left open.
+ */
+export function dateRange(c: FilterCondition, today: string): [string, string] | undefined {
+    if (c.op !== 'between') return conditionDateRange({ op: c.op, value: c.value, value2: c.value2 }, today);
+    // The dialog takes one end alone ("from 1 Dec").
+    if (!c.value && !c.value2) return undefined;
+    const [a, b] = [c.value ?? '', c.value2 ?? ''];
+    return a && b && a > b ? [b, a] : [a, b];
 }
 
-/** Inclusive [from, to] of a date operator ('' = open end); undefined when its inputs are missing. */
-export function dateRange(c: FilterCondition): [string, string] | undefined {
-    const today = new Date();
-    const t = ymd(today);
-    switch (c.op) {
-        case 'equals':
-            return c.value ? [c.value, c.value] : undefined;
-        case 'before':
-            return c.value ? ['', ymd(addDays(new Date(`${c.value}T00:00:00`), -1))] : undefined;
-        case 'after':
-            return c.value ? [ymd(addDays(new Date(`${c.value}T00:00:00`), 1)), ''] : undefined;
-        case 'between': {
-            if (!c.value && !c.value2) return undefined;
-            const [a, b] = [c.value ?? '', c.value2 ?? ''];
-            return a && b && a > b ? [b, a] : [a, b];
-        }
-        case 'today':
-            return [t, t];
-        case 'yesterday': {
-            const y = ymd(addDays(today, -1));
-            return [y, y];
-        }
-        case 'tomorrow': {
-            const y = ymd(addDays(today, 1));
-            return [y, y];
-        }
-        case 'this_week': {
-            // Monday-to-Sunday week.
-            const monday = addDays(today, -((today.getDay() + 6) % 7));
-            return [ymd(monday), ymd(addDays(monday, 6))];
-        }
-        case 'this_month':
-            return [ymd(new Date(today.getFullYear(), today.getMonth(), 1)), ymd(new Date(today.getFullYear(), today.getMonth() + 1, 0))];
-        case 'last_7_days':
-            return [ymd(addDays(today, -6)), t];
-        case 'last_30_days':
-            return [ymd(addDays(today, -29)), t];
-        case 'next_7_days':
-            return [t, ymd(addDays(today, 6))];
-        default:
-            return undefined;
-    }
-}
+const RELATIVE_OPS = new Set<string>(DATE_OPERATORS.filter((o) => o.inputs === 0).map((o) => o.op));
+/** The fields counted in days up to today (filterFields). */
+const DAY_COUNT_KEYS = new Set(['ageDays', 'unmodifiedDays']);
+
+/** Whether what a filter keeps depends on the day it is asked (Today, This Week, Age (Days)…). */
+export const followsToday = (criteria: Pick<FilterCriteria, 'conditions'> | null | undefined): boolean =>
+    Object.entries(criteria?.conditions ?? {}).some(([key, c]) => RELATIVE_OPS.has(c.op) || DAY_COUNT_KEYS.has(key));
 
 // ── Conditions ───────────────────────────────────────────────────────────────
 
@@ -82,7 +45,8 @@ export function isConditionComplete(field: FilterFieldDef | undefined, c: Filter
         case 'boolean':
             return c.op === 'is' && (c.value === 'yes' || c.value === 'no');
         case 'date':
-            return dateRange(c) !== undefined;
+            // Its inputs are there, whatever the day.
+            return dateRange(c, '2000-01-01') !== undefined;
     }
 }
 
@@ -120,8 +84,8 @@ function toNumber(raw: unknown): number | undefined {
     return Number.isFinite(n) ? n : undefined;
 }
 
-function matchesCondition(field: FilterFieldDef, c: FilterCondition, row: unknown): boolean {
-    const raw = field.getValue(row);
+function matchesCondition(field: FilterFieldDef, c: FilterCondition, row: unknown, today: string): boolean {
+    const raw = field.getValue(row, today);
     switch (field.kind) {
         case 'options': {
             const norm = field.normalizeValue ?? ((v: string) => v);
@@ -146,8 +110,8 @@ function matchesCondition(field: FilterFieldDef, c: FilterCondition, row: unknow
             return c.value === 'yes' ? truthy : !truthy;
         }
         case 'date': {
-            const range = dateRange(c);
-            const day = toLocalYmd(raw);
+            const range = dateRange(c, today);
+            const day = dayOf(raw);
             if (!range || !day) return false;
             const [from, to] = range;
             return (!from || day >= from) && (!to || day <= to);
@@ -155,14 +119,14 @@ function matchesCondition(field: FilterFieldDef, c: FilterCondition, row: unknow
     }
 }
 
-/** Rows matching every condition (AND). Unknown / incomplete conditions are ignored. */
-export function applyCriteria<T>(rows: T[], criteria: FilterCriteria | null, byKey: Map<string, FilterFieldDef>): T[] {
+/** Rows matching every condition (AND) on the business day `today`. Unknown / incomplete conditions are ignored. */
+export function applyCriteria<T>(rows: T[], criteria: FilterCriteria | null, byKey: Map<string, FilterFieldDef>, today: string): T[] {
     if (!criteria) return rows;
     const active = Object.entries(criteria.conditions)
         .map(([key, c]) => [byKey.get(key), c] as const)
         .filter((pair): pair is readonly [FilterFieldDef, FilterCondition] => isConditionComplete(pair[0], pair[1]));
     if (active.length === 0) return rows;
-    return rows.filter((row) => active.every(([field, c]) => matchesCondition(field, c, row)));
+    return rows.filter((row) => active.every(([field, c]) => matchesCondition(field, c, row, today)));
 }
 
 // ── Summaries (chips, recent list) ───────────────────────────────────────────

@@ -9,7 +9,7 @@ import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
-import { relativeInSentence } from '@/components/profile/profileUi';
+import { AgoInSentence } from '@/components/profile/profileUi';
 import { Badge, ConfirmDeleteDialog, errorMessage, inputSx, panelHeaderSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useAdminRevokeAllSessions, useAdminRevokeSession, useAdminSessions } from '@/hooks/queries/useSessionsAdmin';
 import { useAdminUsersMeta } from '@/hooks/queries/useUserAdmin';
@@ -55,7 +55,7 @@ function when(iso: string | null, prefix: string): React.ReactNode {
     return (
         <Tooltip title={formatDateTime(iso)} arrow>
             <span>
-                {prefix} {relativeInSentence(iso)}
+                {prefix} <AgoInSentence iso={iso} />
             </span>
         </Tooltip>
     );

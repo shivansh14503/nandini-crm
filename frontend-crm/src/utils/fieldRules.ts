@@ -13,8 +13,8 @@ import {
 } from '@/lib/conditions/fieldRules';
 import type { ConditionField } from '@/lib/conditions/conditions';
 import type { CrmModuleKey, FormConfigsPayload, FormFieldDefinitionDto } from '@/types/formConfig.types';
+import { businessToday } from './businessClock';
 import { getBusinessTimeZone } from './formats';
-import { instantToZonedWallClock } from './zonedTime';
 import { fieldFormName, moduleFields } from './formConfig';
 
 /**
@@ -60,16 +60,15 @@ export function formFieldRules(configs: FormConfigsPayload | null | undefined, m
     return value;
 }
 
-/** Today on the business calendar, which date conditions read. */
-export function fieldRuleContext(): FieldRuleContext {
-    const timeZone = getBusinessTimeZone();
-    return { today: instantToZonedWallClock(new Date(), timeZone).slice(0, 10), timeZone };
+/** Today on the business calendar, which date conditions read. What a component shows passes its `useBusinessToday`. */
+export function fieldRuleContext(today = businessToday()): FieldRuleContext {
+    return { today, timeZone: getBusinessTimeZone() };
 }
 
 /** What a form's rules do for these values (form shape: built-in fields at the top, custom ones under `customFields`). */
-export function formRuleEffects(configs: FormConfigsPayload | null | undefined, module: CrmModuleKey, values: unknown): FieldRuleEffects {
+export function formRuleEffects(configs: FormConfigsPayload | null | undefined, module: CrmModuleKey, values: unknown, today?: string): FieldRuleEffects {
     const ruled = formFieldRules(configs, module);
-    return ruled ? fieldRuleEffects(ruled.rules, values, ruled.conditionFields, fieldRuleContext()) : NO_FIELD_RULE_EFFECTS;
+    return ruled ? fieldRuleEffects(ruled.rules, values, ruled.conditionFields, fieldRuleContext(today)) : NO_FIELD_RULE_EFFECTS;
 }
 
 /** Failed checks and options outside a limit, at the form's field names. */

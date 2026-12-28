@@ -39,6 +39,7 @@ import { activeConditionCount, describeCriteria } from './applyFilter';
 import { optionLabel, rememberOptionLabels, useResolveOptionLabels, type OptionLabelField } from './asyncOptions';
 import { DATE_OPERATORS, DAYS_OPERATORS, type FilterCondition, type FilterCriteria, type FilterFieldDef, type FilterOption, type SavedTableFilter } from './types';
 import type { TableFilterController } from './useTableFilter';
+import { useNow } from '@/hooks/useNow';
 import { fmtCount, fmtInstantDay, useDisplayFormats } from '@/utils/formats';
 import { tableFilterCountKey } from '@/hooks/queries/queryKeys';
 
@@ -74,9 +75,13 @@ const inputSx = {
 } as const;
 const labelSx = { fontSize: '0.74rem', fontWeight: 700, color: 'var(--crm-slate-600)', mb: 0.5 } as const;
 
-function relativeTime(iso: string): string {
-    const diff = Date.now() - new Date(iso).getTime();
-    const min = Math.round(diff / 60_000);
+/** When a recent filter was last used; it keeps counting while the dialog is open. */
+function UsedAgo({ iso }: { iso: string }) {
+    return <>{agoText(iso, useNow().getTime())}</>;
+}
+
+function agoText(iso: string, now: number): string {
+    const min = Math.round((now - new Date(iso).getTime()) / 60_000);
     if (min < 1) return 'just now';
     if (min < 60) return `${min} min ago`;
     const hours = Math.round(min / 60);
@@ -555,7 +560,7 @@ function RecentList({
                                 <Typography sx={{ fontSize: '0.78rem', color: 'var(--mui-palette-text-muted)' }}>Uses fields that no longer exist</Typography>
                             )}
                         </Box>
-                        <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)', whiteSpace: 'nowrap' }}>{relativeTime(item.lastUsedAt)}</Typography>
+                        <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-muted)', whiteSpace: 'nowrap' }}><UsedAgo iso={item.lastUsedAt} /></Typography>
                         <Tooltip title="Edit in Advanced">
                             <IconButton
                                 size="small"

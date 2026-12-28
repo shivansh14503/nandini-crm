@@ -71,12 +71,12 @@ export function formatSlot(date: string, time: string): string {
     return `${day} · ${fmtTime(minutes, { legacy: 'h:mm a' })}`;
 }
 
-/** ISO timestamp → `14 Nov, 10:11 am` on the business clock (year added when it isn't the current one); '' when invalid. */
-export function formatEventTime(iso: string): string {
+/** ISO timestamp → `14 Nov, 10:11 am` on the business clock (year added when it isn't `today`'s); '' when invalid. */
+export function formatEventTime(iso: string, today: string): string {
     const wall = businessWallClock(iso);
     if (!wall) return '';
     const day = wall.slice(0, 10);
-    const sameYear = wall.slice(0, 4) === businessWallClock(new Date())?.slice(0, 4);
+    const sameYear = wall.slice(0, 4) === today.slice(0, 4);
     const date = sameYear ? fmtShortDay(day) : fmtDay(day, { legacy: 'D MMM YYYY' });
     return `${date}, ${fmtTime(wall, { legacy: 'h:mm a' })}`;
 }

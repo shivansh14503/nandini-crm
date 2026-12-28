@@ -1,6 +1,8 @@
 'use client';
 
-import { localNow, NO_PAST_DATES } from '@/utils/pastDates';
+import { businessNow } from '@/utils/businessClock';
+import { NO_PAST_DATES } from '@/utils/pastDates';
+import { useBusinessToday, useNewBusinessDay } from '@/utils/userAvailability';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { organizationContactLookupFilters } from '@/components/common/lookup';
 import { useRouter } from 'next/navigation';
@@ -137,13 +139,15 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
     const showNumber = useShowRecordNumber();
     const [audit, setAudit] = useState<RecordAuditStamp>();
 
-    // Read once, like the form's own defaults: a new contract starts today and runs a year.
-    const [initial] = useState(() => {
-        const values: ContractFormData = { ...DEFAULT_CONTRACT_FORM, ...(mode === 'create' ? newContractTerm() : {}), ...initialData };
-        return { values, filled: autoFilledTerm(values) };
-    });
+    // A new contract starts today and runs a year.
+    const today = useBusinessToday();
+    const startValues = useMemo<ContractFormData>(
+        () => ({ ...DEFAULT_CONTRACT_FORM, ...(mode === 'create' ? newContractTerm(`${today}T00:00`) : {}), ...initialData }),
+        [mode, today, initialData]
+    );
     // End Date / Reminder values the form filled in: each follows later changes only while it still holds that value.
-    const filledTerm = useRef<AutoFilledTerm>(initial.filled);
+    const [startTerm] = useState(() => autoFilledTerm(startValues));
+    const filledTerm = useRef<AutoFilledTerm>(startTerm);
 
     // Tally Serial No's checks (Form Builder › Validations, CRM-449): hint, typing limit, numeric keyboard.
     const tallySerialRules = useFieldChecks('contracts', 'tallySerialNo');
@@ -153,7 +157,7 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
         schema: contractFormSchema,
         noPastDates: NO_PAST_DATES.contract,
         module: 'contracts',
-        defaultValues: initial.values,
+        defaultValues: startValues,
         dropdownDefaults: { enabled: mode === 'create', keep: initialData },
         assigneeField: 'assignedTo',
     });
@@ -228,7 +232,7 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
     // ── Term: Start Date / Period → End Date → Renewal Reminder ─────────────
     // The reminder always follows the End Date (CRM-463); the API works out the same value when the contract is saved.
     const followEndDate = (endDate: string) => {
-        const reminder = renewalReminderFor(endDate, localNow(), reminderDays);
+        const reminder = renewalReminderFor(endDate, businessNow(), reminderDays);
         if (reminder === getValues('renewalReminderDate')) return;
         setValue('renewalReminderDate', reminder, touch);
         filledTerm.current.renewalReminderDate = reminder;
@@ -237,12 +241,23 @@ export default function ContractForm({ mode = 'create', contractId, initialData 
     // A new contract's reminder uses the admin's days once the configuration has loaded (the form opens with 15).
     useEffect(() => {
         if (mode !== 'create') return;
-        const reminder = renewalReminderFor(getValues('endDate') ?? '', localNow(), reminderDays);
+        const reminder = renewalReminderFor(getValues('endDate') ?? '', businessNow(), reminderDays);
         if (reminder !== getValues('renewalReminderDate')) {
             setValue('renewalReminderDate', reminder);
             filledTerm.current.renewalReminderDate = reminder;
         }
     }, [mode, reminderDays, getValues, setValue]);
+
+    // A new contract left open past midnight: the form moved its untouched Start Date to the new day (useRhfForm), and
+    // the End Date and reminder it had filled in go along.
+    useNewBusinessDay((day, before) => {
+        if (mode !== 'create' || getValues('startDate') !== day || autoFilledTerm({ ...getValues(), startDate: before }).endDate === null) return;
+        const endDate = contractEndDate(day, getValues('contractPeriod'));
+        const reminder = renewalReminderFor(endDate, businessNow(), reminderDays);
+        setValue('endDate', endDate);
+        setValue('renewalReminderDate', reminder);
+        filledTerm.current = { endDate, renewalReminderDate: reminder };
+    });
 
     const fillEndDate = (endDate: string) => {
         setValue('endDate', endDate, touch);

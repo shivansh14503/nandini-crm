@@ -50,6 +50,7 @@ import {
 } from '@/types/holiday.types';
 import { HolidayFormDialog } from './HolidayFormDialog';
 import { HolidayImportDialog } from './HolidayImportDialog';
+import { useBusinessToday } from '@/utils/userAvailability';
 import { HolidayStatusPill, RepeatsYearlyPill, formatHolidayDate, holidayWeekday } from './holidayDisplay';
 
 const ALL = 'all';
@@ -138,7 +139,8 @@ export function HolidaysView() {
     const list = useHolidayList(params);
     const rows = useMemo(() => list.data?.data ?? [], [list.data]);
     const total = list.data?.total ?? 0;
-    const years = list.data?.years ?? [new Date().getFullYear()];
+    const thisYear = Number(useBusinessToday().slice(0, 4));
+    const years = list.data?.years ?? [thisYear];
     const filtered = Boolean(search) || year !== ALL || status !== ALL;
 
     const bulk = useBulkHolidays();

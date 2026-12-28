@@ -3,6 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { get, useFormContext, type FieldValues, type UseFormReturn } from 'react-hook-form';
 import { NO_FIELD_RULE_EFFECTS, fieldRuleEffects, fieldRuleFills, type FieldRuleEffects } from '@/lib/conditions/fieldRules';
+import { useBusinessToday } from '@/utils/userAvailability';
 import { fieldRuleContext, formFieldRules, isRuleClearedValue, limitOptions, ruleClearValue, ruleFillValue, sameRuleEffects } from '@/utils/fieldRules';
 import { useFormConfigs, resolveConfiguredFieldProps, type ConfiguredFieldDefaults, type ConfiguredFieldProps } from '@/hooks/queries/useFormConfigs';
 import { sectionKeyFromLabel, type CrmModuleKey, type FormConfigsPayload, type FormFieldDefinitionDto } from '@/types/formConfig.types';
@@ -165,6 +166,7 @@ function useFieldRuleEffects(configs: FormConfigsPayload | null, module: CrmModu
     // Null outside a React Hook Form (the type doesn't say so).
     const form = useFormContext() as UseFormReturn<FieldValues> | null;
     const ruled = useMemo(() => formFieldRules(configs, module), [configs, module]);
+    const today = useBusinessToday();
     const reader = useMemo(() => {
         if (!ruled) return null;
         const fields = new Map((configs ? moduleFields(configs, module) : []).map((f) => [f.fieldKey, f]));
@@ -175,7 +177,7 @@ function useFieldRuleEffects(configs: FormConfigsPayload | null, module: CrmModu
         const keys = new Set([...ruled.conditionFields.map((f) => f.key), ...ruled.targets.map((t) => t.key)]);
         // The record as the rules read it: the form's values, by module field key when the form names them otherwise.
         const recordOf = (values: FieldValues) => (fieldNames ? Object.fromEntries([...keys].map((key) => [key, get(values, nameOf(key))])) : values);
-        const evaluate = (values: FieldValues) => fieldRuleEffects(ruled.rules, recordOf(values), ruled.conditionFields, fieldRuleContext());
+        const evaluate = (values: FieldValues) => fieldRuleEffects(ruled.rules, recordOf(values), ruled.conditionFields, fieldRuleContext(today));
         // A field's starting value (its default, else empty in the shape `held` has).
         const startOf = (key: string, held: unknown) => {
             const field = fields.get(key);
@@ -183,7 +185,7 @@ function useFieldRuleEffects(configs: FormConfigsPayload | null, module: CrmModu
             return (field ? parseDefaultValue(field, category) : undefined) ?? ruleClearValue(held);
         };
         return { fields, nameOf, evaluate, startOf };
-    }, [ruled, configs, module, fieldNames]);
+    }, [ruled, configs, module, fieldNames, today]);
     // The values on the form when the rules (or the form) came: what shows until the user changes something.
     const initial = useMemo(() => (form && reader ? reader.evaluate(form.getValues()) : NO_FIELD_RULE_EFFECTS), [form, reader]);
     const [watched, setWatched] = useState<{ reader: unknown; effects: FieldRuleEffects } | null>(null);

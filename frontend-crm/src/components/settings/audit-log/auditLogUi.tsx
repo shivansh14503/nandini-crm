@@ -10,6 +10,8 @@ import type { AuditListItem, AuditUserActivity } from '@/services/auditAdmin.ser
 import { businessWallClock, fmtDay, fmtShortDay } from '@/utils/formats';
 import { isOutOfOfficeOn } from '@/utils/notificationPreferences';
 import { shortDayLabel, useBusinessToday } from '@/utils/userAvailability';
+import { daysBetween } from '@/utils/zonedTime';
+import { useNow } from '@/hooks/useNow';
 
 /** Root of every audit log query (list, counts, entries, undo previews, integrity): invalidating it refreshes the screen. */
 export const AUDIT_LOG_KEY = ['admin-audit-log'] as const;
@@ -247,8 +249,11 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-/** `Just now`, `5 min ago`, `3 hours ago`, `Yesterday`, `4 days ago`, then the date (`12 Oct`, `12 Oct 2025`). */
-export function relativeTime(iso: string, now = Date.now()): string {
+/**
+ * `Just now`, `5 min ago`, `3 hours ago`, `Yesterday`, `4 days ago`, then the date (`12 Oct`, `12 Oct 2025`), by the
+ * business calendar's days. `now` comes from `useNow`; `<TimeAgo>` shows it and keeps counting.
+ */
+export function relativeTime(iso: string, now: number): string {
     const then = new Date(iso);
     const ago = now - then.getTime();
     if (ago < MINUTE) return 'Just now';
@@ -257,16 +262,19 @@ export function relativeTime(iso: string, now = Date.now()): string {
         const hours = Math.floor(ago / HOUR);
         return `${hours} hour${hours === 1 ? '' : 's'} ago`;
     }
-    const today = new Date(now);
-    const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-    const days = Math.ceil((startOfToday - then.getTime()) / DAY);
+    const day = businessWallClock(then)?.slice(0, 10);
+    const today = businessWallClock(new Date(now))?.slice(0, 10);
+    if (!day || !today) return '';
+    const days = daysBetween(day, today);
     if (days <= 1) return 'Yesterday';
     if (days < 7) return `${days} days ago`;
-    // The date on the business clock: `12 Oct` / `12 Oct 2025` while not customized, else the company's style.
-    const wall = businessWallClock(then);
-    if (!wall) return '';
-    const sameYear = wall.slice(0, 4) === businessWallClock(today)?.slice(0, 4);
-    return sameYear ? fmtShortDay(wall.slice(0, 10)) : fmtDay(wall.slice(0, 10), { legacy: 'D MMM YYYY' });
+    // `12 Oct` / `12 Oct 2025` while not customized, else the company's style.
+    return day.slice(0, 4) === today.slice(0, 4) ? fmtShortDay(day) : fmtDay(day, { legacy: 'D MMM YYYY' });
+}
+
+/** `relativeTime` that keeps counting on a page left open. */
+export function TimeAgo({ iso }: { iso: string }) {
+    return <>{relativeTime(iso, useNow().getTime())}</>;
 }
 
 /**

@@ -12,15 +12,29 @@ import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { TicketPriorityPill, TicketStatusPill, formatTicketDue } from '../TicketBadges';
 import { useNewTabLinkFields } from '@/components/common/LinkedRecordField';
 import { SlaCell } from '@/components/sla/slaUi';
+import { useBusinessNow } from '@/hooks/useNow';
 
 const assigneeName = (username: string) => findCrmUser(username)?.name || username;
+
+/** The Due Date, in red once it has passed. The cell tells the time itself, so that it changes on a page left open. */
+function DueDateCell({ ticket }: { ticket: Ticket }) {
+    const overdue = isTicketOverdue(ticket, useBusinessNow());
+    return (
+        <Box>
+            <Typography sx={{ fontSize: '0.78rem', fontWeight: overdue ? 700 : 500, color: overdue ? 'var(--mui-palette-error-main)' : 'var(--crm-slate-600)' }}>
+                {formatTicketDue(ticket.dueDate)}
+            </Typography>
+            {overdue && <Typography sx={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mui-palette-error-main)' }}>Overdue</Typography>}
+        </Box>
+    );
+}
 
 /**
  * The Ticket table's columns (built-in ones; form-field columns are added by the table). Shared by the
  * module's list page and the related-records table in other records' drawers, so both offer the same columns.
  * `openRecord` runs on a plain click of the record link.
  */
-export function useTicketColumns(openRecord: (record: Ticket) => void, now: number): DataTableColumn<Ticket>[] {
+export function useTicketColumns(openRecord: (record: Ticket) => void): DataTableColumn<Ticket>[] {
     // Linked-record fields whose Form Builder switch opens the record in a new tab (CRM-380).
     const newTab = useNewTabLinkFields('tickets');
     const showNumber = useShowRecordNumber();
@@ -121,17 +135,7 @@ export function useTicketColumns(openRecord: (record: Ticket) => void, now: numb
                 label: 'DUE DATE',
                 sortable: true,
                 minWidth: 170,
-                render: (t) => {
-                    const overdue = isTicketOverdue(t, now);
-                    return (
-                        <Box>
-                            <Typography sx={{ fontSize: '0.78rem', fontWeight: overdue ? 700 : 500, color: overdue ? 'var(--mui-palette-error-main)' : 'var(--crm-slate-600)' }}>
-                                {formatTicketDue(t.dueDate)}
-                            </Typography>
-                            {overdue && <Typography sx={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--mui-palette-error-main)' }}>Overdue</Typography>}
-                        </Box>
-                    );
-                },
+                render: (t) => <DueDateCell ticket={t} />,
             },
             {
                 // The SLA timer (AUT-04): time left on the clock still running; sorted by its due time.
@@ -139,7 +143,7 @@ export function useTicketColumns(openRecord: (record: Ticket) => void, now: numb
                 label: 'SLA',
                 sortable: true,
                 minWidth: 150,
-                render: (t) => <SlaCell sla={t.sla} now={now} />,
+                render: (t) => <SlaCell sla={t.sla} />,
             },
             {
                 id: 'team',
@@ -158,6 +162,6 @@ export function useTicketColumns(openRecord: (record: Ticket) => void, now: numb
                 ),
             },
         ],
-        [now, showNumber, openRecord, newTab]
+        [showNumber, openRecord, newTab]
     );
 }

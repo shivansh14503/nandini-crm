@@ -12,7 +12,7 @@ import { useMyMailbox, useMyProfile, useRemoveMailbox, useTestMailbox } from '@/
 import type { UserMailboxDto } from '@/types/profile.types';
 import { GmailSendingForm } from './GmailSendingForm';
 import type { Notify } from './ProfileView';
-import { cardButtonLayoutSx, ProfileCard, ProfileNote, relativeInSentence } from './profileUi';
+import { AgoInSentence, cardButtonLayoutSx, ProfileCard, ProfileNote } from './profileUi';
 
 const removeButtonSx = {
     ...secondaryButtonSx,
@@ -98,11 +98,21 @@ export function GmailSendingCard({ notify, readOnly = false }: { notify: Notify;
                     <StatusChip tone={status.tone}>{status.label}</StatusChip>
                 </Box>
                 <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.55, overflowWrap: 'anywhere' }}>
-                    {data.needsPassword
-                        ? 'The saved app password can no longer be read on the server, so your emails go out from the company address. Choose Change and enter it again.'
-                        : data.lastTestOk === false
-                          ? data.lastTestMessage
-                          : `Emails you send from records go out from this address.${data.lastTestAt ? ` Last checked ${relativeInSentence(data.lastTestAt)}.` : ''}`}
+                    {data.needsPassword ? (
+                        'The saved app password can no longer be read on the server, so your emails go out from the company address. Choose Change and enter it again.'
+                    ) : data.lastTestOk === false ? (
+                        data.lastTestMessage
+                    ) : (
+                        <>
+                            Emails you send from records go out from this address.
+                            {data.lastTestAt && (
+                                <>
+                                    {' '}
+                                    Last checked <AgoInSentence iso={data.lastTestAt} />.
+                                </>
+                            )}
+                        </>
+                    )}
                 </Typography>
                 <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                     <Button

@@ -34,6 +34,7 @@ import { useBusyTimes, useCalendarFeed, useUpdateActivity } from '@/hooks/querie
 import { useCalendarHolidays } from '@/hooks/queries/useHolidays';
 import { useModuleFormConfig } from '@/hooks/queries/useFormConfigs';
 import { FOLLOWUP_TYPE_CATEGORY_KEY } from '@/utils/formConfig';
+import { useBusinessToday } from '@/utils/userAvailability';
 import { addDays, instantToZonedWallClock, isDay, zonedDayOf, zonedStartOfDay } from '@/utils/zonedTime';
 import {
     ACTIVITY_STATUSES,
@@ -289,7 +290,7 @@ export default function CalendarView() {
     // A saved 24-hour company time format switches the calendar's own times; otherwise FullCalendar's 12-hour defaults.
     const displayFormats = useDisplayFormats();
     const use24h = displayFormats.customized && displayFormats.timeFormat === '24h';
-    const today = zonedDayOf(clock.now(), timeZone);
+    const today = useBusinessToday();
 
     const calendarRef = useRef<CalendarRef>(null);
     // Scrolling the time grid, agenda or filter rail past its top or bottom carries on scrolling the page.

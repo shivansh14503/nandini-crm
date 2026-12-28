@@ -18,6 +18,7 @@ import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { formatDateTime } from '@/utils/date';
 import { fmtDayOrRaw, fmtMoney, fmtTimeOrRaw } from '@/utils/formats';
 import { useNewTabLinkFields } from '@/components/common/LinkedRecordField';
+import { useBusinessToday } from '@/utils/userAvailability';
 
 /** ₹ without decimals, in the company number grouping. */
 const formatCurrency = (val: number) => fmtMoney(val, { maxDecimals: 0 });
@@ -77,7 +78,8 @@ export function useOpportunityColumns(openRecord: (record: Opportunity) => void)
     // Linked-record fields whose Form Builder switch opens the record in a new tab (CRM-380).
     const newTab = useNewTabLinkFields('opportunities');
     const showNumber = useShowRecordNumber();
-    const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+    // Follow-ups marked TODAY: the columns are built again only when the business day changes.
+    const todayStr = useBusinessToday();
     return useMemo(
         () => [
             {

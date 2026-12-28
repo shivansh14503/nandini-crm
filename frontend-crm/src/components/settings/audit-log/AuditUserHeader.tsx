@@ -14,7 +14,7 @@ import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import { secondaryButtonSx } from "@/components/settings/form-customization/builderUi";
 import type { AuditUserActivity } from "@/services/auditAdmin.service";
 import { CATEGORY_TABS, type CategoryTab } from "./auditLogFilter";
-import { UserAvatar, UserBadges, relativeTime } from "./auditLogUi";
+import { TimeAgo, UserAvatar, UserBadges } from "./auditLogUi";
 import { fmtCount } from "@/utils/formats";
 
 /** A count in the company number grouping (Indian until it is changed). */
@@ -175,7 +175,7 @@ export function AuditUserHeader({
                 {user.lastActivityAt ? (
                   <Tooltip title={user.lastActivity ?? ""}>
                     <span>
-                      {relativeTime(user.lastActivityAt)}
+                      <TimeAgo iso={user.lastActivityAt} />
                       {user.lastActivityLabel
                         ? ` (${user.lastActivityLabel})`
                         : ""}

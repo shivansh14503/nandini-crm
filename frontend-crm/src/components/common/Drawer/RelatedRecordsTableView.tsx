@@ -372,7 +372,6 @@ export function RelatedRecordsTableView({
 
     // CRM modules use their list page's own columns, so Modify Columns offers the same choices here as there.
     // Every hook runs (rules of hooks); only the ones that fetch data are limited to their own module.
-    const [now] = useState(() => Date.now());
     const moduleColumns: Record<string, DataTableColumn<never>[]> = {
         leads: useLeadColumns(openRecord),
         // Rows carry Quote Created / Quote Sent from the server; the Product filter's options load only in a Filter dialog.
@@ -380,7 +379,7 @@ export function RelatedRecordsTableView({
         quotations: useQuotationColumns(openRecord),
         organizations: useOrganizationColumns(openRecord),
         contacts: useContactColumns(openRecord),
-        tickets: useTicketColumns(openRecord, now),
+        tickets: useTicketColumns(openRecord),
         contracts: useContractColumns(openRecord),
         // An opportunity's sub-opportunities (CRM-621): the Sub-opportunities list's columns.
         sub_opportunities: useSubOpportunityColumns(openRecord),

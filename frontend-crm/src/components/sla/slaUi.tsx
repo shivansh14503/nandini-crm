@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Box, Typography } from '@mui/material';
 import TimerOutlinedIcon from '@mui/icons-material/TimerOutlined';
 import { SectionCard } from '@/components/forms/SectionCard';
+import { useNow } from '@/hooks/useNow';
 import { fmtInstant } from '@/utils/formats';
 import type { SlaClock, SlaState, TicketSla } from '@/types/sla.types';
 
@@ -61,6 +62,18 @@ export function clockText(clock: SlaClock, now: number): string {
     return left >= 0 ? `Due in ${spanText(left)}` : `Overdue by ${spanText(left)}`;
 }
 
+/** Where a clock stands at `now`: one that ran out since the ticket was read missed its target (as the API's `clockState`). */
+export function clockStateAt(clock: SlaClock, now: number): SlaState {
+    const running = (clock.state === 'running' || clock.state === 'warning') && !clock.doneAt && Boolean(clock.dueAt);
+    return running && Date.parse(clock.dueAt!) <= now ? 'breached' : clock.state;
+}
+
+/** The timer's state at `now`: breached once the clock still running is, else as the API sent it. */
+export function slaStateAt(sla: TicketSla, now: number): SlaState {
+    const current = currentClock(sla);
+    return current && clockStateAt(current.clock, now) === 'breached' ? 'breached' : sla.state;
+}
+
 function StateChip({ state, children }: { state: SlaState; children: React.ReactNode }) {
     const c = STATE_COLORS[state];
     return (
@@ -79,6 +92,8 @@ function StateChip({ state, children }: { state: SlaState; children: React.React
                 fontSize: '0.72rem',
                 fontWeight: 700,
                 whiteSpace: 'nowrap',
+                // The text counts on every minute: digits of one width keep the column (and so the table) as wide as it was.
+                fontVariantNumeric: 'tabular-nums',
             }}
         >
             <TimerOutlinedIcon sx={{ fontSize: 14 }} />
@@ -88,13 +103,14 @@ function StateChip({ state, children }: { state: SlaState; children: React.React
 }
 
 /** The Tickets list's SLA cell: the running clock's time left, coloured by the timer's state. */
-export function SlaCell({ sla, now }: { sla: TicketSla | null | undefined; now: number }) {
+export function SlaCell({ sla }: { sla: TicketSla | null | undefined }) {
+    const now = useNow().getTime();
     if (!sla) return <Typography sx={{ fontSize: '0.78rem', color: 'var(--crm-slate-600)' }}>-</Typography>;
     const current = currentClock(sla);
     if (!current) return <Typography sx={{ fontSize: '0.78rem', color: 'var(--crm-slate-600)' }}>-</Typography>;
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 0.25 }}>
-            <StateChip state={sla.state}>{clockText(current.clock, now)}</StateChip>
+            <StateChip state={slaStateAt(sla, now)}>{clockText(current.clock, now)}</StateChip>
             <Typography sx={{ fontSize: '0.68rem', color: 'var(--mui-palette-text-secondary)' }}>{current.label}</Typography>
         </Box>
     );
@@ -106,7 +122,7 @@ function ClockRow({ label, clock, now }: { label: string; clock: SlaClock; now: 
     return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', minWidth: 0 }}>
             <Typography sx={{ flex: '1 1 140px', minWidth: 0, fontSize: '0.82rem', fontWeight: 700, color: 'var(--crm-slate-900)' }}>{label}</Typography>
-            <StateChip state={clock.state}>{clockText(clock, now)}</StateChip>
+            <StateChip state={clockStateAt(clock, now)}>{clockText(clock, now)}</StateChip>
             <Typography sx={{ flexBasis: '100%', fontSize: '0.76rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>
                 {done ? `Due ${due} · done ${done}` : clock.state === 'paused' ? `Due ${due} when paused; the time stands still until the ticket moves on.` : `Due ${due}`}
             </Typography>
@@ -119,11 +135,7 @@ function ClockRow({ label, clock, now }: { label: string; clock: SlaClock; now: 
  * no policy covers the ticket.
  */
 export function TicketSlaCard({ sla }: { sla: TicketSla | null | undefined }) {
-    const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-        const timer = window.setInterval(() => setNow(Date.now()), MINUTE);
-        return () => window.clearInterval(timer);
-    }, []);
+    const now = useNow().getTime();
     if (!sla || (!sla.response && !sla.resolve)) return null;
     return (
         <SectionCard label="SLA" icon={<TimerOutlinedIcon sx={{ fontSize: 18 }} />} contentSx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>

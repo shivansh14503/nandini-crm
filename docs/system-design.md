@@ -3763,10 +3763,24 @@ longer in it; the address master and libphonenumber remain there through the lea
   `eslint-config-next`). Production builds take longer to compile (about 35-46 s instead of about 16 s on the dev box).
   **The time of day is never read in a render**: the business clock object stays the same all along, so the compiler
   keeps the first `clock.now()` for as long as the page is open, and "Just now" or a missing Overdue mark would stay all
-  day. What a component draws reads the minute with `useNow` (`hooks/useNow.ts`) and the day with `useBusinessToday`; the
-  notification bell, the Activities list (Overdue marks, load window) and the activity drawer do. What the server counts
-  by the clock (the list's Overdue, Today and Next 7 days pills) is asked for again with each new minute of `useNow`, which
-  stands still in a background tab and moves on as soon as it is back.
+  day. The same goes for `Date.now()` and `new Date()`, which also go by the device's clock and zone. Everything that shows a
+  time or marks something by now or today follows the server's clock in the business timezone, on a page left open and in any
+  device time zone:
+  - **Drawn by a component:** the minute from `useNow` (as a wall clock: `useBusinessNow`, both `hooks/useNow.ts`) and the
+    day from `useBusinessToday` (`utils/userAvailability.ts`). They stand still in a background tab and move on as soon as it
+    is back. `useNow` draws its component again every minute, so it is called in small cells, never in a column memo or the
+    page around a table: a ticket's Due Date and SLA, a lead's next follow-up, an activity's Start and Status, a user's status
+    chips, `<TimeAgo>` ("5 min ago": audit log, users), `<AgoInSentence>` (profile, sessions, sync worker), `<Ago>` (System
+    Health). The day may sit in a memo, which it changes once a day (an opportunity's TODAY mark, the calendar's small month,
+    Filter dialog conditions such as This Week, the audit log's Date).
+  - **Anywhere else** (validation, default values, exports, a click): `businessNow` / `businessToday` / `serverNow`
+    (`utils/businessClock.ts`), named as the API's own in `validators/notInPast.ts`, whose past-date rule the forms repeat.
+  - **Dates to pick:** `FromNowTextField` and `TimePicker` start at now. A new record left open past midnight moves the dates
+    it filled in with today to the new day (`useRhfForm`), as the API would refuse them; dates the user picked stay.
+  - **Counted by the server:** the Activities list asks again with each new minute (Overdue, Today, Next 7 days). The other
+    lists ask once more when the business day changes, and only where the answer depends on it: a pill (`byDay` in
+    `useServerListPage`: Leads, Opportunities, Contracts, Development Projects) or an applied Filter condition
+    (`followsToday`); so do the audit log's tiles. `useNewBusinessDay` runs what a new day needs.
 - **Theme:** MUI `cssVariables` with class-based colour schemes; see the root `CLAUDE.md` for the token rules.
 - **Filter pills follow the dropdowns:** a list's quick-view pills, scorecard cards and Filter dialog options read
   the same admin dropdown configuration as the forms (`useFormConfigs`, refreshed on the `form-configs` sync event

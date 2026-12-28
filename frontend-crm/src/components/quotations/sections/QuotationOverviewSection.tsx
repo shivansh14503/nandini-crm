@@ -33,6 +33,7 @@ import {
 } from '@/types/quotation.types';
 import { useDropdownOptionMeta } from '@/hooks/queries/useFormConfigs';
 import { useIssuingCompanyOptions } from '@/hooks/queries/useCompanySettings';
+import { validUntilFor } from '../quoteDefaults';
 
 /** Select + its description stacked in one grid cell. */
 const termsColumnSx = { display: 'flex', flexDirection: 'column', gap: 2.5 } as const;
@@ -122,16 +123,8 @@ export function QuotationOverviewSection({ isNew = false, lockProductCategory = 
 
     // ── Auto-calculate validUntil from quotationDate + validationPeriod ──────────
     useEffect(() => {
-        if (!quotationDate) return;
-        const days = parseInt(validationPeriod || '30', 10) || 30;
-        const baseDate = new Date(quotationDate);
-        if (isNaN(baseDate.getTime())) return;
-
-        baseDate.setDate(baseDate.getDate() + days);
-        const yyyy = baseDate.getFullYear();
-        const mm = String(baseDate.getMonth() + 1).padStart(2, '0');
-        const dd = String(baseDate.getDate()).padStart(2, '0');
-        const computedDate = `${yyyy}-${mm}-${dd}`;
+        const computedDate = validUntilFor(quotationDate, validationPeriod);
+        if (!computedDate) return;
 
         if (getValues('validUntil') !== computedDate) {
             setValue('validUntil', computedDate, {
