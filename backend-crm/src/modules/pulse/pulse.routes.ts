@@ -4,11 +4,14 @@ import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
 import { PULSE_AREA } from './pulse.access.js';
 import { personDay } from './pulse.day.js';
+import { pulseExports } from './pulse.exports.js';
 import { dailyGoals, saveDailyGoals } from './pulse.goals.js';
 import { limit } from './pulse.limits.js';
 import { pulseMe } from './pulse.me.js';
 import { neglectedRecords } from './pulse.neglected.js';
 import { pulseNow } from './pulse.now.js';
+import { pulseOverview } from './pulse.overview.js';
+import { notePrint, printSchema } from './pulse.prints.js';
 import { beatSchema, recordBeat } from './pulse.record.js';
 import { remind } from './pulse.remind.js';
 import { exportTeamWork, teamWork } from './pulse.team.js';
@@ -21,6 +24,10 @@ import { pulseViews } from './pulse.views.js';
  * (roles/pulseRights.ts), never that of somebody above them (roles/hierarchy.ts), and every view of it is written to the audit log (pulse.views.ts).
  *   GET  /me             → PulseMeDto: whether my activity is recorded, whose activity I may see
  *   POST /beat           { page, record?, idleSeconds } → { recording }: what I have open now; each minute from the web app
+ *   POST /print          { page, record? } → { recording }: I opened the browser's Print window on it; from the web app
+ *   GET  /overview?team=&period=&from=&to=  → PulseOverview: everybody I see on one page: how many used the CRM and how
+ *                          much, their active time by day, what was done and what left the CRM (the last 30 days by
+ *                          default, at most 92)
  *   GET  /views?viewer=&person=&cursor=&limit=  → { items: PulseViewDto[], nextCursor }: who looked at whose activity, the
  *                          newest first (admin area Pulse)
  *   GET  /now?team=      → PulseNow: everybody I see with what they have open, their day so far, what is due and who needs
@@ -29,8 +36,11 @@ import { pulseViews } from './pulse.views.js';
  *                          92) beside the days before, person by person; `from` and `to` with `period=custom`
  *   GET  /team/export?…&rows=people|days  → the same as an Excel file: a row a person, or a person and day (403 without the
  *                          right to export)
- *   GET  /usage?team=&period=&from=&to=  → PulseUsage: how often everybody I see uses the CRM (the last 30 days by default,
+ *   GET  /usage?team=&period=&from=&to=  → PulseUsage: how much everybody I see uses the CRM (the last 30 days by default,
  *                          at most 92), and which modules nobody opens
+ *   GET  /exports?team=&period=&from=&to=&kind=&person=&thingKind=&thingModule=&thingName=&offset=  → PulseExports: the
+ *                          exports, PDFs and prints of everybody I see (the last 30 days by default, at most 92): who took
+ *                          how much, what was taken most, and each of them, 50 at a time
  *   GET  /neglected?team=&days=&kind=&owner=&offset=  → PulseNeglected: their open leads and opportunities nothing has
  *                          happened on for `days` (14 by default), the longest first, 50 at a time
  *   GET  /people/:username/day?date=  → PulsePersonDay: one person's day (today by default), or with `?from=&to=` at most
@@ -42,7 +52,8 @@ import { pulseViews } from './pulse.views.js';
  *   POST /people/:username/remind  { record? } → { remindedAt }: a notification asking them to look at their work, or at one
  *                          open record of theirs; at most one in two hours, then `remindedAt` is that of the last
  *
- * An admin signed in as somebody else records nothing: a beat from such a session is ignored. Each person may ask only so
+ * An admin signed in as somebody else records no time: a beat from such a session is ignored. What they print is theirs
+ * (the audit log says who it was). Each person may ask only so
  * often (429 RATE_LIMITED, pulse.limits.ts). Where people are: location/location.routes.ts.
  */
 const reading = limit('read');
@@ -63,12 +74,20 @@ pulseRouter.post('/beat', limit('beat'), async (req: Request, res: Response) => 
     sendSuccess(res, req.auth?.impersonator ? { recording: false } : await recordBeat(requireUser(req).id, body));
 });
 
+pulseRouter.post('/print', limit('print'), async (req: Request, res: Response) => {
+    sendSuccess(res, await notePrint(requireUser(req), printSchema.parse(req.body ?? {})));
+});
+
 pulseRouter.get('/views', reading, requireAdminArea(PULSE_AREA), async (req: Request, res: Response) => {
     sendSuccess(res, await pulseViews(req.query, requireUser(req)));
 });
 
 pulseRouter.get('/now', reading, async (req: Request, res: Response) => {
     sendSuccess(res, await pulseNow(req.query, requireUser(req)));
+});
+
+pulseRouter.get('/overview', reading, async (req: Request, res: Response) => {
+    sendSuccess(res, await pulseOverview(req.query, requireUser(req)));
 });
 
 pulseRouter.get('/team', reading, async (req: Request, res: Response) => {
@@ -81,6 +100,10 @@ pulseRouter.get('/team/export', limit('export'), async (req: Request, res: Respo
 
 pulseRouter.get('/usage', reading, async (req: Request, res: Response) => {
     sendSuccess(res, await crmUsage(req.query, requireUser(req)));
+});
+
+pulseRouter.get('/exports', reading, async (req: Request, res: Response) => {
+    sendSuccess(res, await pulseExports(req.query, requireUser(req)));
 });
 
 pulseRouter.get('/neglected', reading, async (req: Request, res: Response) => {

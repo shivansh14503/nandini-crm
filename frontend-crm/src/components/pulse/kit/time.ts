@@ -1,4 +1,4 @@
-import { businessWallClock, fmtShortDay, fmtTime, getDisplayFormats } from '@/utils/formats';
+import { businessWallClock, fmtCount, fmtShortDay, fmtTime, getDisplayFormats } from '@/utils/formats';
 import { minutesText, shiftDay } from '@/components/dashboards/kit/numbers';
 
 /** How the Pulse screens write moments and lengths of time, all on the business clock. */
@@ -17,8 +17,14 @@ export const clockOf = (iso: string): string => {
 /** `10:05 AM to 10:22 AM`. */
 export const spanText = (from: string, to: string): string => `${clockOf(from)} to ${clockOf(to)}`;
 
-/** `4h 18m`; less than a minute is `0m`. */
-export const lengthText = (seconds: number): string => minutesText(Math.floor(seconds / 60), Number.POSITIVE_INFINITY);
+/** From this many hours on, the minutes say nothing. */
+const HOURS_ALONE = 100;
+
+/** `4h 18m`; less than a minute is `0m`; everybody's month is `22,320h`. */
+export function lengthText(seconds: number): string {
+    const hours = Math.floor(seconds / 3600);
+    return hours >= HOURS_ALONE ? `${fmtCount(hours)}h` : minutesText(Math.floor(seconds / 60), Number.POSITIVE_INFINITY);
+}
 
 /** Seconds from one moment to a later one. */
 export const secondsBetween = (from: string, to: string): number => Math.max(0, (Date.parse(to) - Date.parse(from)) / 1000);

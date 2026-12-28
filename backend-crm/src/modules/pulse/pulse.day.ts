@@ -21,6 +21,7 @@ import { recordNames, type RecordNames } from './pulse.records.js';
 import { recordReminders } from './pulse.remind.js';
 import { loadPulse } from './pulse.setting.js';
 import { GAP_MS, secondsOf, type Span } from './pulse.spans.js';
+import { presentTaken, takenBetween } from './pulse.taken.js';
 import { noteView } from './pulse.views.js';
 import type { PulseDayRow, PulseDue, PulseFigure, PulseGoalFigure, PulseGoalKey, PulseMoment, PulsePersonDay, PulseTask } from './pulse.types.js';
 import { followUpMoments, openWorkOf, workOf, type PersonWork } from './pulse.work.js';
@@ -140,12 +141,15 @@ export function dueOver(work: PersonWork | undefined, days: readonly string[], t
 
 const CHANGE_KEYS = { id: true, createdAt: true, requestId: true, module: true, route: true } as const;
 
+/** What the person changed; a PDF they made of a record is told with what they took out (pulse.taken.ts). */
+const theirChanges = (username: string, from: Date, to: Date) => ({ ...ownChanges([username], from, to), action: { not: 'PDF_GENERATED' } });
+
 /** When the person changed something, one entry a request, the newest first. */
 const changeKeys = async (username: string, from: Date, to: Date, take = CHANGES_READ) =>
-    onePerRequest(await prisma.auditLog.findMany({ where: ownChanges([username], from, to), select: CHANGE_KEYS, orderBy: { id: 'desc' }, take }));
+    onePerRequest(await prisma.auditLog.findMany({ where: theirChanges(username, from, to), select: CHANGE_KEYS, orderBy: { id: 'desc' }, take }));
 
 async function dayChanges(username: string, from: Date, to: Date): Promise<AuditRowLike[]> {
-    return onePerRequest(await prisma.auditLog.findMany({ where: ownChanges([username], from, to), orderBy: { id: 'desc' }, take: CHANGES_READ }));
+    return onePerRequest(await prisma.auditLog.findMany({ where: theirChanges(username, from, to), orderBy: { id: 'desc' }, take: CHANGES_READ }));
 }
 
 const changesById = (ids: readonly bigint[]): Promise<AuditRowLike[]> => prisma.auditLog.findMany({ where: { id: { in: [...ids] } }, orderBy: { id: 'desc' } });
@@ -195,7 +199,7 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
 
     const isToday = single && to === today;
     const withBusy = settings.record.meetings;
-    const [spans, totals, busyAll, followUpsAll, emailsAll, goals, changesBefore, changesOfDay, changesOfDays, logins, work, tasks, nowRow] = await Promise.all([
+    const [spans, totals, busyAll, followUpsAll, emailsAll, goals, changesBefore, changesOfDay, changesOfDays, logins, taken, work, tasks, nowRow] = await Promise.all([
         spansOf([user.id], from, to),
         totalsBetween([user.id], since, to, now),
         withBusy ? busyBetween([name], usualFrom, end) : [],
@@ -206,6 +210,7 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
         single ? dayChanges(name, start, end) : [],
         single ? [] : changeKeys(name, start, end, CHANGES_COUNTED),
         signIns(name, start, end),
+        takenBetween({ usernames: [name] }, start, end, { take: CHANGES_COUNTED }),
         workOf([name], from, to, clock),
         isToday ? tasksOf(name, now, viewer) : [],
         to === today ? nowRows([user], viewer, settings, clock, calendar).then((rows) => rows[0] ?? null) : null,
@@ -221,7 +226,7 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
 
     // What they did one by one: all of one day, the newest of several.
     const changeTimes = (single ? changesOfDay : changesOfDays).map((row) => row.createdAt);
-    const times = [...changeTimes, ...visits.map((one) => one.from), ...busyThen.map((one) => one.from), ...emails.map((one) => one.at), ...logins.map((one) => one.createdAt)].sort((a, b) => b.getTime() - a.getTime());
+    const times = [...changeTimes, ...visits.map((one) => one.from), ...busyThen.map((one) => one.from), ...emails.map((one) => one.at), ...logins.map((one) => one.createdAt), ...taken.map((one) => one.at)].sort((a, b) => b.getTime() - a.getTime());
     const tellFrom = single ? start : (times[MOMENTS_TOLD - 1] ?? start);
     const told = {
         changes: single ? changesOfDay : await changesById(changesOfDays.filter((row) => row.createdAt >= tellFrom).map((row) => row.id)),
@@ -229,8 +234,9 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
         busy: busyThen.filter((one) => one.from >= tellFrom),
         emails: emails.filter((one) => one.at >= tellFrom),
         logins: logins.filter((one) => one.createdAt >= tellFrom),
+        taken: taken.filter((one) => one.at >= tellFrom),
     };
-    const [names, changes] = await Promise.all([
+    const [names, changes, takenOut] = await Promise.all([
         recordNames(
             [
                 ...busyThen.map((one) => ({ module: 'activities', id: one.activityId })),
@@ -242,6 +248,7 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
             viewer,
         ),
         presentEvents(told.changes, viewer),
+        presentTaken(told.taken, viewer),
     ]);
 
     // Usual: the same count on the working days before, for today only up to this time of day.
@@ -312,6 +319,8 @@ export async function personDay(username: string, query: unknown, viewer: AuthUs
             const shown = record && names(record.module, record.id);
             return moment('email', id, at, { text: fromCrm && shown?.id ? subject : null, record: shown });
         }),
+        // Where it was taken from is told even without a record: a list, a report.
+        ...takenOut.map(({ kind, id, at, name: what, module, record }) => moment(kind, id, new Date(at), { text: what, record: record ?? names(module, null) })),
         ...told.logins.map((row) => moment('signin', String(row.id), row.createdAt)),
     ].sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
 

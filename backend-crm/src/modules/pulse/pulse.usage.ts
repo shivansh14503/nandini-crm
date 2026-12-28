@@ -1,37 +1,31 @@
 import { Prisma } from '../../generated/prisma/client.js';
 import { prisma } from '../../config/prisma.js';
 import type { AuthUser } from '../../types/user.types.js';
-import { HttpError } from '../../utils/httpError.js';
 import { fromDateOnly, toDateOnly } from '../../utils/mappers.js';
 import { sharedRead } from '../../utils/sharedRead.js';
 import { addDays, daysBetween, zonedDayOf, zonedStartOfDay } from '../../utils/zonedTime.js';
 import { isBusinessDay, type BusinessCalendar } from '../business-hours/businessTime.js';
-import { clockAt, type Clock } from '../dashboards/screens/screen.context.js';
+import type { Clock } from '../dashboards/screens/screen.context.js';
 import { PERMISSION_MODULE_KEYS, type PermissionModule } from '../roles/permissions.js';
 import { resolveRole } from '../roles/roleRegistry.js';
-import { assertSeesPeople, sightOf } from './pulse.access.js';
+import { asked, daysQuerySchema } from './pulse.asked.js';
+import { daysOf } from './pulse.days.js';
 import { totalsBetween } from './pulse.history.js';
 import { calendarBack } from './pulse.now.js';
-import { inTeam, peopleOf, teamsOf, type PulseUser } from './pulse.people.js';
-import { loadPulse, type PulseSettings } from './pulse.setting.js';
+import { teamsOf, type PulseUser } from './pulse.people.js';
 import type { DayTotals } from './pulse.spans.js';
-import { daysOf, firstDayKept } from './pulse.days.js';
-import { daysQuerySchema, teamPeriod } from './pulse.team.js';
-import type { PulseDays, PulseUsage, PulseUsageLevel, PulseUsageRow } from './pulse.types.js';
+import type { PulseDays, PulseLevelLimits, PulseUsage, PulseUsageLevel, PulseUsageRow } from './pulse.types.js';
 import { noteView } from './pulse.views.js';
 import { businessDaySql, dayText } from './pulse.work.js';
 
 /**
- * Pulse › CRM usage (CRM-714): who hardly uses the CRM, and which modules nobody opens. A day counts as used when the person
- * was active in the CRM, signed in or changed something on it; the last two are in the audit log, whether or not Pulse
- * recorded them (outside business hours).
+ * Pulse › CRM usage (CRM-714): who hardly uses the CRM, and which modules nobody opens. How much somebody uses it goes by
+ * the time they were active on an average working day (CRM-729). A day counts as used when they were active in the CRM,
+ * signed in or changed something on it; the last two are in the audit log, whether or not Pulse recorded them (outside
+ * business hours). The Overview (pulse.overview.ts) reads the same.
  */
 
 const usageQuerySchema = daysQuerySchema('last_30_days');
-
-/** Below these shares of the days somebody hardly or only sometimes uses the CRM. */
-const HARDLY_BELOW = 0.25;
-const SOMETIMES_BELOW = 0.6;
 
 const lower = (name: string) => name.trim().toLowerCase();
 
@@ -53,8 +47,10 @@ export interface Trace {
     username: string;
     day: string | null;
     module: string | null;
-    /** Changes; 0 for a sign-in. */
-    count: number;
+    /** Records they created, changes to others, and records an import of theirs filled; 0 for a sign-in or a PDF. */
+    created: number;
+    changed: number;
+    imported: number;
     at: Date;
 }
 
@@ -79,7 +75,11 @@ export interface UsageFacts {
 
 // ── Pure ─────────────────────────────────────────────────────────────────────
 
-export const levelOf = (days: number, of: number): PulseUsageLevel => (days === 0 ? 'never' : days / of < HARDLY_BELOW ? 'hardly' : days / of < SOMETIMES_BELOW ? 'sometimes' : 'regularly');
+/** How much somebody used the CRM: by the days they did, and the seconds they were active on an average working day. */
+export function levelOf(days: number, average: number, { highMinutes, mediumMinutes }: PulseLevelLimits): PulseUsageLevel {
+    if (days === 0) return 'inactive';
+    return average >= highMinutes * 60 ? 'high' : average >= mediumMinutes * 60 ? 'medium' : 'low';
+}
 
 /** The days that can be judged: from the first one something was recorded on. */
 export function daysCounted(period: PulseDays, recordedDays: ReadonlySet<string>, today: string): string[] {
@@ -88,8 +88,11 @@ export function daysCounted(period: PulseDays, recordedDays: ReadonlySet<string>
     return first === -1 ? [] : days.slice(first);
 }
 
+/** How many changes traces are. */
+const changesOf = (traces: readonly Trace[]) => traces.reduce((sum, { day, created, changed, imported }) => sum + (day ? created + changed + imported : 0), 0);
+
 /** How somebody used the CRM. */
-export function usageRow(user: PulseUser, facts: UsageFacts, calendar: BusinessCalendar, today: string): PulseUsageRow {
+export function usageRow(user: PulseUser, facts: UsageFacts, calendar: BusinessCalendar, limits: PulseLevelLimits, today: string): PulseUsageRow {
     const { days } = facts;
     const totals = facts.totals.get(user.id);
     const account = facts.accounts.get(user.id);
@@ -101,15 +104,19 @@ export function usageRow(user: PulseUser, facts: UsageFacts, calendar: BusinessC
     const there = days.filter((day) => counts(day) && isBusinessDay(calendar, day) && !user.awayOn(day) && account !== undefined && day >= account.since);
     const of = new Set([...used, ...there]).size;
     const judged = !user.onLeave && of > 0;
+    const seconds = active.reduce((sum, day) => sum + day.activeSeconds, 0);
+    const soFar = totals?.get(today)?.activeSeconds ?? 0;
+    // A day that has only begun would pull the average of the others down.
+    const average = Math.max(of ? seconds / of : 0, of > 1 && used.has(today) ? (seconds - soFar) / (of - 1) : 0);
     const opened = new Set([...active.flatMap((day) => Object.keys(day.modules).filter((module) => day.modules[module] > 0)), ...traces.map(({ module }) => module)]);
     const seen = [account?.lastLoginAt, facts.seen.get(user.id), ...traces.map(({ at }) => at)].filter((at): at is Date => Boolean(at)).map((at) => at.getTime());
     return {
         person: user.person,
-        level: judged ? levelOf(used.size, of) : null,
+        level: judged ? levelOf(used.size, average, limits) : null,
         days: used.size,
         of,
-        activeSeconds: active.length ? Math.round(active.reduce((sum, day) => sum + day.activeSeconds, 0) / active.length) : 0,
-        changes: traces.reduce((sum, { day, count }) => sum + (day ? count : 0), 0),
+        activeSeconds: Math.round(average),
+        changes: changesOf(traces),
         lastSeen: seen.length ? new Date(Math.max(...seen)).toISOString() : null,
         onLeave: user.onLeave,
         invited: account?.invited ?? false,
@@ -120,8 +127,8 @@ export function usageRow(user: PulseUser, facts: UsageFacts, calendar: BusinessC
 
 /** Who uses the CRM least first; whom it can't be told of last. */
 export function leastFirst(a: PulseUsageRow, b: PulseUsageRow): number {
-    const share = ({ level, days, of }: PulseUsageRow) => (level === null ? 2 : days / of);
-    return share(a) - share(b) || (a.lastSeen ?? '').localeCompare(b.lastSeen ?? '') || a.person.name.localeCompare(b.person.name);
+    const share = ({ days, of }: PulseUsageRow) => (of ? days / of : 0);
+    return Number(a.level === null) - Number(b.level === null) || a.activeSeconds - b.activeSeconds || share(a) - share(b) || (a.lastSeen ?? '').localeCompare(b.lastSeen ?? '') || a.person.name.localeCompare(b.person.name);
 }
 
 /** How many of the people who can open each module did; those nobody can open are left out. */
@@ -138,21 +145,25 @@ export function moduleUse(rows: readonly PulseUsageRow[]): NonNullable<PulseUsag
 
 /**
  * Sign-ins and changes between two moments. A save writes an entry for its record and more for what goes with it (a lead's
- * follow-up activity): only the first is a change of theirs, in that module. An import changes each record it fills.
+ * follow-up activity): only the first is a change of theirs, in that module. An import says itself how many records it filled.
  */
 async function tracesBetween(from: Date, to: Date, timeZone: string): Promise<Trace[]> {
     const day = businessDaySql(Prisma.sql`[a].[createdAt]`, timeZone);
+    const filled = (key: 'created' | 'updated') => Prisma.sql`ISNULL(TRY_CAST(JSON_VALUE([a].[changesJson], ${Prisma.raw(`'$.${key}'`)}) AS INT), 0)`;
     const own = Prisma.sql`[a].[createdAt] >= ${from} AND [a].[createdAt] < ${to} AND [a].[impersonatorId] IS NULL`;
     const [changes, signIns] = await Promise.all([
         prisma.$queryRaw<Trace[]>(Prisma.sql`
-            SELECT [m].[username], ${dayText('m')} AS [day], [m].[module], SUM([m].[count]) AS [count], MAX([m].[at]) AS [at]
+            SELECT [m].[username], ${dayText('m')} AS [day], [m].[module], SUM([m].[created]) AS [created], SUM([m].[changed]) AS [changed], SUM([m].[imported]) AS [imported], MAX([m].[at]) AS [at]
             FROM (
-                SELECT [r].[username], [r].[day], [r].[at], CASE WHEN [r].[main] = 1 THEN [r].[module] END AS [module], CASE WHEN [r].[main] = 1 THEN [r].[entries] ELSE 0 END AS [count]
+                SELECT [r].[username], [r].[day], [r].[at], CASE WHEN [r].[main] = 1 OR [r].[import] = 1 THEN [r].[module] END AS [module],
+                    CASE WHEN [r].[main] = 1 THEN [r].[created] ELSE 0 END AS [created], CASE WHEN [r].[main] = 1 THEN [r].[changed] ELSE 0 END AS [changed], [r].[imported]
                 FROM (
-                    SELECT [g].*, CASE WHEN [g].[route] LIKE '/api/' + [g].[module] + '%' OR [g].[route] LIKE '/api/import%' THEN 1 ELSE 0 END AS [main]
+                    SELECT [g].*, CASE WHEN [g].[route] LIKE '/api/' + [g].[module] + '%' THEN 1 ELSE 0 END AS [main], CASE WHEN [g].[route] LIKE '/api/import%' THEN 1 ELSE 0 END AS [import]
                     FROM (
                         SELECT [a].[changedBy] AS [username], ${day} AS [day], CASE [a].[entityType] WHEN 'SubOpportunity' THEN 'sub-opportunities' ELSE [a].[module] END AS [module], [a].[route],
-                            COUNT(*) AS [entries], MAX([a].[createdAt]) AS [at]
+                            SUM(CASE WHEN [a].[action] = 'CREATE' THEN 1 ELSE 0 END) AS [created],
+                            SUM(CASE WHEN [a].[action] IN ('CREATE', 'IMPORT', 'PDF_GENERATED') THEN 0 ELSE 1 END) AS [changed],
+                            SUM(CASE WHEN [a].[action] = 'IMPORT' AND ISJSON([a].[changesJson]) = 1 THEN ${filled('created')} + ${filled('updated')} ELSE 0 END) AS [imported], MAX([a].[createdAt]) AS [at]
                         FROM [dbo].[AuditLog] AS [a]
                         WHERE [a].[category] = 'DATA' AND ${own} AND ([a].[source] IS NULL OR [a].[source] <> 'JOB')
                         GROUP BY [a].[changedBy], ${day}, [a].[module], [a].[entityType], [a].[route]
@@ -165,7 +176,7 @@ async function tracesBetween(from: Date, to: Date, timeZone: string): Promise<Tr
             FROM (SELECT [a].[changedBy] AS [username], ${day} AS [day], [a].[createdAt] AS [at] FROM [dbo].[AuditLog] AS [a] WHERE [a].[action] = 'LOGIN' AND ${own}) AS [s]
             GROUP BY [s].[username], [s].[day]`),
     ]);
-    return [...changes, ...signIns.map((row) => ({ ...row, module: null, count: 0 }))];
+    return [...changes, ...signIns.map((row) => ({ ...row, module: null, created: 0, changed: 0, imported: 0 }))];
 }
 
 /** When each of `userIds` last had the CRM open: one step into two indexes a person, however much is stored of them. */
@@ -205,27 +216,27 @@ async function factsOf(users: readonly PulseUser[], period: PulseDays, clock: Cl
 const SHARED_MS = 60_000;
 const shared = sharedRead<{ facts: UsageFacts; at: Date }>(SHARED_MS);
 
-/** GET /api/pulse/usage. 403 for somebody who sees nobody's activity. */
+/** What is known of how `users` used the CRM, and when it was read. */
+export const usageFacts = (users: readonly PulseUser[], period: PulseDays, clock: Clock): Promise<{ facts: UsageFacts; at: Date }> =>
+    shared(JSON.stringify([users.map(({ id }) => id), period, clock.day]), async () => ({ facts: await factsOf(users, period, clock), at: clock.now }));
+
+/** The first day that can be judged, when working days of the period come before it. Pure. */
+export function countedSince({ days: [first] }: Pick<UsageFacts, 'days'>, period: PulseDays, calendar: BusinessCalendar): string | null {
+    return first && daysOf(period).some((day) => day < first && isBusinessDay(calendar, day)) ? first : null;
+}
+
+/** GET /api/pulse/usage. */
 export async function crmUsage(query: unknown, viewer: AuthUser, now = new Date()): Promise<PulseUsage> {
-    const { team, ...days } = usageQuerySchema.parse(query ?? {});
-    const settings: PulseSettings = await loadPulse();
-    const sight = sightOf(viewer);
-    assertSeesPeople(sight);
-    if (!settings.enabled) throw HttpError.badRequest('Pulse is off.');
-    const clock = clockAt(now);
-    const { period } = teamPeriod(days, clock.day, firstDayKept(settings, clock.day));
-    const [everyone, calendar] = await Promise.all([peopleOf(sight), calendarBack(now, daysBetween(period.from, clock.day) + 1)]);
-    const users = inTeam(everyone, team ?? null);
-    await noteView(viewer, { screen: 'usage', team: team ?? null, people: users.length, ...period });
-    const { facts, at } = await shared(JSON.stringify([users.map(({ id }) => id), period, clock.day]), async () => ({ facts: await factsOf(users, period, clock), at: clock.now }));
-    const people = users.map((user) => usageRow(user, facts, calendar, clock.day)).sort(leastFirst);
-    const [first] = facts.days;
-    const missed = daysOf(period).filter((day) => first && day < first && isBusinessDay(calendar, day));
+    const { settings, clock, period, team, everyone, users } = await asked(usageQuerySchema.parse(query ?? {}), viewer, now);
+    await noteView(viewer, { screen: 'usage', team, people: users.length, ...period });
+    const [calendar, { facts, at }] = await Promise.all([calendarBack(now, daysBetween(period.from, clock.day) + 1), usageFacts(users, period, clock)]);
+    const people = users.map((user) => usageRow(user, facts, calendar, settings.levels, clock.day)).sort(leastFirst);
     return {
         asOf: at.toISOString(),
         today: clock.day,
         period,
-        since: missed.length ? first : null,
+        since: countedSince(facts, period, calendar),
+        limits: settings.levels,
         people: settings.record.pages ? people : people.map((row) => ({ ...row, modules: [], unused: [] })),
         modules: settings.record.pages ? moduleUse(people) : null,
         teams: teamsOf(everyone),

@@ -10,9 +10,9 @@ import { photoUrlOf } from '../profile/profile.dto.js';
 import { usernamesAbove } from '../roles/hierarchy.js';
 
 /**
- * Who looked at whose activity (Pulse, CRM-711): every view of Right now, of the Team, CRM usage and Neglected tabs, of
- * somebody else's day and of where people are is an entry of the audit log (VIEW on `PulseView`), one per visit; so is each
- * ping for somebody's location, every time (CRM-728). The Pulse exports, which the audit log has
+ * Who looked at whose activity (Pulse, CRM-711): every view of a tab about several people, of somebody else's day and of
+ * where people are is an entry of the audit log (VIEW on `PulseView`), one per visit; so is each ping for somebody's
+ * location, every time (CRM-728). The Pulse exports, which the audit log has
  * anyway, are listed with them. Read by the holders of the admin area Pulse, without what people above them looked at or
  * who looked at theirs (CRM-724). Someone's own day isn't logged.
  */
@@ -22,7 +22,7 @@ export const PULSE_VIEW_ENTITY = 'PulseView';
 const SEVERAL = '*';
 
 /** The screens about several people. */
-const SEVERAL_SCREENS = ['now', 'team', 'usage', 'neglected', 'location'] as const;
+const SEVERAL_SCREENS = ['overview', 'now', 'team', 'usage', 'exports', 'neglected', 'location'] as const;
 /** The screens about one person: their day, their places on a day, and a ping for where they are. */
 const PERSON_SCREENS = ['day', 'places', 'ping'] as const;
 type PersonScreen = (typeof PERSON_SCREENS)[number];
@@ -35,7 +35,7 @@ interface Viewed {
 /** What was opened. `day` = one person's day, or several of them; `places` = where they were on one. */
 export type PulseScreenView =
     | { screen: 'now' | 'neglected' | 'location'; team: string | null; people: number }
-    | { screen: 'team' | 'usage'; team: string | null; people: number; from: string; to: string }
+    | { screen: 'overview' | 'team' | 'usage' | 'exports'; team: string | null; people: number; from: string; to: string }
     | { screen: 'day' | 'places'; person: Viewed; from: string; to: string };
 
 /** Asking for the same again within this long is still the same visit: an open Right now asks each 30 seconds. */

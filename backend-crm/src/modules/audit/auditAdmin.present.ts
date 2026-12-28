@@ -187,10 +187,20 @@ const ACTION_LABELS: Record<string, string> = {
     SECURITY_ALERT_RESOLVE: 'Alert resolved',
     VIRUS_FOUND: 'Virus found',
     VIEW: 'Viewed',
+    PRINT: 'Printed',
     DUPLICATE_DISMISS: 'Marked not duplicates',
     DUPLICATE_UNDISMISS: 'Not duplicates removed',
     MERGE: 'Merged',
     MERGED_INTO: 'Merged into another record',
+};
+/** What the Pulse screens about several people show; any other is Right now. */
+const PULSE_SCREENS: Record<string, string> = {
+    overview: 'the overview',
+    team: 'the team’s work',
+    usage: 'how much people use the CRM',
+    exports: 'what people exported and printed',
+    neglected: 'whose records are neglected',
+    location: 'where everyone is',
 };
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? humanize(action.toLowerCase());
 
@@ -643,9 +653,16 @@ export function summarize(action: string, module: string, changes: unknown, labe
             const people = count(c.people);
             const name = text(c.name) ?? 'a person';
             if (c.screen === 'ping') return `Asked where ${name} is now`;
-            const what = c.screen === 'day' || c.screen === 'places' ? `${c.screen === 'day' ? 'the day' : 'the places'} of ${name}${text(c.day) ? ` (${text(c.day)})` : ''}` : `${c.screen === 'team' ? 'the team’s work' : c.screen === 'location' ? 'where everyone is' : 'what everyone is doing'}${people === undefined ? '' : ` (${people} ${people === 1 ? 'person' : 'people'})`}`;
+            if (c.screen === 'day' || c.screen === 'places') {
+                // One day was written down as `day` once.
+                const [from, to] = [text(c.from) ?? text(c.day), text(c.to)];
+                return `Viewed ${c.screen === 'day' ? 'the day' : 'the places'} of ${name}${from ? ` (${from}${to && to !== from ? ` to ${to}` : ''})` : ''} in Pulse`;
+            }
+            const what = `${PULSE_SCREENS[text(c.screen) ?? ''] ?? 'what everyone is doing'}${people === undefined ? '' : ` (${people} ${people === 1 ? 'person' : 'people'})`}`;
             return `Viewed ${what} in Pulse`;
         }
+        case 'PRINT':
+            return `Printed ${text(c.recordId) ? 'a record' : 'a page'}${text(c.module) ? ` of ${moduleLabel(text(c.module)!)}` : ''}`;
         case 'SECURITY_ALERT_ACK':
             return text(c.title) ? `Acknowledged alert: ${text(c.title)}` : 'Acknowledged a security alert';
         case 'SECURITY_ALERT_RESOLVE':

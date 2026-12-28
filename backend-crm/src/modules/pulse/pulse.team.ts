@@ -1,26 +1,25 @@
 import type { Response } from 'express';
 import { z } from 'zod';
 import type { AuthUser } from '../../types/user.types.js';
-import { HttpError } from '../../utils/httpError.js';
 import type { TableCell } from '../../utils/xlsxWriter.js';
 import { sharedRead } from '../../utils/sharedRead.js';
 import { addDays, daysBetween, instantToZonedWallClock, zonedDayOf, zonedStartOfDay, zonedWallClockToInstant } from '../../utils/zonedTime.js';
 import { isBusinessDay, openIntervalsOn, type BusinessCalendar } from '../business-hours/businessTime.js';
-import { daySchema, resolvePeriod, type PeriodRange } from '../dashboards/dashboard.filters.js';
-import { clockAt, type Clock } from '../dashboards/screens/screen.context.js';
+import type { Clock } from '../dashboards/screens/screen.context.js';
 import { sendTabularFile } from '../exports/listExportFile.js';
 import { noteListExport } from '../security-alerts/securityAlert.signals.js';
-import { assertMayExport, assertSeesPeople, sightOf } from './pulse.access.js';
+import { assertMayExport } from './pulse.access.js';
+import { asked, daysQuerySchema, type DaysQuery } from './pulse.asked.js';
 import { busyCounts } from './pulse.busy.js';
 import { activeUntil } from './pulse.day.js';
-import { assertDaysKept, daysOf, firstDayKept } from './pulse.days.js';
+import { daysOf } from './pulse.days.js';
 import { emailsBetween } from './pulse.emails.js';
 import { goalsTogether, loadGoalBook, noGoals, reachedOn, type GoalBook } from './pulse.goals.js';
 import { totalsBetween } from './pulse.history.js';
 import { calendarBack } from './pulse.now.js';
-import { inTeam, peopleOf, teamsOf, type PulseUser } from './pulse.people.js';
+import { teamsOf, type PulseUser } from './pulse.people.js';
 import { lastReminders } from './pulse.remind.js';
-import { loadPulse, type PulseSettings } from './pulse.setting.js';
+import type { PulseSettings } from './pulse.setting.js';
 import type { DayTotals } from './pulse.spans.js';
 import { noteView } from './pulse.views.js';
 import type { PulseCell, PulseDays, PulseTeamRow, PulseTeamWork, PulseWork } from './pulse.types.js';
@@ -35,34 +34,12 @@ import { followUpCounts, onTimeShare, workOf, type DayCount, type PersonWork } f
 const DAY_COLUMNS = 14;
 /** Active for less in an hour is no work in that hour. */
 const HOUR_COUNTS_FROM = 5 * 60;
-const PRESETS = ['today', 'yesterday', 'this_week', 'last_week', 'this_month', 'last_month', 'last_7_days', 'last_30_days', 'custom'] as const;
-
-/** Whose days, and which: a screen's query. `usual` are the days without any asked for. */
-export const daysQuerySchema = (usual: (typeof PRESETS)[number]) =>
-    z
-        .object({ team: z.string().trim().min(1).max(100).optional(), period: z.enum(PRESETS).default(usual), from: daySchema.optional(), to: daySchema.optional() })
-        .refine((query) => query.period !== 'custom' || Boolean(query.from && query.to), { message: 'Pick both dates of the period.', path: ['from'] });
 export const teamQuerySchema = daysQuerySchema('last_7_days');
-type TeamQuery = z.infer<typeof teamQuerySchema>;
 
 export const teamExportSchema = teamQuerySchema.and(z.object({ rows: z.enum(['people', 'days']).default('people') }));
 
 const lower = (name: string) => name.trim().toLowerCase();
 const weekdayOf = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
-
-// ── The period ───────────────────────────────────────────────────────────────
-
-/** The days asked for, as far as they are over, and those they are compared with as far as something is kept of them. Pure. */
-export function teamPeriod({ period, from, to }: Pick<TeamQuery, 'period' | 'from' | 'to'>, today: string, firstDay: string): { period: PeriodRange; previous: PeriodRange | null } {
-    // None of the periods goes by the financial year.
-    const { range, previous } = resolvePeriod({ preset: period, from, to }, today, 1)!;
-    const days = { from: range.from, to: range.to < today ? range.to : today };
-    assertDaysKept(days, firstDay, today);
-    if (!previous) return { period: days, previous: null };
-    // The viewer's own dates may reach past today: as many days before as there have been.
-    const before = period === 'custom' ? { from: addDays(days.from, -(daysBetween(days.from, days.to) + 1)), to: addDays(days.from, -1) } : previous;
-    return { period: days, previous: before.from < firstDay ? null : before };
-}
 
 // ── What was counted ─────────────────────────────────────────────────────────
 
@@ -218,26 +195,19 @@ const shared = sharedRead<{ facts: TeamCounts; at: Date }>(SHARED_MS);
 const sharedFacts = (users: readonly PulseUser[], days: PulseDays, clock: Clock, withBusy: boolean, until: string | null = null) =>
     shared(JSON.stringify([users.map(({ id }) => id), days, clock.day, withBusy, until]), async () => ({ facts: await factsOf(users, days, clock, withBusy, until), at: clock.now }));
 
-/** The people and the days asked for, with what was counted. 403 for somebody who sees nobody's activity. */
-async function read(query: TeamQuery, viewer: AuthUser, now: Date) {
-    const settings = await loadPulse();
-    const sight = sightOf(viewer);
-    assertSeesPeople(sight);
-    if (!settings.enabled) throw HttpError.badRequest('Pulse is off.');
-    const clock = clockAt(now);
-    const { period, previous } = teamPeriod(query, clock.day, firstDayKept(settings, clock.day));
-    const [everyone, calendar] = await Promise.all([peopleOf(sight), calendarBack(now, daysBetween(previous?.from ?? period.from, clock.day) + 1)]);
-    const users = inTeam(everyone, query.team ?? null);
+/** The people and the days asked for, with what was counted. */
+async function read(query: DaysQuery, viewer: AuthUser, now: Date) {
+    const { settings, clock, period, previous, team, everyone, users } = await asked(query, viewer, now);
+    const calendar = await calendarBack(now, daysBetween(previous?.from ?? period.from, clock.day) + 1);
     // Goals aren't shared: who changes one sees it at once.
     const [{ facts, at }, goals] = await Promise.all([sharedFacts(users, period, clock, settings.record.meetings), loadGoalBook(settings, calendar, period.to)]);
-    return { settings, clock, period, previous, everyone, calendar, users, facts: { ...facts, goals }, at };
+    return { settings, clock, period, previous, team, everyone, calendar, users, facts: { ...facts, goals }, at };
 }
 
 /** GET /api/pulse/team. */
 export async function teamWork(query: unknown, viewer: AuthUser, now = new Date()): Promise<PulseTeamWork> {
-    const parsed = teamQuerySchema.parse(query ?? {});
-    const { settings, clock, period, previous, everyone, calendar, users, facts, at } = await read(parsed, viewer, now);
-    await noteView(viewer, { screen: 'team', team: parsed.team ?? null, people: users.length, ...period });
+    const { settings, clock, period, previous, team, everyone, calendar, users, facts, at } = await read(teamQuerySchema.parse(query ?? {}), viewer, now);
+    await noteView(viewer, { screen: 'team', team, people: users.length, ...period });
     const today = clock.day;
     // Today isn't over: the day it is held against counts only up to this time of day.
     const until = period.to === today ? instantToZonedWallClock(now, clock.timeZone).slice(11, 16) : null;

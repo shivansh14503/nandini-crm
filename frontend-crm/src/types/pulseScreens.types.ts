@@ -139,7 +139,8 @@ export interface PulseNow {
 
 // ── One person's days ────────────────────────────────────────────────────────
 
-export type PulseMomentKind = 'change' | 'open' | 'email' | 'signin' | PulseBusyKind;
+/** `export`, `pdf`, `print` = something they took out of the CRM (`PulseTaken`). */
+export type PulseMomentKind = 'change' | 'open' | 'email' | 'signin' | 'export' | 'pdf' | 'print' | PulseBusyKind;
 
 /** One thing a person did. */
 export interface PulseMoment {
@@ -150,7 +151,7 @@ export interface PulseMoment {
     to: string | null;
     /** `Updated`, `Status changed`… for a change. */
     action: string | null;
-    /** What changed, or an email's subject; null when the viewer may not read it. */
+    /** What changed, an email's subject, or what a file was; null when the viewer may not read it. */
     text: string | null;
     record: PulseRecord | null;
 }
@@ -318,17 +319,26 @@ export interface PulseTeamWork {
 
 // ── CRM usage ────────────────────────────────────────────────────────────────
 
-/** How often somebody uses the CRM: on no day, on fewer than a quarter of the days, fewer than 60%, or more. */
-export type PulseUsageLevel = 'never' | 'hardly' | 'sometimes' | 'regularly';
+/**
+ * How much somebody uses the CRM, by their average active time on a working day (`PulseLevelLimits`). Inactive = they didn't
+ * use it on any of the days; who only signed in or changed something is low.
+ */
+export type PulseUsageLevel = 'high' | 'medium' | 'low' | 'inactive';
+
+/** From how many minutes a working day on somebody's use is high, and medium: a setting. */
+export interface PulseLevelLimits {
+    highMinutes: number;
+    mediumMinutes: number;
+}
 
 export interface PulseUsageRow {
     person: PulsePerson;
-    /** Null when it can't be told: on leave, the notice isn't accepted, or no day is over yet. */
+    /** Null when it can't be told: on leave, or no day is over yet. */
     level: PulseUsageLevel | null;
     /** The days they used the CRM (opened it, signed in or changed something), out of the working days they were there. */
     days: number;
     of: number;
-    /** Average active time on the days they were active. */
+    /** Average active time on those working days, the ones without any included: what the level goes by. */
     activeSeconds: number;
     /** Things they created, changed or deleted. */
     changes: number;
@@ -349,10 +359,94 @@ export interface PulseUsage {
     period: PulseDays;
     /** The first day Pulse recorded anything, when that is later than the period begins: nothing counts from before it. */
     since: string | null;
+    limits: PulseLevelLimits;
     /** Who uses it least first. */
     people: PulseUsageRow[];
     /** How many of the people who can open a module used it, the least used first; null while Pulse doesn't record pages (a setting). */
     modules: { module: string; people: number; of: number }[] | null;
+    teams: PulseTeam[];
+}
+
+// ── The overview ─────────────────────────────────────────────────────────────
+
+/** What was done in the CRM. Imports count in `imported` alone. Meetings count visits too. */
+export type PulseWorkKind = 'created' | 'changed' | 'imported' | 'followUps' | 'calls' | 'meetings' | 'emails';
+
+/** Everybody the viewer sees, together. */
+export interface PulseOverview {
+    asOf: string;
+    today: string;
+    /** Up to today. */
+    period: PulseDays;
+    /** As in `PulseUsage`. */
+    since: string | null;
+    limits: PulseLevelLimits;
+    /** How many there are, how many of them used the CRM (opened it, signed in or changed something), and how many are on leave. */
+    people: { total: number; used: number; onLeave: number };
+    /** All of their active time, and the average a person had on a working day. */
+    activeSeconds: number;
+    averageSeconds: number;
+    levels: Record<PulseUsageLevel, number>;
+    /** The working days, and the days off with something on them. */
+    days: { day: string; workday: boolean; activeSeconds: number; people: number }[];
+    /** What was done, the most first, and by how many people; without what Pulse leaves out (a setting). */
+    work: { kind: PulseWorkKind; count: number; people: number }[];
+    taken: PulseTakenCounts;
+    teams: PulseTeam[];
+}
+
+// ── Exports and prints ───────────────────────────────────────────────────────
+
+/** How something left the CRM: an exported file, the PDF of a record, or a page that was printed. */
+export type PulseTakenKind = 'export' | 'pdf' | 'print';
+export type PulseTakenCounts = Record<PulseTakenKind, number>;
+
+/** The same thing taken out again and again: the list of a module, a report, a PDF template. */
+export interface PulseTakenThing {
+    kind: PulseTakenKind;
+    module: string;
+    /** The report or the PDF template; null for a list or a page. */
+    name: string | null;
+}
+
+export interface PulseTakenPerson {
+    username: string;
+    name: string;
+    photoUrl: string | null;
+    /** False: they no longer sign in. */
+    active: boolean;
+}
+
+/** Something that left the CRM. */
+export interface PulseTaken extends PulseTakenThing {
+    id: string;
+    at: string;
+    person: PulseTakenPerson;
+    /** Whom they were signed in as. */
+    signedInAs: string | null;
+    /** How many records the file had; null for a PDF or a page. */
+    rows: number | null;
+    /** The record of a PDF or a printed page; null without one. */
+    record: PulseRecord | null;
+}
+
+export interface PulseExports {
+    asOf: string;
+    today: string;
+    /** Up to today. */
+    period: PulseDays;
+    /** How many of each kind, of the person and the thing asked for. */
+    counts: PulseTakenCounts;
+    /** Who took how much of the kind and the thing asked for, the most first. `rows` = records in their files. */
+    people: (PulseTakenPerson & PulseTakenCounts & { rows: number })[];
+    /** What was taken out most, of the kind and the person asked for, and by how many people. */
+    things: (PulseTakenThing & { count: number; people: number })[];
+    /** One page of those asked for, the newest first. */
+    taken: PulseTaken[];
+    /** How many were asked for in all. */
+    total: number;
+    /** Where the next page begins; null on the last. */
+    next: number | null;
     teams: PulseTeam[];
 }
 

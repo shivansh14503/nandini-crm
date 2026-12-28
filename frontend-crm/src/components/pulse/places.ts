@@ -11,10 +11,14 @@ const NAMES: Readonly<Record<string, string>> = {
     approvals: 'Approvals',
     pulse: 'Pulse',
     admin: 'Admin panel',
+    'audit-log': 'Audit Log',
     'email-templates': 'Email Templates',
     'booking-links': 'Booking links',
     search: 'Search',
     profile: 'My Profile',
 };
+
+/** Whether a part of the CRM has a name here: any other page is `other`. */
+export const isNamedPlace = (module: string): boolean => module in NAMES;
 
 export const placeName = (module: string): string => NAMES[module] ?? 'Elsewhere in the CRM';

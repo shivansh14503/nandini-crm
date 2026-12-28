@@ -6,9 +6,10 @@ import type { BusinessCalendar } from '../business-hours/businessTime.js';
 import { busyOf } from './pulse.busy.js';
 import { goalBook, noGoals } from './pulse.goals.js';
 import type { PulseUser } from './pulse.people.js';
+import { periodAsked } from './pulse.asked.js';
 import { defaultPulse } from './pulse.setting.js';
 import type { DayTotals } from './pulse.spans.js';
-import { byHourOf, cellOf, columnsOf, teamPeriod, teamQuerySchema, teamRows, teamTable, totalsUntil, workFigures, type TeamFacts } from './pulse.team.js';
+import { byHourOf, cellOf, columnsOf, teamQuerySchema, teamRows, teamTable, totalsUntil, workFigures, type TeamFacts } from './pulse.team.js';
 import type { WorkDay } from './pulse.work.js';
 
 const TZ = 'Asia/Kolkata';
@@ -25,8 +26,8 @@ const totals = (activeSeconds: number, hours: Record<string, number> = {}): DayT
 const work = (total: number, onTime: number, done = onTime): WorkDay => ({ total, onTime, done });
 const facts = (over: Partial<TeamFacts> = {}): TeamFacts => ({ totals: new Map(), work: new Map(), followUps: new Map(), emails: new Map(), calls: new Map(), meetings: new Map(), goals: noGoals, ...over });
 
-describe('teamPeriod', () => {
-    const of = (query: Parameters<typeof teamPeriod>[0]) => teamPeriod(query, TODAY, FIRST);
+describe('the days asked for', () => {
+    const of = (query: Parameters<typeof periodAsked>[0]) => periodAsked(query, TODAY, FIRST);
     it('stops at today and compares with as many days before', () => {
         assert.deepEqual(of({ period: 'last_7_days' }), { period: { from: '2026-12-18', to: TODAY }, previous: { from: '2026-12-11', to: '2026-12-17' } });
         assert.deepEqual(of({ period: 'this_week' }), { period: { from: '2026-12-21', to: TODAY }, previous: { from: '2026-12-14', to: '2026-12-17' } });

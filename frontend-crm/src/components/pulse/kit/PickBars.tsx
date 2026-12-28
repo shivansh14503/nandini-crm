@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import Link from 'next/link';
 import { Box } from '@mui/material';
 import { dash, ellipsis, HOVER, MORPH, plainButton, pressedSx, stillSx, tint, tnum } from '@/components/dashboards/kit/dash';
 
@@ -13,31 +14,31 @@ export interface PickBar {
     tip: string;
     /** Nothing to narrow the list to. */
     disabled?: boolean;
+    /** It opens another screen instead of narrowing a list. */
+    href?: string;
 }
 
 export interface PickBarsProps {
     rows: readonly PickBar[];
     /** The pressed one. */
-    value: string | null;
-    onChange: (key: string | null) => void;
+    value?: string | null;
+    onChange?: (key: string | null) => void;
 }
 
-/** Rows with a slim bar each; a press narrows the list beside them, and a second one takes that back. */
-export const PickBars = ({ rows, value, onChange }: PickBarsProps) => (
+/** Rows with a slim bar each; a press narrows the list beside them, and a second one takes that back. Or each opens a screen (`href`). */
+export const PickBars = ({ rows, value = null, onChange }: PickBarsProps) => (
     <Box component="ul" sx={{ listStyle: 'none', m: 0, p: '6px 8px 10px', display: 'flex', flexDirection: 'column', gap: '1px' }}>
-        {rows.map(({ key, mark, label, figure, share, tip, disabled = false }) => {
+        {rows.map(({ key, mark, label, figure, share, tip, disabled = false, href }) => {
             const on = key === value;
             return (
                 <li key={key}>
                     <Box
-                        component="button"
-                        type="button"
-                        aria-pressed={on}
-                        disabled={disabled}
+                        {...(href ? { component: Link, href } : { component: 'button', type: 'button', 'aria-pressed': on, disabled, onClick: () => onChange?.(on ? null : key) })}
                         data-tip={tip}
-                        onClick={() => onChange(on ? null : key)}
                         sx={{
                             ...plainButton,
+                            boxSizing: 'border-box',
+                            textDecoration: 'none',
                             position: 'relative',
                             display: 'flex',
                             alignItems: 'center',

@@ -11,24 +11,26 @@ import { PulseCard } from '../kit/PulseCard';
 import { RecordName } from '../kit/RecordName';
 import { clockOf, dayOf, lengthText, secondsBetween } from '../kit/time';
 import { placeName } from '../places';
-import { didText, MOMENT_LOOK } from './momentLook';
+import { didText, MOMENT_LOOK, recordOf } from './momentLook';
 
 const FIRST = 14;
 
-type Group = 'all' | 'changes' | 'opened' | 'contact';
+type Group = 'all' | 'changes' | 'opened' | 'contact' | 'taken';
 const GROUPS: readonly { key: Group; label: string; kinds: readonly PulseMoment['kind'][] | null }[] = [
     { key: 'all', label: 'Everything', kinds: null },
     { key: 'changes', label: 'Changes', kinds: ['change'] },
     { key: 'opened', label: 'Opened', kinds: ['open'] },
     { key: 'contact', label: 'Calls, meetings, emails', kinds: ['call', 'meeting', 'visit', 'email'] },
+    { key: 'taken', label: 'Exports and prints', kinds: ['export', 'pdf', 'print'] },
 ];
 
 function Moment({ moment }: { moment: PulseMoment }) {
-    const { kind, at, to, text, record } = moment;
+    const { kind, at, to, text } = moment;
+    const record = recordOf(moment);
     const { Icon, is } = MOMENT_LOOK[kind];
     const did = didText(moment);
     const seconds = to ? secondsBetween(at, to) : 0;
-    const more = [record && (is ?? (record.name ? placeName(record.module) : null)), seconds >= 60 ? lengthText(seconds) : seconds > 0 ? 'under a minute' : null, text].filter(Boolean).join(' · ');
+    const more = [record && (is ?? (record.name ? placeName(record.module) : null)), seconds >= 60 ? lengthText(seconds) : seconds > 0 ? 'under a minute' : null, kind === 'export' ? null : text].filter(Boolean).join(' · ');
     return (
         <Box component="li" sx={{ display: 'flex', alignItems: 'center', gap: '11px', px: '16px', py: '7px', borderTop: `1px solid ${dash.line}` }}>
             <Box component="time" dateTime={at} sx={{ width: 62, flexShrink: 0, fontSize: '0.75rem', color: dash.ink2, whiteSpace: 'nowrap', ...tnum }}>

@@ -8,6 +8,8 @@ export interface PulseSettings {
     record: { pages: boolean; meetings: boolean; businessHoursOnly: boolean; idleAfterMinutes: number };
     /** null = that rule is off. */
     attention: { notSignedInBy: string | null; idleMinutes: number | null; lateItems: number | null; onTimeBelow: number | null };
+    /** From how many minutes active on an average working day on use is high, and medium. */
+    levels: { highMinutes: number; mediumMinutes: number };
     summary: { enabled: boolean; time: string };
     access: { ownDay: boolean };
     keep: { detailDays: number };
@@ -18,6 +20,8 @@ export const IDLE_AFTER_CHOICES = [2, 5, 10, 15] as const;
 export const ATTENTION_IDLE_CHOICES = [10, 15, 20, 30, 45, 60] as const;
 export const ATTENTION_LATE_CHOICES = [1, 2, 3, 5, 10] as const;
 export const ATTENTION_ON_TIME_CHOICES = [50, 60, 70, 80, 90] as const;
+export const LEVEL_HIGH_CHOICES = [90, 120, 180, 240, 300, 360] as const;
+export const LEVEL_MEDIUM_CHOICES = [15, 30, 45, 60] as const;
 export const DETAIL_DAYS_CHOICES = [30, 60, 90, 180, 365] as const;
 export const LOCATION_EVERY_CHOICES = [1, 2, 5, 10, 15, 30, 60] as const;
 export const LOCATION_DAYS_CHOICES = [7, 30, 60, 90, 180] as const;
@@ -56,6 +60,9 @@ export interface PulseBeat {
     idleSeconds: number;
 }
 
+/** POST /api/pulse/print: the browser's Print window was opened. */
+export type PulsePrint = Pick<PulseBeat, 'page' | 'record'>;
+
 export interface PulseViewPerson {
     username: string;
     name: string;
@@ -70,7 +77,7 @@ export interface PulseViewEntry {
     /** The admin who was signed in as the viewer. */
     impersonatedBy: PulseViewPerson | null;
     /** `day` and `places` = one person's day; `ping` = asked where they are; `export` = the Team numbers as an Excel file. */
-    screen: 'now' | 'team' | 'usage' | 'neglected' | 'location' | 'day' | 'places' | 'ping' | 'export';
+    screen: 'overview' | 'now' | 'team' | 'usage' | 'exports' | 'neglected' | 'location' | 'day' | 'places' | 'ping' | 'export';
     person: PulseViewPerson | null;
     /** The manager it was narrowed to. */
     team: PulseViewPerson | null;

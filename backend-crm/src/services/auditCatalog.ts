@@ -161,10 +161,15 @@ export type AuditEntityType =
     | 'DuplicateDismissal'
     /**
      * Somebody looked at the activity of others in Pulse (CRM-711), id = the username whose day it was, `*` for a screen
-     * about several people: one VIEW per visit, `{ screen: 'now' | 'team' | 'usage' | 'neglected' | 'location' | 'day' | 'places', people?, team?, from?, to?, day?, name? }`;
+     * about several people: one VIEW per visit, `{ screen: 'overview' | 'now' | 'team' | 'usage' | 'exports' | 'neglected' | 'location' | 'day' | 'places', people?, team?, from?, to?, day?, name? }`;
      * and one `{ screen: 'ping', name }` each time somebody asks where that person is now (CRM-728).
      */
-    | 'PulseView';
+    | 'PulseView'
+    /**
+     * A page of the CRM printed with the browser's own Print command (Pulse, CRM-731), id = the part of the CRM it was:
+     * PRINT `{ module, recordId? }`. Filed under `changes.module`.
+     */
+    | 'PagePrint';
 
 export type AuditAction =
     | 'CREATE'
@@ -298,7 +303,9 @@ export type AuditAction =
      */
     | 'MERGED_INTO'
     /** Something was looked at that may not go unnoticed: the activity of others in Pulse (entity `PulseView`). SECURITY, INFO. */
-    | 'VIEW';
+    | 'VIEW'
+    /** The browser's Print window was opened on a page of the CRM (entity `PagePrint`). SECURITY, INFO. */
+    | 'PRINT';
 
 /** DATA = a CRM record changed; CONFIG = an admin setting changed; SECURITY = sign-ins and refused access. */
 export type AuditCategory = 'DATA' | 'CONFIG' | 'SECURITY';
@@ -372,6 +379,8 @@ const MODULE_BY_ENTITY: Record<AuditEntityType, string> = {
     // Filed under the module its records belong to (`changes.module`, moduleFor); this is the fallback.
     DuplicateDismissal: 'duplicates',
     PulseView: 'pulse',
+    // Filed under the module whose page it was (`changes.module`, moduleFor); this is the fallback.
+    PagePrint: 'pulse',
 };
 
 const CONFIG_ENTITIES: ReadonlySet<AuditEntityType> = new Set([
@@ -444,6 +453,7 @@ const SECURITY_ACTIONS: ReadonlySet<AuditAction> = new Set([
     'SECURITY_ALERT_RESOLVE',
     'VIRUS_FOUND',
     'VIEW',
+    'PRINT',
 ]);
 
 /** Actions whose `changes` are a `{ field: { from, to } }` diff. */
@@ -460,8 +470,8 @@ const asObject = (value: unknown): Record<string, unknown> | undefined =>
 
 export function moduleFor(entityType: AuditEntityType, changes?: unknown): string {
     // An import belongs to the module it filled (`leads`, `contacts` …), a mass update to the module it changed, a list
-    // export to the module it exported.
-    if (entityType === 'ListExport' || entityType === 'DuplicateDismissal') {
+    // export to the module it exported, a printed page to the module it was of.
+    if (entityType === 'ListExport' || entityType === 'DuplicateDismissal' || entityType === 'PagePrint') {
         const module = asObject(changes)?.module;
         if (typeof module === 'string' && module) return module;
     }
@@ -680,6 +690,8 @@ export function labelFromChanges(entityType: AuditEntityType, entityId: string, 
             return pick('title');
         case 'VirusScan':
             return pick('fileName') ?? entityId;
+        case 'PagePrint':
+            return `${moduleTitle(text(c.module) ?? entityId) ?? entityId} page`;
         case 'PulseView':
             return pick('name') ?? 'Several people';
         case 'RestoreDrill': {

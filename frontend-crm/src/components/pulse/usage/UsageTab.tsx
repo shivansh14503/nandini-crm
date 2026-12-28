@@ -10,7 +10,7 @@ import { FailNote, GhostCard } from '@/components/dashboards/kit/States';
 import { errorMessage } from '@/components/settings/form-customization/builderUi';
 import { usePulseUsage } from '@/hooks/queries/usePulse';
 import type { PulseMe } from '@/types/pulse.types';
-import type { PulseUsage } from '@/types/pulseScreens.types';
+import type { PulseUsage, PulseUsageLevel } from '@/types/pulseScreens.types';
 import { fmtShortDay } from '@/utils/formats';
 import { FilterTiles } from '../kit/FilterTiles';
 import { LevelMark } from '../kit/marks';
@@ -30,13 +30,15 @@ export interface UsageTabProps {
     me: PulseMe;
     team: string | null;
     period: TeamPeriodPick;
+    /** What the list opens narrowed to. */
+    level: PulseUsageLevel | null;
 }
 
 /** The list begins with this many: who uses the CRM least stands first, and the modules stay in reach under it on a phone. */
 const FIRST_ROWS = 25;
 
-/** Pulse › CRM usage (CRM-714): who hardly uses the CRM, and which modules nobody opens. */
-export function UsageTab({ tabs, me, team, period }: UsageTabProps) {
+/** Pulse › CRM usage (CRM-714): how much everybody uses the CRM, by their active time (CRM-729), and which modules nobody opens. */
+export function UsageTab({ tabs, me, team, period, level }: UsageTabProps) {
     const router = useRouter();
     const { data, isError, error, isPlaceholderData: stale, refetch } = usePulseUsage({ team, ...period }, me.enabled);
 
@@ -63,7 +65,7 @@ export function UsageTab({ tabs, me, team, period }: UsageTabProps) {
         >
             {isError && <FailNote onRetry={() => void refetch()}>{errorMessage(error, 'Couldn’t read how the CRM is used.')}</FailNote>}
             {data && !isError && data.people.length === 0 && <Box sx={{ ...surface, ...type.label, color: dash.muted, p: '22px 16px', textAlign: 'center' }}>Nobody reports to this manager.</Box>}
-            {data && !isError && data.people.length > 0 && <Usage data={data} stale={stale} back={pulseQuery('usage', team, period)} />}
+            {data && !isError && data.people.length > 0 && <Usage data={data} stale={stale} level={level} back={pulseQuery('usage', team, period)} />}
             {!data && !isError && (
                 <>
                     <GhostCard height={92} />
@@ -77,12 +79,11 @@ export function UsageTab({ tabs, me, team, period }: UsageTabProps) {
     );
 }
 
-function Usage({ data: { people, modules, period, since, today }, stale, back }: { data: PulseUsage; stale: boolean; back: string }) {
-    const levels = levelsOver(period, today);
+function Usage({ data, stale, level: opensWith, back }: { data: PulseUsage; stale: boolean; back: string } & Pick<UsageTabProps, 'level'>) {
+    const { people, modules, period, since, today } = data;
+    const levels = levelsOver(data);
     const phone = useMediaQuery(useTheme().breakpoints.down('md'));
-    const [picked, setFilter] = useState<UsageFilter | null>(null);
-    // One day has other levels than several: a tile that is gone filters nothing.
-    const filter = picked && 'level' in picked && !levels.some(({ key }) => key === picked.level) ? null : picked;
+    const [filter, setFilter] = useState<UsageFilter | null>(opensWith && { level: opensWith });
     const [all, setAll] = useState(false);
     const { list, bringBack } = useBackInView<HTMLDivElement>();
     const found = people.filter(isInUsage(filter));
@@ -111,7 +112,7 @@ function Usage({ data: { people, modules, period, since, today }, stale, back }:
                     }
                     sx={{ flex: '999 1 700px', maxWidth: '100%' }}
                 >
-                    {rows.length > 0 ? <List rows={rows} period={period} today={today} withModules={modules !== null} back={back} /> : <Box sx={{ ...type.label, color: dash.muted, p: '22px 16px', textAlign: 'center' }}>Nobody.</Box>}
+                    {rows.length > 0 ? <List rows={rows} levels={levels} oneDay={period.from === period.to} today={today} withModules={modules !== null} back={back} /> : <Box sx={{ ...type.label, color: dash.muted, p: '22px 16px', textAlign: 'center' }}>Nobody.</Box>}
                     {rows.length < found.length && (
                         <Box sx={{ display: 'flex', justifyContent: 'center', borderTop: `1px solid ${dash.line}`, pb: '4px' }}>
                             <MoreButton onClick={() => setAll(true)}>Show all {found.length}</MoreButton>

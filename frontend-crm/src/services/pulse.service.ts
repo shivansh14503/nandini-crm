@@ -1,8 +1,22 @@
 import type { ApiResponse } from '@/types/api.types';
 import type { LocationCheck, LocationDay, LocationRow, LocationScreen, LocationSignal } from '@/types/pulseLocation.types';
-import type { PulseBeat, PulseMe, PulseViewEntry } from '@/types/pulse.types';
+import type { PulseBeat, PulseMe, PulsePrint, PulseViewEntry } from '@/types/pulse.types';
 import type { GoalTargetInput } from '@/types/dashboard.types';
-import type { PulseDailyGoals, PulseDays, PulseGoalKey, PulseNeglected, PulseNeglectedKind, PulseNow, PulsePersonDay, PulseTeamWork, PulseUsage } from '@/types/pulseScreens.types';
+import type {
+    PulseDailyGoals,
+    PulseDays,
+    PulseExports,
+    PulseGoalKey,
+    PulseNeglected,
+    PulseNeglectedKind,
+    PulseNow,
+    PulseOverview,
+    PulsePersonDay,
+    PulseTakenKind,
+    PulseTakenThing,
+    PulseTeamWork,
+    PulseUsage,
+} from '@/types/pulseScreens.types';
 import { fetchBinary, parseContentDispositionFileName } from './binaryFetch';
 import { apiClient } from './apiClient';
 
@@ -23,6 +37,14 @@ export interface PulseNeglectedQuery {
     /** Whose; null = anybody's. */
     owner: string | null;
 }
+/** What the Exports and prints tab asks for. */
+export interface PulseExportsQuery extends PulseTeamQuery {
+    kind: PulseTakenKind | null;
+    /** Who took it; null = anybody. */
+    person: string | null;
+    /** The same thing only; null = anything. */
+    thing: PulseTakenThing | null;
+}
 /** Whose looking, and at whose day; null = anybody's. */
 export interface PulseViewsFilter {
     viewer: string | null;
@@ -42,6 +64,9 @@ export const pulseService = {
     async beat(beat: PulseBeat): Promise<{ recording: boolean }> {
         return (await apiClient.post<ApiResponse<{ recording: boolean }>>(`${BASE}/beat`, beat)).data;
     },
+    async print(print: PulsePrint): Promise<void> {
+        await apiClient.post(`${BASE}/print`, print);
+    },
     /** Who looked at whose activity, the newest first. */
     async views({ viewer, person }: PulseViewsFilter, cursor: string | null): Promise<PulseViewsPage> {
         const params = new URLSearchParams({ ...(viewer ? { viewer } : {}), ...(person ? { person } : {}), ...(cursor ? { cursor } : {}) });
@@ -50,6 +75,10 @@ export const pulseService = {
     /** `team` = a manager, for them and the people below them. */
     async now(team: string | null): Promise<PulseNow> {
         return (await apiClient.get<ApiResponse<PulseNow>>(`${BASE}/now${team ? `?team=${encodeURIComponent(team)}` : ''}`)).data;
+    },
+    /** Everybody on one page: how much the CRM was used over some days, what was done and what left it. */
+    async overview(query: PulseTeamQuery): Promise<PulseOverview> {
+        return (await apiClient.get<ApiResponse<PulseOverview>>(`${BASE}/overview?${teamParams(query)}`)).data;
     },
     /** What people got done over some days; `team` = a manager, for them and the people below them. */
     async team(query: PulseTeamQuery): Promise<PulseTeamWork> {
@@ -60,9 +89,19 @@ export const pulseService = {
         const res = await fetchBinary(`${BASE}/team/export?${teamParams(query)}&rows=${rows}`, { accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }, { timeoutMs: EXPORT_TIMEOUT_MS, timeoutMessage: 'The export took too long. Pick fewer days and try again.' });
         return { blob: await res.blob(), fileName: parseContentDispositionFileName(res.headers.get('Content-Disposition'), 'Pulse team.xlsx') };
     },
-    /** How often people use the CRM, and which modules nobody opens. */
+    /** How much people use the CRM, and which modules nobody opens. */
     async usage(query: PulseTeamQuery): Promise<PulseUsage> {
         return (await apiClient.get<ApiResponse<PulseUsage>>(`${BASE}/usage?${teamParams(query)}`)).data;
+    },
+    /** What people exported, made PDFs of and printed over some days, a page at a time. */
+    async exports({ kind, person, thing, ...query }: PulseExportsQuery, offset: number): Promise<PulseExports> {
+        const wanted = new URLSearchParams({
+            offset: String(offset),
+            ...(kind ? { kind } : {}),
+            ...(person ? { person } : {}),
+            ...(thing ? { thingKind: thing.kind, thingModule: thing.module, ...(thing.name === null ? {} : { thingName: thing.name }) } : {}),
+        });
+        return (await apiClient.get<ApiResponse<PulseExports>>(`${BASE}/exports?${teamParams(query)}&${wanted}`)).data;
     },
     /** Open leads and opportunities nothing has happened on for days, a page at a time. */
     async neglected({ team, days, kind, owner }: PulseNeglectedQuery, offset: number): Promise<PulseNeglected> {

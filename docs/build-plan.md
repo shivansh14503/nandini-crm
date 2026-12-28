@@ -1932,6 +1932,11 @@ Shivansh saw a Pulse screen in BizDarpan and asked for one here. Off until an ad
 - [x] One person's Pulse opens inside the Pulse page, and an address without a page says so with a 404 instead of the
       "Module Ready for Production" placeholder (CRM-733, 2026-12-28).
 - [x] Today and Yesterday in the period dropdowns of Team and CRM usage (CRM-732, 2026-12-28).
+- [x] CRM usage says high, medium, low or inactive by the time active on an average working day; the limits are settings
+      (CRM-729, 2026-12-28).
+- [x] Overview, the first tab: everybody on one page (CRM-730, 2026-12-28).
+- [x] Exports and prints: who took what out of the CRM; the browser's Print command is recorded from now on (CRM-731,
+      2026-12-28).
 
 ### Phase 34 — Combined discount policy (epic CRM-696, 2026-12-24)
 

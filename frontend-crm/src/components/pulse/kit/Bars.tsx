@@ -16,8 +16,9 @@ export const ModuleDot = ({ module }: { module: string }) => <Box component="spa
 
 export interface Bar {
     key: string;
-    /** Whose colour its dot has. */
-    module: string;
+    /** Before the label: a dot in the colour of its module, or something else. */
+    module?: string;
+    mark?: ReactNode;
     label: ReactNode;
     value: number;
 }
@@ -36,9 +37,9 @@ export function Bars({ rows, text, total, empty }: BarsProps) {
     const whole = Math.max(1, total ?? Math.max(...rows.map((row) => row.value)));
     return (
         <Box component="ul" sx={{ listStyle: 'none', m: 0, p: '8px 16px 14px', display: 'flex', flexDirection: 'column', gap: '5px' }}>
-            {rows.map(({ key, module, label, value }) => (
+            {rows.map(({ key, module, mark, label, value }) => (
                 <Box component="li" key={key} sx={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '9px', minHeight: 30, pb: '4px', fontSize: '0.8125rem', ...tnum }}>
-                    <ModuleDot module={module} />
+                    {mark ?? <ModuleDot module={module ?? ''} />}
                     <Box component="span" sx={{ flex: 1, color: dash.ink2, ...ellipsis }}>
                         {label}
                     </Box>
