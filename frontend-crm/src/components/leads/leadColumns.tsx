@@ -276,7 +276,7 @@ export function useLeadColumns(openRecord: (record: Lead) => void): DataTableCol
             {
                 // The lead's email list; the primary address (else the first) is shown.
                 id: 'emailAddress',
-                label: 'EMAIL',
+                label: 'EMAIL ADDRESS',
                 sortable: false,
                 minWidth: 190,
                 render: (l) => {
@@ -315,7 +315,7 @@ export function useLeadColumns(openRecord: (record: Lead) => void): DataTableCol
             },
             {
                 id: 'assignedTo',
-                label: 'USER',
+                label: 'ASSIGNED TO',
                 sortable: true,
                 minWidth: 130,
                 render: (l) => (

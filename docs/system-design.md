@@ -7907,3 +7907,21 @@ whom we know there. It is the first tab of the organization's record page, **360
 - **Where the cards stand.** From tablets up the timeline has the others beside it. From four cards on, two of them stand
   below (`placesOf` in `Customer360.tsx`): by year and not bought yet, or, for a role or customer without one of them, people
   with the other or with the serials. On a phone they follow each other: contracts and people before the timeline, the rest after.
+
+### 8.68 Modify Columns follows the form (CRM-734)
+
+A list's columns are the module's hand-built ones (`use<Module>Columns`) plus one for every other field of its form
+(`useFormFieldColumns`: built-in and custom, active and visible in the form; hidden until switched on). The same
+columns serve the related records tables.
+
+- **The form names the column.** A hand-built column that shows a form field (`fieldKey ?? id`) takes the field's label
+  and form tab, so a rename in the Form Builder shows in the table header and in Modify Columns. A repeated label gets
+  its section (Billing City). The `label` written in code is only what shows until the form configuration has loaded:
+  write the form's default label there. A column whose id isn't the field's key names it with `fieldKey` (Actual (Before
+  Tax): `subtotal` → `actualBeforeTax`), else the field gets a second column.
+- **Every column stays listed.** `buildColumnSections` (`DataTable/columnSections.ts`) puts each column in one section,
+  shown or not: its form tab, or **More Columns** when it is no form field (record number, dates, derived values).
+  Display Columns above them is the table's order of the shown ones. Before, a column shown by default was listed only
+  while it was shown, so unticking it took it out of the list until Reset.
+- Not form modules: Sub-opportunities list their own fixed fields (`virtualForms.ts`) as hidden columns, Documents the
+  Documentation fields of the opportunity.

@@ -139,7 +139,7 @@ export function useProductColumns(openRecord: (record: Product) => void, product
             },
             {
                 id: 'taxRate',
-                label: 'TAX',
+                label: 'TAX RATE',
                 sortable: true,
                 minWidth: 80,
                 render: (p) => {

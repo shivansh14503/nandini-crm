@@ -112,7 +112,7 @@ export function useReferralColumns(openRecord: (record: Referral) => void): Data
             {
                 id: 'email',
                 fieldKey: 'emailAddress',
-                label: 'EMAIL',
+                label: 'EMAIL ADDRESS',
                 sortable: false,
                 minWidth: 180,
                 render: (r) => {

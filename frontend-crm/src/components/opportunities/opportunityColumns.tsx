@@ -84,7 +84,7 @@ export function useOpportunityColumns(openRecord: (record: Opportunity) => void)
         () => [
             {
                 id: 'assignedTo',
-                label: 'USER',
+                label: 'ASSIGNED TO',
                 sortable: true,
                 minWidth: 120,
                 render: (o) => <Typography sx={plainCellSx}>{o.assignedTo || '-'}</Typography>,
@@ -224,6 +224,7 @@ export function useOpportunityColumns(openRecord: (record: Opportunity) => void)
             {
                 // Actual (Before Tax): Total Taxable Amount − Lump Sum Discount. The id stays `subtotal` for saved views.
                 id: 'subtotal',
+                fieldKey: 'actualBeforeTax',
                 label: 'ACTUAL (BEFORE TAX)',
                 sortable: true,
                 filter: { kind: 'number', label: 'Actual (Before Tax)', getValue: opportunityAmountBeforeTax },

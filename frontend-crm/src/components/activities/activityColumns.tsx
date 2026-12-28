@@ -112,7 +112,7 @@ export function useActivityColumns(
             {
                 id: 'followupType',
                 fieldKey: 'followupType',
-                label: 'TYPE',
+                label: 'FOLLOWUP TYPE',
                 sortable: true,
                 minWidth: 130,
                 render: (a) => <ActivityTypeChip type={a.followupType} />,
@@ -193,7 +193,7 @@ export function useActivityColumns(
             {
                 id: 'organizationName',
                 fieldKey: 'organizationName',
-                label: 'ORGANIZATION',
+                label: 'ORGANIZATION NAME',
                 sortable: true,
                 minWidth: 180,
                 render: (a) =>

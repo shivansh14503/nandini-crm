@@ -46,7 +46,7 @@ export function useDevelopmentProjectColumns(openRecord: (record: DevelopmentPro
             {
                 id: 'organizationName',
                 locked: true,
-                label: 'ORGANIZATION',
+                label: 'ORGANIZATION NAME',
                 sortable: true,
                 minWidth: 200,
                 render: (p) => (
@@ -87,7 +87,7 @@ export function useDevelopmentProjectColumns(openRecord: (record: DevelopmentPro
             },
             {
                 id: 'expectedCloseDate',
-                label: 'EXPECTED CLOSE',
+                label: 'EXPECTED CLOSE DATE',
                 sortable: true,
                 minWidth: 130,
                 render: (p) => <Typography sx={plainCellSx}>{fmtDayOrRaw(p.expectedCloseDate) || '-'}</Typography>,

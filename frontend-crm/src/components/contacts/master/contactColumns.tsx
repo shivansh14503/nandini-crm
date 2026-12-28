@@ -105,7 +105,7 @@ export function useContactColumns(openRecord: (record: Contact) => void): DataTa
             },
             {
                 id: 'designation',
-                label: 'JOB TITLE',
+                label: 'DESIGNATION',
                 sortable: true,
                 minWidth: 150,
                 render: (c) => <Typography sx={plainCellSx}>{c.designation || '-'}</Typography>,
@@ -154,7 +154,7 @@ export function useContactColumns(openRecord: (record: Contact) => void): DataTa
             {
                 id: 'email',
                 fieldKey: 'emailAddress',
-                label: 'EMAIL',
+                label: 'EMAIL ADDRESS',
                 sortable: false,
                 minWidth: 180,
                 render: (c) => {

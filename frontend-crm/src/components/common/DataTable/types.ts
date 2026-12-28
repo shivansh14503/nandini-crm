@@ -19,10 +19,10 @@ export interface DataTableColumn<T> {
     locked?: boolean;
     /**
      * Form field (FormFieldDefinition.fieldKey) this column already shows, when it differs from `id`. Keeps the
-     * column manager from adding a second column for the same field.
+     * column manager from adding a second column for the same field, which gives the column its label and form tab.
      */
     fieldKey?: string;
-    /** Column manager heading for columns generated from form fields (the form section label). */
+    /** Column manager heading: the form tab of a column that shows a form field. None = listed under More Columns. */
     group?: string;
     /** Place within the column manager: form tab first, then the field's position in the form. */
     groupOrder?: number;

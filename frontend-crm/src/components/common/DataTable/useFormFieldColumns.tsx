@@ -63,9 +63,10 @@ export function formatFieldCell(field: FormFieldDefinitionDto, value: unknown, c
 const LONG_TEXT_TYPES = new Set(['textarea']);
 
 /**
- * Columns for every field of the module's form (built-in and admin-created, as configured in the form builder)
- * that the hand-built `columns` don't already show. They start hidden; users switch them on from Modify
- * Columns. Hidden / archived / deleted form fields are left out.
+ * Links the table to the module's form (built-in and admin-created fields, as configured in the form builder): a
+ * hand-built column that shows a form field takes the field's label and form tab, and every field without a
+ * hand-built column gets one, which starts hidden (users switch it on from Modify Columns). Hidden / archived /
+ * deleted form fields get no column of their own.
  */
 export function useFormFieldColumns<T>(
     columns: DataTableColumn<T>[] | undefined,
@@ -89,14 +90,15 @@ export function useFormFieldColumns<T>(
         const formOrder = new Map(
             liveFields.map((f, i) => [f.fieldKey, (tabIndex.get(f.tabKey) ?? tabs.length) * 10_000 + i])
         );
-        const labels = distinctFieldLabels(liveFields, { reserved: columns.map((c) => c.label), skip: covered });
+        const fieldOf = (col: DataTableColumn<T>) => byKey.get(col.fieldKey ?? col.id);
+        const labels = distinctFieldLabels(liveFields, { reserved: columns.filter((c) => !fieldOf(c)).map((c) => c.label) });
+        const columnLabel = (field: FormFieldDefinitionDto) => (labels.get(field.fieldKey) ?? field.label).toUpperCase();
 
-        // Columns the table shows by default are the Basic Columns; a hand-built one that starts hidden goes under
-        // its form field's tab, like the generated ones.
+        // Same label as the form (a rename in the Form Builder shows here too) and listed under its form tab.
         const placed = columns.map((col) => {
-            const field = byKey.get(col.fieldKey ?? col.id);
-            if (col.group || !col.defaultHidden || !field) return col;
-            return { ...col, group: tabLabel(field), groupOrder: formOrder.get(field.fieldKey) };
+            const field = fieldOf(col);
+            if (!field) return col;
+            return { ...col, label: columnLabel(field), group: tabLabel(field), groupOrder: formOrder.get(field.fieldKey) };
         });
 
         const extra: DataTableColumn<T>[] = liveFields
@@ -107,7 +109,7 @@ export function useFormFieldColumns<T>(
                 return {
                     id: field.isSystem ? field.fieldKey : `${CUSTOM_FIELDS_KEY}.${field.fieldKey}`,
                     fieldKey: field.fieldKey,
-                    label: (labels.get(field.fieldKey) ?? field.label).toUpperCase(),
+                    label: columnLabel(field),
                     group: tabLabel(field),
                     groupOrder: formOrder.get(field.fieldKey),
                     defaultHidden: true,

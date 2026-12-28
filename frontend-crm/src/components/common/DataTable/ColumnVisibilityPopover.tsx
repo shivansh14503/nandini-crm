@@ -17,6 +17,7 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { buildColumnSections, OTHER_COLUMNS_LABEL, type ColumnSection } from './columnSections';
 import type { DataTableColumn } from './types';
 
 export interface ColumnVisibilityPopoverProps<T> {
@@ -61,52 +62,6 @@ const linkBtnSx = {
     color: 'var(--crm-text-blue-600)',
 } as const;
 
-/**
- * pinned: the frozen columns, in pin order (draggable).
- * order:  "Display Columns": every shown, unpinned column in table order (draggable; columns added from any section land here).
- * group:  one per form tab (plus "More Columns" for built-in columns hidden by default), listing all of its columns, shown or not, with its own
- *         Select all / Clear all.
- */
-type SectionKind = 'pinned' | 'order' | 'group';
-
-interface ColumnSection<T> {
-    key: string;
-    label: string;
-    kind: SectionKind;
-    columns: DataTableColumn<T>[];
-}
-
-const BASIC_LABEL = 'More Columns';
-
-function buildSections<T>(columns: DataTableColumn<T>[], visible: Set<string>, pinnedIds: readonly string[]): ColumnSection<T>[] {
-    const byId = new Map(columns.map((c) => [c.id, c]));
-    const pinnedSet = new Set(pinnedIds);
-    const pinned = pinnedIds.map((id) => byId.get(id)).filter((c): c is DataTableColumn<T> => Boolean(c));
-    const shown = columns.filter((c) => visible.has(c.id) && !pinnedSet.has(c.id));
-
-    const groups = new Map<string, ColumnSection<T>>();
-    // Built-in columns are already in "Display Columns"; only the ones hidden by default need a section to be added from.
-    groups.set('group:basic', {
-        key: 'group:basic',
-        label: BASIC_LABEL,
-        kind: 'group',
-        columns: columns.filter((c) => !c.group && c.defaultHidden),
-    });
-    // Form fields in the form's tab and field order.
-    const order = (c: DataTableColumn<T>) => c.groupOrder ?? Number.MAX_SAFE_INTEGER;
-    for (const c of columns.filter((col) => col.group).sort((a, b) => order(a) - order(b))) {
-        const key = `group:${c.group}`;
-        if (!groups.has(key)) groups.set(key, { key, label: c.group as string, kind: 'group', columns: [] });
-        groups.get(key)!.columns.push(c);
-    }
-
-    return [
-        { key: 'pinned', label: 'Pinned · fixed while scrolling', kind: 'pinned' as const, columns: pinned },
-        { key: 'order', label: 'Display Columns', kind: 'order' as const, columns: shown },
-        ...groups.values(),
-    ].filter((s) => s.columns.length > 0);
-}
-
 const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim();
 const NO_PINS: string[] = [];
 
@@ -145,13 +100,13 @@ export function ColumnVisibilityPopover<T>({
         if (pinning) listRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    const allSections = React.useMemo(() => buildSections(columns, visibleColumnIds, pinnedColumnIds), [columns, visibleColumnIds, pinnedColumnIds]);
+    const allSections = React.useMemo(() => buildColumnSections(columns, visibleColumnIds, pinnedColumnIds), [columns, visibleColumnIds, pinnedColumnIds]);
 
     const sections = React.useMemo(() => {
         const q = normalize(query);
         if (!q) return allSections;
         return allSections
-            .map((s) => ({ ...s, columns: s.columns.filter((c) => normalize(`${c.label} ${c.group ?? BASIC_LABEL}`).includes(q)) }))
+            .map((s) => ({ ...s, columns: s.columns.filter((c) => normalize(`${c.label} ${c.group ?? OTHER_COLUMNS_LABEL}`).includes(q)) }))
             .filter((s) => s.columns.length > 0);
     }, [allSections, query]);
 
@@ -317,7 +272,7 @@ export function ColumnVisibilityPopover<T>({
         );
     };
 
-    // In the table-order list, a tag names the form tab a column comes from (basic columns need none).
+    // In the table-order list, a tag names the form tab a column comes from (columns that aren't form fields have none).
     const tagOf = (section: ColumnSection<T>, column: DataTableColumn<T>) => (section.kind === 'order' ? column.group : undefined);
 
     const renderSection = (section: ColumnSection<T>) => {
