@@ -197,7 +197,8 @@ function titleCase(label: string): string {
 function columnFields<T>(module: FormModuleKey, columns: DataTableColumn<T>[], known: Set<string>): FilterFieldDef[] {
     const out: FilterFieldDef[] = [];
     for (const col of columns) {
-        const key = col.fieldKey ?? col.id;
+        // A column with its own filter keeps its id as the filter key (saved filters name it), whatever field it shows.
+        const key = col.filter ? col.id : (col.fieldKey ?? col.id);
         if (known.has(key) || col.filter === false) continue;
         const spec = col.filter as ColumnFilterSpec<T> | undefined;
         if (!spec) {

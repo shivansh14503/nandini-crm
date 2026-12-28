@@ -6,7 +6,7 @@ import ApartmentIcon from '@mui/icons-material/Apartment';
 import { RecordLink } from '@/components/common/RecordLink';
 import { documentNumberColumn, type DataTableColumn } from '@/components/common/DataTable';
 import { ROUTES } from '@/config/constants';
-import type { SubOpportunityListRow } from '@/types/subOpportunity.types';
+import type { SubOpportunityListRow, SubOpportunityTotals } from '@/types/subOpportunity.types';
 import { formatDateTime } from '@/utils/date';
 import { fmtDayOrRaw, fmtMoney } from '@/utils/formats';
 import type { CsvColumn } from '@/utils/csvExport';
@@ -16,6 +16,19 @@ import { SubOpportunityStatusChip } from './subOpportunityUi';
 /** The same cell styles as the Opportunities list (opportunityColumns), so both tables read alike. */
 const plainCellSx = { fontSize: '0.78rem', color: 'var(--crm-slate-700)' } as const;
 const linkCellSx = { fontSize: '0.8rem', fontWeight: 600 } as const;
+
+type AmountKey = Exclude<keyof SubOpportunityTotals, 'gstType' | 'roundOff'>;
+
+/** One of the Summary Breakdown's other totals (hidden until switched on), with paise: GST and Round Off need them. */
+const amountColumn = (id: AmountKey, label: string): DataTableColumn<SubOpportunityListRow> => ({
+    id,
+    label,
+    sortable: true,
+    defaultHidden: true,
+    align: 'right',
+    minWidth: 140,
+    render: (r) => <Typography sx={plainCellSx}>{fmtMoney(r[id] ?? 0)}</Typography>,
+});
 
 /**
  * The Sub-opportunities table's columns (CRM-560), styled like the Opportunities list's: the number as the shared
@@ -95,7 +108,7 @@ export function useSubOpportunityColumns(openRecord: (row: SubOpportunityListRow
             },
             {
                 id: 'assignedTo',
-                label: 'USER',
+                label: 'ASSIGNED TO',
                 minWidth: 120,
                 render: (r) => <Typography sx={plainCellSx}>{r.assignedTo || '-'}</Typography>,
             },
@@ -106,6 +119,30 @@ export function useSubOpportunityColumns(openRecord: (row: SubOpportunityListRow
                 minWidth: 170,
                 render: (r) => <Typography sx={plainCellSx}>{formatDateTime(r.createdAt) || '-'}</Typography>,
             },
+            // The rest of its fields (backend form-configs/virtualForms.ts), switched on from Modify Columns.
+            {
+                id: 'closedWonAt',
+                label: 'CLOSED WON ON',
+                sortable: true,
+                defaultHidden: true,
+                minWidth: 170,
+                render: (r) => <Typography sx={plainCellSx}>{formatDateTime(r.closedWonAt ?? undefined) || '-'}</Typography>,
+            },
+            {
+                id: 'closedWonBy',
+                label: 'CLOSED WON BY',
+                sortable: true,
+                defaultHidden: true,
+                minWidth: 140,
+                render: (r) => <Typography sx={plainCellSx}>{r.closedWonBy || '-'}</Typography>,
+            },
+            amountColumn('totalAmount', 'GROSS AMOUNT'),
+            amountColumn('totalDiscount', 'DISCOUNT'),
+            amountColumn('subtotal', 'TOTAL TAXABLE AMOUNT'),
+            amountColumn('lumpSumDiscount', 'LUMP SUM DISCOUNT'),
+            amountColumn('actualBeforeTax', 'ACTUAL (BEFORE TAX)'),
+            amountColumn('totalTax', 'GST'),
+            amountColumn('roundOffAmount', 'ROUND OFF'),
         ],
         [openRecord]
     );

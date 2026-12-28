@@ -60,7 +60,7 @@ export function useOrganizationColumns(openRecord: (record: ExtendedOrganization
             {
                 id: 'organizationName',
                 locked: true,
-                label: 'NAME',
+                label: 'ORGANIZATION NAME',
                 sortable: true,
                 minWidth: 240,
                 render: (org) => (
@@ -172,7 +172,7 @@ export function useOrganizationColumns(openRecord: (record: ExtendedOrganization
             },
             {
                 id: 'accountStatus',
-                label: 'STATUS',
+                label: 'ACCOUNT STATUS',
                 sortable: true,
                 minWidth: 110,
                 render: (org) => {
@@ -232,7 +232,7 @@ export function useOrganizationColumns(openRecord: (record: ExtendedOrganization
             },
             {
                 id: 'billingState',
-                label: 'BILLING STATE',
+                label: 'BILLING STATE / REGION',
                 sortable: true,
                 minWidth: 120,
                 render: (org) => (
@@ -254,14 +254,14 @@ export function useOrganizationColumns(openRecord: (record: ExtendedOrganization
             },
             {
                 id: 'numberOfEmployees',
-                label: 'NO. OF EMPLOYEES',
+                label: 'NUMBER OF EMPLOYEES',
                 sortable: true,
                 minWidth: 130,
                 render: (org) => <Typography sx={plainCellSx}>{org.numberOfEmployees || '-'}</Typography>,
             },
             {
                 id: 'annualTurnover',
-                label: 'TURNOVER',
+                label: 'ANNUAL TURNOVER',
                 sortable: true,
                 minWidth: 130,
                 render: (org) => (
@@ -272,7 +272,7 @@ export function useOrganizationColumns(openRecord: (record: ExtendedOrganization
             },
             {
                 id: 'assignedTo',
-                label: 'USER',
+                label: 'ASSIGNED TO (ACCOUNT EXECUTIVE)',
                 sortable: true,
                 minWidth: 130,
                 render: (org) => <Typography sx={plainCellSx}>{org.assignedTo || '-'}</Typography>,

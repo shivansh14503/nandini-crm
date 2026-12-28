@@ -90,7 +90,7 @@ export function useContractColumns(openRecord: (record: Contract) => void): Data
             },
             {
                 id: 'organizationName',
-                label: 'ORGANIZATION',
+                label: 'ORGANIZATION NAME',
                 sortable: true,
                 minWidth: 200,
                 render: (c) =>
@@ -134,14 +134,14 @@ export function useContractColumns(openRecord: (record: Contract) => void): Data
             },
             {
                 id: 'startDate',
-                label: 'START DATE',
+                label: 'CONTRACT START DATE',
                 sortable: true,
                 minWidth: 110,
                 render: (c) => <Typography sx={plainCellSx}>{formatContractDate(c.startDate) || '-'}</Typography>,
             },
             {
                 id: 'endDate',
-                label: 'END DATE',
+                label: 'CONTRACT END DATE',
                 sortable: true,
                 minWidth: 110,
                 render: (c) => <Typography sx={plainCellSx}>{formatContractDate(c.endDate) || '-'}</Typography>,
@@ -155,7 +155,7 @@ export function useContractColumns(openRecord: (record: Contract) => void): Data
             },
             {
                 id: 'renewalReminderDate',
-                label: 'RENEWAL REMINDER',
+                label: 'RENEWAL REMINDER DATE',
                 sortable: true,
                 minWidth: 170,
                 render: (c) => <Typography sx={plainCellSx}>{formatDateTime(c.renewalReminderDate) || '-'}</Typography>,

@@ -56,7 +56,7 @@ export function useTicketColumns(openRecord: (record: Ticket) => void): DataTabl
             {
                 id: 'ticketSubject',
                 locked: true,
-                label: 'SUBJECT',
+                label: 'TICKET SUBJECT',
                 sortable: true,
                 minWidth: 220,
                 render: (t) => (
@@ -74,7 +74,7 @@ export function useTicketColumns(openRecord: (record: Ticket) => void): DataTabl
             },
             {
                 id: 'organizationName',
-                label: 'ORGANIZATION',
+                label: 'ORGANIZATION NAME',
                 sortable: true,
                 minWidth: 200,
                 render: (t) =>
@@ -111,14 +111,14 @@ export function useTicketColumns(openRecord: (record: Ticket) => void): DataTabl
             },
             {
                 id: 'ticketPriority',
-                label: 'PRIORITY',
+                label: 'TICKET PRIORITY',
                 sortable: true,
                 minWidth: 100,
                 render: (t) => <TicketPriorityPill priority={t.ticketPriority} />,
             },
             {
                 id: 'ticketStatus',
-                label: 'STATUS',
+                label: 'TICKET STATUS',
                 sortable: true,
                 minWidth: 140,
                 render: (t) => <TicketStatusPill status={t.ticketStatus} />,

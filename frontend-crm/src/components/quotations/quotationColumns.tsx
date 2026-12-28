@@ -128,7 +128,7 @@ export function useQuotationColumns(openRecord: (record: Quotation) => void): Da
                 id: 'organizationName',
                 // Quotation Title is retired (CRM-105): with record numbers hidden, the organization tells quotes apart.
                 locked: !showNumber('quotation'),
-                label: 'ORGANIZATION',
+                label: 'ORGANIZATION NAME',
                 sortable: true,
                 minWidth: 180,
                 render: (row) => (
@@ -168,7 +168,7 @@ export function useQuotationColumns(openRecord: (record: Quotation) => void): Da
             },
             {
                 id: 'assignedTo',
-                label: 'USER',
+                label: 'ASSIGNED TO',
                 sortable: true,
                 minWidth: 120,
                 render: (row) => <Typography sx={plainCellSx}>{row.assignedTo || '-'}</Typography>,
