@@ -11,7 +11,8 @@ import { errorMessage, secondaryButtonSx } from '@/components/settings/form-cust
 import { useMasterData } from '@/hooks/queries/useMasterData';
 import { usePulseViews } from '@/hooks/queries/usePulse';
 import type { PulseViewEntry } from '@/types/pulse.types';
-import { businessWallClock, fmtCount } from '@/utils/formats';
+import { fmtCount } from '@/utils/formats';
+import { useBusinessToday } from '@/utils/userAvailability';
 import { PersonPill } from '../kit/pills';
 import { momentText } from '../kit/time';
 import { PulseFrame } from '../PulseFrame';
@@ -25,7 +26,7 @@ export function ViewLogTab({ tabs }: { tabs: readonly PulseTab[] }) {
     const { data, isPending, isError, error, isFetchingNextPage, hasNextPage, fetchNextPage, refetch } = usePulseViews({ viewer, person });
     const people = useMemo(() => users.map(({ username, name }) => ({ username, name: name || username })).sort((a, b) => a.name.localeCompare(b.name)), [users]);
     const entries = data?.pages.flatMap((page) => page.items) ?? [];
-    const today = (businessWallClock(new Date()) ?? '').slice(0, 10);
+    const today = useBusinessToday();
     return (
         <PulseFrame
             tabs={tabs}
