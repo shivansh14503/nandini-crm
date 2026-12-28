@@ -6,7 +6,7 @@ import { RecordName } from '../kit/RecordName';
 
 /** The last things people did, each with who and when. */
 export function LatestActivity({ events }: { events: readonly (PulseEvent & { person: PulsePerson })[] }) {
-    if (!events.length) return <Box sx={{ ...type.label, color: dash.muted, p: '14px 16px 16px' }}>Changes made today show here.</Box>;
+    if (!events.length) return <Box sx={{ ...type.label, color: dash.muted, p: '14px 16px 16px' }}>Nothing has been changed today yet.</Box>;
     return (
         <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
             {events.map(({ id, at, action, summary, record, person }) => (

@@ -1,23 +1,17 @@
 'use client';
 
-import { useState } from 'react';
-import type { SvgIconComponent } from '@mui/icons-material';
-import CallOutlinedIcon from '@mui/icons-material/CallOutlined';
-import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
-import EventOutlinedIcon from '@mui/icons-material/EventOutlined';
-import LoginIcon from '@mui/icons-material/Login';
-import MailOutlinedIcon from '@mui/icons-material/MailOutlined';
-import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
-import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
+import { Fragment, useState } from 'react';
 import { Box } from '@mui/material';
 import { MoreButton } from '@/components/dashboards/kit/Card';
 import { dash, ellipsis, tnum, type } from '@/components/dashboards/kit/dash';
-import type { PulseMoment } from '@/types/pulseScreens.types';
+import type { PulseMoment, PulsePersonDay } from '@/types/pulseScreens.types';
+import { fmtCount, fmtShortDay } from '@/utils/formats';
 import { ChoicePills } from '../kit/ChoicePills';
 import { PulseCard } from '../kit/PulseCard';
 import { RecordName } from '../kit/RecordName';
-import { clockOf, lengthText, secondsBetween } from '../kit/time';
+import { clockOf, dayOf, lengthText, secondsBetween } from '../kit/time';
 import { placeName } from '../places';
+import { didText, MOMENT_LOOK } from './momentLook';
 
 const FIRST = 14;
 
@@ -29,18 +23,10 @@ const GROUPS: readonly { key: Group; label: string; kinds: readonly PulseMoment[
     { key: 'contact', label: 'Calls, meetings, emails', kinds: ['call', 'meeting', 'visit', 'email'] },
 ];
 
-const LOOK: Record<PulseMoment['kind'], { Icon: SvgIconComponent; /** Before the record. */ verb: string; /** In place of its module. */ is?: string }> = {
-    change: { Icon: EditOutlinedIcon, verb: 'Changed' },
-    open: { Icon: VisibilityOutlinedIcon, verb: 'Opened' },
-    call: { Icon: CallOutlinedIcon, verb: '', is: 'Call' },
-    meeting: { Icon: EventOutlinedIcon, verb: '', is: 'Meeting' },
-    visit: { Icon: PlaceOutlinedIcon, verb: '', is: 'Visit' },
-    email: { Icon: MailOutlinedIcon, verb: 'Emailed' },
-    signin: { Icon: LoginIcon, verb: 'Signed in' },
-};
-
-function Moment({ moment: { kind, at, to, action, text, record } }: { moment: PulseMoment }) {
-    const { Icon, verb, is } = LOOK[kind];
+function Moment({ moment }: { moment: PulseMoment }) {
+    const { kind, at, to, text, record } = moment;
+    const { Icon, is } = MOMENT_LOOK[kind];
+    const did = didText(moment);
     const seconds = to ? secondsBetween(at, to) : 0;
     const more = [record && (is ?? (record.name ? placeName(record.module) : null)), seconds >= 60 ? lengthText(seconds) : seconds > 0 ? 'under a minute' : null, text].filter(Boolean).join(' · ');
     return (
@@ -53,9 +39,9 @@ function Moment({ moment: { kind, at, to, action, text, record } }: { moment: Pu
             </Box>
             <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Box sx={{ display: 'flex', gap: '4px', fontSize: '0.84rem', color: dash.ink2, minWidth: 0 }}>
-                    {(action || verb) && (
+                    {did && (
                         <Box component="span" sx={{ flexShrink: 0 }}>
-                            {kind === 'email' && !record ? 'Sent an email' : (action ?? verb)}
+                            {did}
                         </Box>
                     )}
                     {record && <RecordName record={record} />}
@@ -70,8 +56,9 @@ function Moment({ moment: { kind, at, to, action, text, record } }: { moment: Pu
     );
 }
 
-/** Everything a person did on a day, the newest first. */
-export function DayFeed({ moments, own, stale }: { moments: readonly PulseMoment[]; own: boolean; stale: boolean }) {
+/** Everything a person did, the newest first, under a heading a day when there are several. */
+export function DayFeed({ data: { moments, momentsTotal, period, today }, own, stale }: { data: Pick<PulsePersonDay, 'moments' | 'momentsTotal' | 'period' | 'today'>; own: boolean; stale: boolean }) {
+    const single = period.from === period.to;
     const [group, setGroup] = useState<Group>('all');
     const [all, setAll] = useState(false);
     const kinds = GROUPS.find((one) => one.key === group)!.kinds;
@@ -80,16 +67,27 @@ export function DayFeed({ moments, own, stale }: { moments: readonly PulseMoment
     return (
         <PulseCard
             title={own ? 'What you did' : 'What they did'}
+            hint={moments.length < momentsTotal ? `The newest ${fmtCount(moments.length)} of ${fmtCount(momentsTotal)}. Pick fewer days to see the others.` : 'Everything done in the CRM, the newest first.'}
             stale={stale}
             aside={<ChoicePills label="Show" choices={GROUPS} value={group} onChange={setGroup} />}
         >
             {rows.length === 0 ? (
-                <Box sx={{ ...type.label, color: dash.muted, p: '22px 16px', textAlign: 'center' }}>Nothing on this day.</Box>
+                <Box sx={{ ...type.label, color: dash.muted, p: '22px 16px', textAlign: 'center' }}>{single ? 'Nothing on this day.' : 'Nothing on these days.'}</Box>
             ) : (
                 <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, mt: '-1px' }}>
-                    {shown.map((moment) => (
-                        <Moment key={moment.id} moment={moment} />
-                    ))}
+                    {shown.map((moment, i) => {
+                        const day = single ? null : dayOf(moment.at);
+                        return (
+                            <Fragment key={moment.id}>
+                                {day && (i === 0 || dayOf(shown[i - 1].at) !== day) && (
+                                    <Box component="li" sx={{ px: '16px', py: '6px', borderTop: `1px solid ${dash.line}`, backgroundColor: dash.soft, fontSize: '0.75rem', fontWeight: 600, color: dash.ink2 }}>
+                                        {day === today ? 'Today' : fmtShortDay(day, { weekday: true })}
+                                    </Box>
+                                )}
+                                <Moment moment={moment} />
+                            </Fragment>
+                        );
+                    })}
                 </Box>
             )}
             {rows.length > shown.length && (

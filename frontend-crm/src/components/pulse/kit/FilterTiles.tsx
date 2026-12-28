@@ -34,7 +34,7 @@ export const FilterTiles = <Key extends string>({ tiles, value, onChange, sx }: 
                         component="button"
                         type="button"
                         aria-pressed={on}
-                        data-tip={tip}
+                        data-tip={`${tip}\n${on ? 'Press again to show all' : 'Press to show only these'}`}
                         onClick={() => onChange(on ? null : key)}
                         sx={{
                             ...plainButton,

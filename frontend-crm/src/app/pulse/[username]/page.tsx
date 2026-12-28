@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { PendingPage } from '@/components/layout/PendingPage';
 import { PersonDayPage } from '@/components/pulse/person/PersonDayPage';
+import { personDaysOf } from '@/components/pulse/tabs';
 import { useAuth } from '@/context/AuthContext';
 import { useRequireAuth } from '@/hooks/useRequireAuth';
 
@@ -17,10 +18,10 @@ function SignedInPersonDay() {
 
     if (loading) return pending;
     if (!user) return null;
-    return <PersonDayPage key={username} username={username} date={params.get('date')} back={params.get('back')} />;
+    return <PersonDayPage key={username} username={username} days={personDaysOf(params)} back={params.get('back')} />;
 }
 
-/** /pulse/<username> (CRM-689): one person's day; `?date=` another day than today. */
+/** /pulse/<username> (CRM-689): what one person did today, on `?date=`, or over `?from=&to=`. */
 export default function Page() {
     return (
         <Suspense fallback={pending}>

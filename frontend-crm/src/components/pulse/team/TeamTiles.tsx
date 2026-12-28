@@ -19,15 +19,15 @@ interface ChangeProps {
     judged?: boolean;
 }
 
-/** How a figure changed against the days before: `▲ 7% vs 264`. */
+/** How a figure changed against the days before: `▲ 7%, was 264`. */
 function Change({ text, by, was, judged = true }: ChangeProps) {
     if (text === null) return <>was {was}</>;
     return (
         <>
             <Box component="span" sx={{ fontWeight: 600, color: by === 0 || !judged ? dash.ink2 : by > 0 ? dash.goodText : dash.badText }}>
-                {by === 0 ? 'same' : `${by > 0 ? '▲' : '▼'} ${text}`}
-            </Box>{' '}
-            vs {was}
+                {by === 0 ? 'no change' : `${by > 0 ? '▲' : '▼'} ${text}`}
+            </Box>
+            {by !== 0 && `, was ${was}`}
         </>
     );
 }
@@ -44,29 +44,29 @@ export function TeamTiles({ data: { total, before, period, previous, today }, st
         <Box sx={{ ...surface, overflow: 'hidden', ...staleSx(stale) }}>
             <Box sx={{ ...figureTilesSx, borderRight: 0 }}>
                 <FigureTile
-                    label="On time"
+                    label="Done on time"
                     value={total.onTime === null ? '–' : `${total.onTime}%`}
-                    note={total.onTime !== null && before && before.onTime !== null && <Change text={plural(Math.abs(total.onTime - before.onTime), 'pt')} by={total.onTime - before.onTime} was={`${before.onTime}%`} />}
-                    tip={`Follow-ups, tasks, calls, meetings and tickets done by their date\nOf those due before today${against}`}
+                    note={total.onTime !== null && before && before.onTime !== null && <Change text={plural(Math.abs(total.onTime - before.onTime), 'point')} by={total.onTime - before.onTime} was={`${before.onTime}%`} />}
+                    tip={`Share of the work due before today that was done by its date\nCounted: follow-ups, tasks, calls, meetings and tickets${against}`}
                 />
                 {goals && (
                     <FigureTile
-                        label="Daily goals"
+                        label="Daily goals reached"
                         value={`${goals.share}%`}
-                        note={before?.goals && <Change text={plural(Math.abs(goals.share - before.goals.share), 'pt')} by={goals.share - before.goals.share} was={`${before.goals.share}%`} />}
+                        note={before?.goals && <Change text={plural(Math.abs(goals.share - before.goals.share), 'point')} by={goals.share - before.goals.share} was={`${before.goals.share}%`} />}
                         tip={`${goalLines(goals)}\nOn the working days before today${previous ? `\nCompared with ${daysText(previous, today)}` : ''}`}
                     />
                 )}
-                <FigureTile label="Follow-ups" value={total.followUps} note={count(total.followUps, before?.followUps)} tip={`Done on leads and opportunities${against}`} />
+                <FigureTile label="Follow-ups" value={total.followUps} note={count(total.followUps, before?.followUps)} tip={`Follow-ups made on leads and opportunities${against}`} />
                 {total.calls !== null && total.meetings !== null && (
                     <FigureTile label="Calls and meetings" value={total.calls + total.meetings} note={count(total.calls + total.meetings, before && (before.calls ?? 0) + (before.meetings ?? 0))} tip={`${total.calls} calls, ${total.meetings} meetings and visits${against}`} />
                 )}
-                <FigureTile label="Emails" value={total.emails} note={count(total.emails, before?.emails)} tip={`Sent from the CRM or logged from a mailbox${against}`} />
+                <FigureTile label="Emails sent" value={total.emails} note={count(total.emails, before?.emails)} tip={`Emails sent from the CRM or a connected mailbox${against}`} />
                 <FigureTile
-                    label="Active a day"
+                    label="Active time a day"
                     value={lengthText(total.activeSeconds)}
                     note={before && before.activeSeconds > 0 && <Change text={lengthText(Math.abs(minutes) * 60)} by={minutes} was={lengthText(before.activeSeconds)} judged={false} />}
-                    tip={`Average in the CRM on the days a person was active${against}`}
+                    tip={`Average time a person used the CRM, on the days they were in it${against}`}
                 />
             </Box>
         </Box>

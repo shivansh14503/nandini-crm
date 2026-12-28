@@ -20,7 +20,8 @@ export interface RangeCalendarProps {
     from: string;
     to: string;
     today: string;
-    /** The last day that can be picked; null = any. */
+    /** The first and the last day that can be picked; null = any. */
+    min?: string | null;
     max: string | null;
     onChange: (from: string, to: string) => void;
 }
@@ -29,7 +30,7 @@ export interface RangeCalendarProps {
  * One month to pick a first and a last day from. A day before the first moves the first; until the last is picked, the
  * band follows the pointer or the focus. Arrow keys move by a day or a week, Page Up / Down by a month.
  */
-export function RangeCalendar({ from, to, today, max, onChange }: RangeCalendarProps) {
+export function RangeCalendar({ from, to, today, min = null, max, onChange }: RangeCalendarProps) {
     const grid = useRef<HTMLDivElement>(null);
     const [month, setMonth] = useState(() => monthOf([to || from || today, max ?? ''].filter(Boolean).sort()[0]));
     const [over, setOver] = useState('');
@@ -38,8 +39,9 @@ export function RangeCalendar({ from, to, today, max, onChange }: RangeCalendarP
     const days = Array.from({ length: 42 }, (_, i) => shiftDay(month, i - lead));
     const end = to || (from && over > from ? over : '');
     const inMonth = (day: string) => day.slice(0, 7) === month.slice(0, 7);
+    const off = (day: string) => (max !== null && day > max) || (min !== null && day < min);
     /** The day the Tab key lands on: one that can be picked. */
-    const first = [to, from, today].find((day) => inMonth(day) && !(max && day > max)) ?? month;
+    const first = [to, from, today].find((day) => inMonth(day) && !off(day)) ?? (min !== null && inMonth(min) ? min : month);
 
     const pick = (day: string) => (!from || to || day < from ? onChange(day, '') : onChange(from, day));
     const move = (event: KeyboardEvent<HTMLElement>) => {
@@ -49,7 +51,7 @@ export function RangeCalendar({ from, to, today, max, onChange }: RangeCalendarP
         if (!day || (by === undefined && months === undefined)) return;
         event.preventDefault();
         const next = by !== undefined ? shiftDay(day, by) : moveMonth(monthOf(day), months!).slice(0, 8) + (Number(day.slice(8)) > 28 ? '28' : day.slice(8));
-        const to = max && next > max ? max : next;
+        const to = max && next > max ? max : min && next < min ? min : next;
         flushSync(() => setMonth(monthOf(to)));
         grid.current?.querySelector<HTMLElement>(`[data-day="${to}"]`)?.focus();
     };
@@ -58,7 +60,7 @@ export function RangeCalendar({ from, to, today, max, onChange }: RangeCalendarP
     return (
         <Box sx={{ userSelect: 'none', width: '100%', maxWidth: 296 }} onPointerLeave={() => setOver('')}>
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: '6px' }}>
-                <IconButton aria-label="Previous month" onClick={() => setMonth(moveMonth(month, -1))} sx={arrow}>
+                <IconButton aria-label="Previous month" disabled={min !== null && month <= min} onClick={() => setMonth(moveMonth(month, -1))} sx={arrow}>
                     <ChevronLeftIcon sx={{ fontSize: 20 }} />
                 </IconButton>
                 <Box aria-live="polite" sx={{ ...type.body, fontWeight: 600 }}>
@@ -100,7 +102,7 @@ export function RangeCalendar({ from, to, today, max, onChange }: RangeCalendarP
                                 component="button"
                                 type="button"
                                 data-day={day}
-                                disabled={max !== null && day > max}
+                                disabled={off(day)}
                                 tabIndex={day === first ? 0 : -1}
                                 aria-pressed={start || day === to}
                                 aria-label={fmtLongDay(day)}

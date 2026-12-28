@@ -62,7 +62,7 @@ export function UsageTab({ tabs, me, team, period }: UsageTabProps) {
             }
         >
             {isError && <FailNote onRetry={() => void refetch()}>{errorMessage(error, 'Couldn’t read how the CRM is used.')}</FailNote>}
-            {data && !isError && data.people.length === 0 && <Box sx={{ ...surface, ...type.label, color: dash.muted, p: '22px 16px', textAlign: 'center' }}>Nobody reports to them.</Box>}
+            {data && !isError && data.people.length === 0 && <Box sx={{ ...surface, ...type.label, color: dash.muted, p: '22px 16px', textAlign: 'center' }}>Nobody reports to this manager.</Box>}
             {data && !isError && data.people.length > 0 && <Usage data={data} stale={stale} back={pulseQuery('usage', team, period)} />}
             {!data && !isError && (
                 <>
@@ -98,6 +98,7 @@ function Usage({ data: { people, modules, since, today }, stale, back }: { data:
             <Box ref={list} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: { xs: '12px', md: '14px' }, scrollMarginTop: '90px' }}>
                 <PulseCard
                     title="People"
+                    hint="Who uses the CRM least comes first."
                     stale={stale}
                     aside={
                         <>
@@ -115,7 +116,7 @@ function Usage({ data: { people, modules, since, today }, stale, back }: { data:
                     )}
                 </PulseCard>
                 {modules && (
-                    <PulseCard title="Modules" stale={stale} sx={{ flex: '1 1 300px', maxWidth: '100%' }}>
+                    <PulseCard title="Modules" hint="Of the people who can open each module, how many did. Press one to see who didn’t." stale={stale} sx={{ flex: '1 1 300px', maxWidth: '100%' }}>
                         <ModuleUse modules={modules} value={filter && 'module' in filter ? filter.module : null} onChange={onModule} />
                     </PulseCard>
                 )}

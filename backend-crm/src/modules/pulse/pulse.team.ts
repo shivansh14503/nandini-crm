@@ -13,13 +13,14 @@ import { noteListExport } from '../security-alerts/securityAlert.signals.js';
 import { assertMayExport, assertSeesPeople, sightOf } from './pulse.access.js';
 import { busyCounts } from './pulse.busy.js';
 import { activeUntil } from './pulse.day.js';
+import { assertDaysKept, daysOf, firstDayKept } from './pulse.days.js';
 import { emailsBetween } from './pulse.emails.js';
 import { goalsTogether, loadGoalBook, noGoals, reachedOn, type GoalBook } from './pulse.goals.js';
 import { totalsBetween } from './pulse.history.js';
 import { calendarBack } from './pulse.now.js';
 import { inTeam, peopleOf, teamsOf, type PulseUser } from './pulse.people.js';
 import { lastReminders } from './pulse.remind.js';
-import { loadPulse, TOTALS_KEPT_DAYS, type PulseSettings } from './pulse.setting.js';
+import { loadPulse, type PulseSettings } from './pulse.setting.js';
 import type { DayTotals } from './pulse.spans.js';
 import { noteView } from './pulse.views.js';
 import type { PulseCell, PulseDays, PulseTeamRow, PulseTeamWork, PulseWork } from './pulse.types.js';
@@ -30,8 +31,6 @@ import { followUpCounts, onTimeShare, workOf, type DayCount, type PersonWork } f
  * and the hours and modules their time went to. The database only counts; the figures are worked out by pure functions.
  */
 
-/** The longest period: its numbers are counted from the records themselves. */
-export const TEAM_MAX_DAYS = 92;
 /** From more days than this on, a column is a week. */
 const DAY_COLUMNS = 14;
 /** Active for less in an hour is no work in that hour. */
@@ -50,21 +49,15 @@ export const teamExportSchema = teamQuerySchema.and(z.object({ rows: z.enum(['pe
 
 const lower = (name: string) => name.trim().toLowerCase();
 const weekdayOf = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
-export const daysOf = ({ from, to }: PulseDays): string[] => Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => addDays(from, i));
 
 // ── The period ───────────────────────────────────────────────────────────────
-
-/** The first day something is still kept of. */
-export const firstDayKept = ({ keep }: Pick<PulseSettings, 'keep'>, today: string): string => addDays(today, -Math.max(TOTALS_KEPT_DAYS, keep.detailDays));
 
 /** The days asked for, as far as they are over, and those they are compared with as far as something is kept of them. Pure. */
 export function teamPeriod({ period, from, to }: Pick<TeamQuery, 'period' | 'from' | 'to'>, today: string, firstDay: string): { period: PeriodRange; previous: PeriodRange | null } {
     // None of the periods goes by the financial year.
     const { range, previous } = resolvePeriod({ preset: period, from, to }, today, 1)!;
-    if (range.from > today) throw HttpError.badRequest('These days are still to come.');
-    if (range.from < firstDay) throw HttpError.badRequest('Nothing is kept from so long ago.');
     const days = { from: range.from, to: range.to < today ? range.to : today };
-    if (daysBetween(days.from, days.to) >= TEAM_MAX_DAYS) throw HttpError.badRequest(`Pick at most ${TEAM_MAX_DAYS} days.`);
+    assertDaysKept(days, firstDay, today);
     if (!previous) return { period: days, previous: null };
     // The viewer's own dates may reach past today: as many days before as there have been.
     const before = period === 'custom' ? { from: addDays(days.from, -(daysBetween(days.from, days.to) + 1)), to: addDays(days.from, -1) } : previous;

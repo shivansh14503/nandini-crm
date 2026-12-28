@@ -27,7 +27,7 @@ export function RemindButton({ name, remindedAt, sending, onRemind, sx }: Remind
         );
     }
     return (
-        <RowButton Icon={SendOutlinedIcon} label={`Remind ${name}`} tip="Sends them a notification in the CRM" disabled={sending} onClick={onRemind} sx={sx}>
+        <RowButton Icon={SendOutlinedIcon} label={`Remind ${name}`} tip={'Remind them\nSends a notification in the CRM about the work that is late or due'} disabled={sending} onClick={onRemind} sx={sx}>
             Remind
         </RowButton>
     );

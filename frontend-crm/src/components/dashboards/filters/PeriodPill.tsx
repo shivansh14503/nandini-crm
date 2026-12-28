@@ -119,30 +119,33 @@ export function PeriodPill({ value, opensOn, today, max, onChange }: PeriodPillP
 export interface CustomRangeProps {
     initial: { from: string; to: string } | null;
     today: string;
-    /** The last day that can be picked; null = any. */
+    /** The first and the last day that can be picked; null = any. */
+    min?: string | null;
     max: string | null;
+    /** A first day alone will do: just that day. */
+    oneDay?: boolean;
     /** The most days it can have; left out = any number. */
     most?: number;
     onApply: (from: string, to: string) => void;
 }
 
 /** Two days picked in a calendar, taken over with Apply. */
-export function CustomRange({ initial, today, max, most = Infinity, onApply }: CustomRangeProps) {
+export function CustomRange({ initial, today, min = null, max, oneDay = false, most = Infinity, onApply }: CustomRangeProps) {
     const [range, setRange] = useState(initial ?? { from: '', to: '' });
     const { from, to } = range;
     const limit = most < Infinity ? `${most} days at most` : '';
-    const days = from && to ? daysApart(from, to) + 1 : 0;
+    const days = from && to ? daysApart(from, to) + 1 : from && oneDay ? 1 : 0;
     // From the first day on, only days it can still end on.
     const last = limit && from && !to ? [shiftDay(from, most - 1), max ?? ''].filter(Boolean).sort()[0] : max;
     return (
         <Box role="dialog" aria-label="Custom range" sx={{ width: '100%', maxWidth: 296, mx: 'auto' }}>
-            <RangeCalendar from={from} to={to} today={today} max={last} onChange={(nextFrom, nextTo) => setRange({ from: nextFrom, to: nextTo })} />
+            <RangeCalendar from={from} to={to} today={today} min={min} max={last} onChange={(nextFrom, nextTo) => setRange({ from: nextFrom, to: nextTo })} />
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mt: '12px', pt: '12px', borderTop: `1px solid ${dash.line}` }}>
                 <Box aria-live="polite" sx={{ ...type.label, minWidth: 0 }}>
                     {from ? (
                         <>
-                            <Box sx={{ fontWeight: 600, color: dash.ink }}>{to ? daysText({ from, to }, today) : `${daysText({ from, to: from }, today)} – …`}</Box>
-                            <Box sx={type.small}>{!to ? ['Last day?', limit].filter(Boolean).join(' ') : days > most ? limit : plural(days, 'day')}</Box>
+                            <Box sx={{ fontWeight: 600, color: dash.ink }}>{to || oneDay ? daysText({ from, to: to || from }, today) : `${daysText({ from, to: from }, today)} – …`}</Box>
+                            <Box sx={type.small}>{!to ? [oneDay ? 'or pick a last day too' : 'Last day?', limit].filter(Boolean).join(oneDay ? ', ' : ' ') : days > most ? limit : plural(days, 'day')}</Box>
                         </>
                     ) : (
                         <>
@@ -151,7 +154,7 @@ export function CustomRange({ initial, today, max, most = Infinity, onApply }: C
                         </>
                     )}
                 </Box>
-                <Button variant="contained" disabled={!days || days > most} onClick={() => onApply(from, to)} sx={{ ...primaryButtonSx, flexShrink: 0 }}>
+                <Button variant="contained" disabled={!days || days > most} onClick={() => onApply(from, to || from)} sx={{ ...primaryButtonSx, flexShrink: 0 }}>
                     Apply
                 </Button>
             </Box>

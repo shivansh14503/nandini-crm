@@ -46,7 +46,7 @@ export function Bars({ rows, text, total, empty }: BarsProps) {
                         {text(value)}
                     </Box>
                     {total !== undefined && (
-                        <Box component="span" sx={{ width: 36, textAlign: 'right', fontSize: '0.75rem', color: dash.muted }}>
+                        <Box component="span" data-tip="Share of all active time" sx={{ width: 36, textAlign: 'right', fontSize: '0.75rem', color: dash.muted }}>
                             {shareText(value, whole)}
                         </Box>
                     )}

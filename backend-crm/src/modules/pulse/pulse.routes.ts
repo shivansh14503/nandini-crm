@@ -35,7 +35,8 @@ import { pulseViews } from './pulse.views.js';
  *                          at most 92), and which modules nobody opens
  *   GET  /neglected?team=&days=&kind=&owner=&offset=  → PulseNeglected: their open leads and opportunities nothing has
  *                          happened on for `days` (14 by default), the longest first, 50 at a time
- *   GET  /people/:username/day?date=  → PulsePersonDay: one person's day (today by default); also my own, while the setting
+ *   GET  /people/:username/day?date=  → PulsePersonDay: one person's day (today by default), or with `?from=&to=` at most
+ *                          92 days of theirs added up and each along its hours; also my own, while the setting
  *                          `access.ownDay` allows it
  *   GET  /goals          → PulseDailyGoals: the people whose daily goals I set, with the goals they have (403 for who sets
  *                          nobody's)

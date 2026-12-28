@@ -12,7 +12,7 @@ const hourText = (hour: number) => fmtTime(`${String(hour).padStart(2, '0')}:00`
 export function ActiveByHour({ byHour: { hours, days }, stale }: Pick<PulseTeamWork, 'byHour'> & { stale: boolean }) {
     const most = Math.max(1, ...days.flatMap((day) => day.people.map((people) => people ?? 0)));
     return (
-        <PulseCard title="People active, by hour" stale={stale}>
+        <PulseCard title="Busiest hours" hint="How many people were using the CRM in each hour, on average. Darker means more people." stale={stale}>
             {days.length === 0 ? (
                 <Box sx={{ ...type.label, color: dash.muted, p: '22px 16px', textAlign: 'center' }}>Nobody was active.</Box>
             ) : (

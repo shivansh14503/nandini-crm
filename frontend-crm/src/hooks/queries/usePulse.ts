@@ -2,7 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { useAuth } from '@/context/AuthContext';
 import { pulseService, type PulseNeglectedQuery, type PulseTeamQuery, type PulseViewsFilter } from '@/services/pulse.service';
 import type { GoalTargetInput } from '@/types/dashboard.types';
-import type { PulseGoalKey, PulseNeglected, PulseNow, PulsePersonDay, PulseTeamWork } from '@/types/pulseScreens.types';
+import type { PulseDays, PulseGoalKey, PulseNeglected, PulseNow, PulsePersonDay, PulseTeamWork } from '@/types/pulseScreens.types';
 import { saveBlob } from '@/utils/csvExport';
 
 export const pulseKeys = {
@@ -37,16 +37,17 @@ export const NOW_REFRESH_MS = 30_000;
 export const usePulseNow = (team: string | null, enabled: boolean) =>
     useQuery({ queryKey: [...pulseKeys.now, team], queryFn: () => pulseService.now(team), enabled, refetchInterval: NOW_REFRESH_MS, refetchIntervalInBackground: false, refetchOnWindowFocus: true, placeholderData: keepPreviousData });
 
-/** Today goes on: the open day reads itself again. */
+/** Today goes on: a page with it reads itself again. */
 const DAY_REFRESH_MS = 60_000;
 
-/** One person's day; `date` null = today. The day before stays in view while another of the same person is read. */
-export const usePulseDay = (username: string, date: string | null, enabled = true) =>
+/** What one person did on a day or several; `days` null = today. The days before stay in view while others of the same person are read. */
+export const usePulseDay = (username: string, days: PulseDays | null, enabled = true) =>
     useQuery({
-        queryKey: [...pulseKeys.day, username, date],
-        queryFn: () => pulseService.day(username, date),
+        queryKey: [...pulseKeys.day, username, days],
+        queryFn: () => pulseService.day(username, days),
         enabled,
-        refetchInterval: date === null ? DAY_REFRESH_MS : false,
+        // Only days with today among them say what goes on now.
+        refetchInterval: ({ state }) => (state.data?.now ? DAY_REFRESH_MS : false),
         refetchIntervalInBackground: false,
         placeholderData: (before, query) => (query?.queryKey[2] === username ? before : undefined),
     });

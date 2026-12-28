@@ -347,7 +347,7 @@ export function SecurityAlertDrawer({ id, userNames, onClose, onOpenEntry, onSho
                         <Section title="What happened">
                             <AlertFacts alert={alert} userNames={userNames} />
                             {alert.rule === 'many_records' && user && pulse.data?.enabled && pulse.data.sees === 'everyone' && (
-                                <Button component={Link} href={personHref(user, { date: alert.details.day })} target="_blank" variant="outlined" size="small" sx={{ ...secondaryButtonSx, minHeight: 36, mt: 1.25 }}>
+                                <Button component={Link} href={personHref(user, { days: alert.details.day ? { from: alert.details.day, to: alert.details.day } : null })} target="_blank" variant="outlined" size="small" sx={{ ...secondaryButtonSx, minHeight: 36, mt: 1.25 }}>
                                     Open their day in Pulse
                                 </Button>
                             )}

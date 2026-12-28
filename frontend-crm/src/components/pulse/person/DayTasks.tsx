@@ -28,7 +28,7 @@ export function DayTasks({ tasks, today, stale, remind }: DayTasksProps) {
     const [all, setAll] = useState(false);
     const shown = all || tasks.length <= FIRST + 1 ? tasks : tasks.slice(0, FIRST);
     return (
-        <PulseCard title="Still to do" stale={stale}>
+        <PulseCard title="Still to do" hint="Not done yet: what is late first, then what is due today." stale={stale}>
             {tasks.length === 0 && <Box sx={{ ...type.label, color: dash.muted, p: '16px' }}>Nothing left for today.</Box>}
             <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
                 {shown.map(({ record, type: kind, due, at, late, remindedAt }, i) => {

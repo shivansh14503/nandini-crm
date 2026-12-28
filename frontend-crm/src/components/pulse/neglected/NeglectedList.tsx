@@ -80,8 +80,8 @@ export function NeglectedTable({ rows, today, back, ...remind }: NeglectedListPr
                         <Head>Stage</Head>
                         {worth && <Head sx={{ textAlign: 'right' }}>Value</Head>}
                         <Head>Owner</Head>
-                        <Head tip={'The last change, activity, email or quotation\nOr the follow-up that was missed, when that is later'}>Nothing since</Head>
-                        <Head>Follow-up</Head>
+                        <Head tip={'Days since the last change, activity, email or quotation\nOr since the follow-up that was missed, when that is later'}>Untouched for</Head>
+                        <Head tip={'Missed: the last follow-up’s day went by and nothing came after it\nNone planned: no next step was ever set'}>Follow-up</Head>
                         <Head sx={{ pr: '16px' }}>
                             <Box component="span" sx={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)' }}>
                                 Reminder

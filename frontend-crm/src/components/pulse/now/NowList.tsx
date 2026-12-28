@@ -105,8 +105,8 @@ const Cell = ({ children, sx }: { children?: ReactNode; sx?: Sx }) => (
         {children}
     </Box>
 );
-const Head = ({ children, sx }: { children: ReactNode; sx?: Sx }) => (
-    <Box role="columnheader" sx={{ minWidth: 0, ...sx }}>
+const Head = ({ children, tip, sx }: { children: ReactNode; tip?: string; sx?: Sx }) => (
+    <Box role="columnheader" data-tip={tip} sx={{ minWidth: 0, ...sx }}>
         {children}
     </Box>
 );
@@ -120,16 +120,24 @@ export function NowTable({ data, rows, back, ...remind }: NowListProps) {
             <Box role="table" aria-label="Everyone today" sx={{ minWidth: withGoals ? 1020 : 980, fontSize: '0.8125rem' }}>
                 <Box role="row" sx={{ ...rowSx, gridTemplateColumns, minHeight: 30, ...type.small, color: dash.ink2 }}>
                     <Head>Person</Head>
-                    <Head>Now</Head>
+                    <Head tip="What they have open at this moment, and for how long">Doing now</Head>
                     <Head>
                         <Box component="span" sx={srOnly}>
                             The day
                         </Box>
                         <HourAxis hours={data.hours} />
                     </Head>
-                    <Head sx={{ textAlign: 'right' }}>Active</Head>
-                    {withGoals && <Head sx={{ textAlign: 'right' }}>Goals</Head>}
-                    <Head sx={{ textAlign: 'right' }}>Due today</Head>
+                    <Head tip={'Active time today\nHow long they used the CRM: clicking, typing or scrolling'} sx={{ textAlign: 'right' }}>
+                        Active
+                    </Head>
+                    {withGoals && (
+                        <Head tip={'Today’s goals\nHow much of their goals for calls, meetings and follow-ups is done'} sx={{ textAlign: 'right' }}>
+                            Goals
+                        </Head>
+                    )}
+                    <Head tip={'Done of what is due today\nFollow-ups, tasks, calls, meetings and tickets\nLate: not done, and past its date'} sx={{ textAlign: 'right' }}>
+                        Due today
+                    </Head>
                     <Head>
                         <Box component="span" sx={srOnly}>
                             Remind
@@ -154,7 +162,7 @@ export function NowTable({ data, rows, back, ...remind }: NowListProps) {
                         <Cell>
                             <DayStrip {...stripOf(row, data)} bleed={12} />
                         </Cell>
-                        <Cell sx={{ textAlign: 'right', whiteSpace: 'nowrap', color: row.activeSeconds ? dash.ink2 : dash.muted, ...tnum }}>{row.activeSeconds ? lengthText(row.activeSeconds) : '–'}</Cell>
+                        <Cell sx={{ textAlign: 'right', whiteSpace: 'nowrap', color: row.activeSeconds ? dash.ink2 : dash.muted, ...tnum }}>{lengthText(row.activeSeconds)}</Cell>
                         {withGoals && (
                             <Cell sx={{ textAlign: 'right' }}>
                                 <GoalShare row={row} />
