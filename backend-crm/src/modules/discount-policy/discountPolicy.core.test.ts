@@ -53,6 +53,18 @@ describe('what an approval process reads of the policy (CRM-696)', () => {
         ]);
     });
 
+    it('keeps the same as figures, for the table of the approval popup (CRM-736)', () => {
+        const found = breaches({ productsOver: [GOLD], actualBenefit: 23_000, overBy: 3_000, lumpSumDiscount: 6_000 }).discountPolicyBreach;
+        assert.deepEqual(found?.over.map((o) => o.reason), found?.reasons);
+        assert.deepEqual(
+            found?.over.map(({ kind, productName, asked, permissible, overBy, askedPercent, permissiblePercent, parts }) => [kind, productName, asked, permissible, overBy, askedPercent, permissiblePercent, parts]),
+            [
+                ['product', 'Gold', 12_500.5, 10_000, 2_500.5, 12.5, 10, null],
+                ['combined', '', 23_000, 20_000, 3_000, null, null, { productDiscount: 13_000, commission: 4_000, lumpSumDiscount: 6_000 }],
+            ],
+        );
+    });
+
     it('gives the general field both checks, and other figures when one changes', () => {
         const both = breaches({ productsOver: [GOLD], overBy: 1, actualBenefit: 20_001 });
         assert.equal(both.discountPolicyBreach?.reasons.length, 2);

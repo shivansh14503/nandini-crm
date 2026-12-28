@@ -23,9 +23,9 @@ import { adminRoleNames } from '../roles/roleRegistry.js';
 import { hasAdminArea, isFullAdmin } from '../shared/accessControl.js';
 import { acquireLocks, runInTransaction } from '../shared/transactions.js';
 import { APPROVALS_ENTITY_MODULE, APPROVAL_USER, isApprovalModule, MAX_STEP_APPROVERS, MODULE_HOLDS, SWEEP_BATCH, type ApprovalModule, type HoldAction, type RequestStatus, type TaskSource, type TaskStatus } from './approval.constants.js';
-import { DISCOUNT_BREACH_FIELDS, isDiscountBreachField, type DiscountBreaches } from '../discount-policy/discountPolicy.core.js';
+import { DISCOUNT_BREACH_FIELDS, isDiscountBreachField, type DiscountBreaches, type DiscountOver } from '../discount-policy/discountPolicy.core.js';
 import { dealDiscountBreaches } from '../discount-policy/discountPolicy.service.js';
-import { approvalRecord, fingerprintOf, gateState, heldText, matchedReasons, parseHolds, statusOfGate, stepOutcome, withPolicyReasons, type ApprovalProcessDef, type ApprovalStep, type GateState } from './approval.core.js';
+import { approvalRecord, fingerprintOf, gateState, heldText, matchedReasons, mayRecall, parseHolds, policyFigures, statusOfGate, stepOutcome, withPolicyReasons, type ApprovalProcessDef, type ApprovalStep, type GateState } from './approval.core.js';
 import { setApprovalStatus, syncApprovalStatus } from './approval.status.js';
 import { openKeyOf } from './approval.lock.js';
 import { activeProcesses, approvalConditionFields, parseSteps, toProcessDef, type ApprovalProcessRow } from './approval.processes.js';
@@ -105,6 +105,8 @@ interface Assessment {
     /** The values the process reads, as an approval would cover them. */
     fingerprint: string;
     reasons: string[];
+    /** The reasons that are discounts over the policy, as figures. */
+    discounts: DiscountOver[];
     /** The newest request of this process for the record. */
     last: ApprovalRequest | null;
 }
@@ -144,7 +146,7 @@ async function assess(module: ApprovalModule, entityId: string | null, raw: Reco
         const fingerprint = coveredValues(process, read);
         const last = entityId ? await prisma.approvalRequest.findFirst({ where: { module, entityId, processId: process.id }, orderBy: { submittedAt: 'desc' } }) : null;
         const state = gateState(true, fingerprint, last ? { status: last.status as RequestStatus, fingerprint: last.fingerprint } : null);
-        return { process, state, fingerprint, reasons, last };
+        return { process, state, fingerprint, reasons, discounts: policyFigures(process.conditions, read.breaches), last };
     }
     return null;
 }
@@ -162,7 +164,7 @@ async function standingOf(module: ApprovalModule, entityId: string, sendBy: stri
     const raw = module === 'opportunities' && stored.salesStage === APPROVAL_PENDING_STAGE ? asClosedWon(stored) : stored;
     const found = await assess(module, entityId, raw, processes, personBehind(raw, sendBy));
     if (!found) return OPEN(true);
-    const { process, state, reasons, fingerprint, last } = found;
+    const { process, state, reasons, discounts, fingerprint, last } = found;
     // Asked about only by the save that closes it as won (CRM-684): until then it needs nothing.
     if (module === 'opportunities' && state === 'needed') return OPEN(true);
     if (!sendBy || state === 'open' || state === 'pending') return { enabled: true, state, request: state === 'needed' ? null : last, process, reasons };
@@ -174,6 +176,7 @@ async function standingOf(module: ApprovalModule, entityId: string, sendBy: stri
         label: recordLabel(WORKFLOW_MODULE_INFO[module], entityId, raw),
         fingerprint,
         reasons,
+        discounts,
         submitter: sendBy,
     });
     const made: GateState = request.status === 'approved' ? 'open' : request.status === 'pending' || request.status === 'rejected' ? request.status : state;
@@ -360,6 +363,7 @@ interface NewRequest {
     label: string;
     fingerprint: string;
     reasons: string[];
+    discounts: DiscountOver[];
     submitter: string;
     /** Set when the caller's save put a deal at Approval Pending: the stage it goes back to (CRM-682). */
     returnStage?: string | null;
@@ -384,6 +388,7 @@ async function openRequest(tx: TransactionClient, input: NewRequest, notices: No
             stepStartedAt: now,
             fingerprint: input.fingerprint,
             reasonsJson: JSON.stringify(input.reasons),
+            discountsJson: input.discounts.length > 0 ? JSON.stringify(input.discounts) : null,
             returnStage: input.returnStage ?? null,
             submittedBy: input.submitter,
             submittedAt: now,
@@ -461,7 +466,7 @@ export async function closingHold(entityId: string | null, deal: Record<string, 
     if (processes.length === 0) return null;
     const found = await assess('opportunities', entityId, deal, processes, personBehind(deal));
     if (!found || found.state === 'open' || !found.process.holds.includes('closedWon')) return null;
-    const { process, state, reasons, fingerprint } = found;
+    const { process, state, reasons, discounts, fingerprint } = found;
     if (before) {
         const was = await assess('opportunities', entityId, before, processes, personBehind(before));
         if (was?.process.id === process.id && was.fingerprint === fingerprint) return null;
@@ -473,7 +478,7 @@ export async function closingHold(entityId: string | null, deal: Record<string, 
             const notices: NotificationInput[] = [];
             const covered = coveredValues(process, await readable('opportunities', won, new Date()));
             const label = recordLabel(WORKFLOW_MODULE_INFO.opportunities, won.id, won);
-            const request = await openRequest(tx, { process, module: 'opportunities', entityId: won.id, label, fingerprint: covered, reasons: note ? [note, ...reasons] : reasons, submitter, returnStage }, notices);
+            const request = await openRequest(tx, { process, module: 'opportunities', entityId: won.id, label, fingerprint: covered, reasons: note ? [note, ...reasons] : reasons, discounts, submitter, returnStage }, notices);
             return { waiting: request.status === 'pending', finish: () => settle(request, notices) };
         },
     };
@@ -521,7 +526,7 @@ export async function decideRequest(id: string, user: AuthUser, approve: boolean
     return result;
 }
 
-/** The requester (or an Automation admin, and then the requester is told) takes the request back: the record can be changed again. */
+/** The requester (or an Automation admin who isn't asked to approve it, and then the requester is told) takes the request back: the record can be changed again. */
 export async function recallRequest(id: string, user: AuthUser, comment: string | null): Promise<ApprovalRequest> {
     const notices: NotificationInput[] = [];
     const recalled = await runInTransaction(async (tx) => {
@@ -529,7 +534,9 @@ export async function recallRequest(id: string, user: AuthUser, comment: string 
         const request = await tx.approvalRequest.findUnique({ where: { id } });
         if (!request) throw HttpError.notFound('Approval request not found');
         if (request.status !== 'pending') throw alreadyClosed(request.status);
-        if (!same(request.submittedBy, user.username) && !hasAdminArea(user, 'automation')) throw HttpError.forbidden('Only the person who asked for the approval can recall it.');
+        const tasks = await tx.approvalTask.findMany({ where: { requestId: id }, select: { approver: true } });
+        const reader = { username: user.username, automationAdmin: hasAdminArea(user, 'automation') };
+        if (!mayRecall(reader, request.submittedBy, tasks.map((t) => t.approver))) throw HttpError.forbidden('Only the person who asked for the approval can recall it.');
         const closed = await closeRequest(tx, request, 'recalled', user.username, comment);
         const notice = decisionNotice(closed, user.username, await nameOf(tx, user.username));
         if (notice) notices.push(notice);

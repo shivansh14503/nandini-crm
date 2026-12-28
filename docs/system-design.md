@@ -6711,7 +6711,8 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   comment says so ("Every step was skipped: nobody could be asked to approve it"). An escalated person stands in for
   the people still waiting: their approval passes the step in either mode, and while they wait they don't hold an
   `all` step the others approved (`stepOutcome`). Approvers decide from the Approvals page (`/approvals`, opened by the bell and its email); a rejection
-  needs a comment. The requester or an Automation admin can recall. An approver needs no access to the record: the
+  needs a comment. The requester can recall, and so can an Automation admin who isn't one of the request's approvers: an
+  approver approves or rejects (`mayRecall`, CRM-736). An approver needs no access to the record: the
   request carries its label and the conditions that held.
 - **Reminders and escalation.** Job `approvals` on the `crm-events` queue (scheduler `approval-reminders`, every 15
   minutes): a step that waited the reminder span reminds the people still asked, again after each span (`remindedAt` is
@@ -6735,6 +6736,11 @@ Admin › Automation › Approvals lets an admin say which records need someone'
   drawer (`EntityDetailDrawer`, by `auditEntity`) and record page: where the record stands, the steps, Approve / Reject
   / Recall and "Send for approval" (not on an opportunity), and what is held (`holds` of `GET …/record`). The banner asks for a record's
   standing only while approvals are on. The Filter dialog of every approval module lists Approval Status.
+- **A request on screen (CRM-736).** The popup (`ApprovalRequestDialog`: `/approvals`, notifications, the dashboard, the
+  admin's log) and the banner's details share `ApprovalRequestPanes`: who asked and why on the left (`ApprovalReasons`: how
+  much it is over the discount policy, and a table of asked for / permissible / over by from the request's `discounts`,
+  kept in `discountsJson` when it is made; other reasons as a list), who can approve and the reader's decision in a panel
+  on the right (`ApprovalPeople`, `ApprovalDecision`), below on phones, tablets and in a drawer.
 
 ### 8.44 Discount policy (CRM-696; first built as SAL-03, CRM-424)
 

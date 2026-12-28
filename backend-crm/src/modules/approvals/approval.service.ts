@@ -5,11 +5,12 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import type { ConditionField } from '../conditions/core/conditions.js';
 import { CLOSED_WON_STAGE } from '../opportunities/opportunity.closedWon.js';
+import type { DiscountOver } from '../discount-policy/discountPolicy.core.js';
 import { WORKFLOW_MODULE_INFO, WORKFLOW_RUNTIME } from '../workflows/workflow.modules.js';
 import { canAccessRecord, hasAdminArea } from '../shared/accessControl.js';
 import { canEditRecord, VIEW_ONLY_RECORD_MESSAGE, type EditableRow } from '../shared/recordEditAccess.js';
 import { APPROVAL_USER, type ApprovalModule, type HoldAction, type RequestStatus, type TaskSource, type TaskStatus } from './approval.constants.js';
-import { describeStep, type GateState } from './approval.core.js';
+import { describeStep, mayRecall, type GateState } from './approval.core.js';
 import { approvalStanding, holdsOf } from './approval.engine.js';
 import { approvalConditionFields, parseSteps } from './approval.processes.js';
 import { loadApprovals } from './approval.setting.js';
@@ -56,6 +57,8 @@ export interface ApprovalRequestDto {
     steps: ApprovalStepDto[];
     /** The entry conditions that held. */
     reasons: string[];
+    /** The reasons that are discounts over the policy, as figures (CRM-736); empty for a request made before they were kept. */
+    discounts: DiscountOver[];
     submittedBy: string;
     submittedByName: string;
     submittedAt: string;
@@ -64,7 +67,7 @@ export interface ApprovalRequestDto {
     closeComment: string | null;
     /** The reader is asked to decide the current step. */
     canDecide: boolean;
-    /** The reader may take the request back (its requester, or an Automation admin). */
+    /** The reader may take the request back (its requester, or an Automation admin who isn't one of its approvers). */
     canRecall: boolean;
 }
 
@@ -102,6 +105,16 @@ function parseList(json: string): string[] {
     try {
         const raw = JSON.parse(json) as unknown;
         return Array.isArray(raw) ? raw.map(String) : [];
+    } catch {
+        return [];
+    }
+}
+
+function parseDiscounts(json: string | null): DiscountOver[] {
+    if (!json) return [];
+    try {
+        const raw = JSON.parse(json) as unknown;
+        return Array.isArray(raw) ? (raw as DiscountOver[]) : [];
     } catch {
         return [];
     }
@@ -176,6 +189,7 @@ function toRequestDto(request: RequestWithTasks, names: Names, user: AuthUser): 
         step: request.step,
         steps,
         reasons: parseList(request.reasonsJson),
+        discounts: parseDiscounts(request.discountsJson),
         submittedBy: request.submittedBy,
         submittedByName: name(request.submittedBy),
         submittedAt: request.submittedAt.toISOString(),
@@ -183,7 +197,7 @@ function toRequestDto(request: RequestWithTasks, names: Names, user: AuthUser): 
         closedByName: request.closedBy ? name(request.closedBy) : null,
         closeComment: request.closeComment,
         canDecide: pending && request.tasks.some((t) => t.step === request.step && t.status === 'waiting' && same(t.approver, user.username)),
-        canRecall: pending && (same(request.submittedBy, user.username) || hasAdminArea(user, 'automation')),
+        canRecall: pending && mayRecall({ username: user.username, automationAdmin: hasAdminArea(user, 'automation') }, request.submittedBy, request.tasks.map((t) => t.approver)),
     };
 }
 

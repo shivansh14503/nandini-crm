@@ -2372,6 +2372,7 @@ record's. Audited on `ApprovalProcess` (module `approvals`).
 | `remindedAt`, `escalatedAt` | DATETIME2 NULL | The sweep's claims for the current step |
 | `fingerprint` | NVARCHAR(MAX) | JSON of the values the entry conditions read; the same values need no second approval |
 | `reasonsJson` | NVARCHAR(MAX) | The entry conditions that held, as sentences |
+| `discountsJson` | NVARCHAR(MAX) NULL | The reasons that are discounts over the policy, as figures (`DiscountOver[]`, api-plan §2.27); null = none, or a request made before migration `20270506090000_approval_discounts` (CRM-736) |
 | `submittedBy`, `submittedAt`, `closedAt`, `closedBy`, `closeComment` | | `closedBy` = `approval` when the engine ended it |
 | `returnStage` | NVARCHAR(50) NULL | Opportunities: the Sales Stage a won deal goes back to unless it is approved; null when the request moved no stage. Migration `20270421090000_approval_pending_stage` (CRM-682), which also adds the system Sales Stage option Approval Pending |
 
