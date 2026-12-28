@@ -5,6 +5,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { ENV } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { auditService } from '../services/audit.service.js';
+import type { ApprovalNeed } from '../modules/approvals/approval.core.js';
 import type { DuplicatePayload } from '../modules/duplicates/duplicate.types.js';
 import { HttpError, type ApiFieldError, type MergedPointer } from '../utils/httpError.js';
 import { isTransactionUnavailableError, isWriteConflictError } from '../utils/prismaErrors.js';
@@ -25,7 +26,7 @@ export interface ErrorBody {
     /** 404 RECORD_MERGED (DAT-02): the live record the requested one was merged into. */
     merged?: MergedPointer;
     /** 409 APPROVAL_REQUIRED of a save that would close a deal as won (CRM-682): why it needs approval. */
-    approval?: { reasons: string[] };
+    approval?: ApprovalNeed;
 }
 
 /** Best-effort list of the columns behind a unique / FK violation; the meta shape varies with driver adapters. */

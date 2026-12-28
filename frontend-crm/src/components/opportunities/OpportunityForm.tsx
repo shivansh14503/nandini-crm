@@ -34,6 +34,7 @@ import { useOpportunity } from '@/hooks/queries/useOpportunities';
 import { ROUTES } from '@/config/constants';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { opportunityFormSchema } from '../../validations';
+import type { ApprovalNeed } from '@/types/approval.types';
 import type { OpportunityFormData } from '@/types/opportunity.types';
 import { opportunityService } from '../../services/opportunity.service';
 import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
@@ -301,7 +302,7 @@ export default function OpportunityForm({
 
     // ── Submit Logic with Validation ──────────────────────────────────────────
     /** A deal closed as won that needs approval: why. Nothing is saved until the user sends it or changes it (CRM-682). */
-    const [closingHold, setClosingHold] = useState<string[] | null>(null);
+    const [closingHold, setClosingHold] = useState<ApprovalNeed | null>(null);
     const sendForApproval = useRef(false);
     const handleSave = createSubmitHandler(async (values) => {
         // Once per click: a later plain save asks again.
@@ -357,7 +358,7 @@ export default function OpportunityForm({
             // under that field, on the Line Items tab.
             if (err instanceof ApiClientError) {
                 if (err.details?.code === 'APPROVAL_REQUIRED' && err.details.approval) {
-                    setClosingHold(err.details.approval.reasons);
+                    setClosingHold(err.details.approval);
                     return;
                 }
                 const lineErrors = (err.details?.errors ?? []).filter((e) => e.path?.[0] === 'lineItems' && e.path.length >= 3);
@@ -440,18 +441,20 @@ export default function OpportunityForm({
                                 severity={toast.severity}
                                 onClose={closeToast}
                             />
-                            <SendForApprovalDialog
-                                open={closingHold !== null}
-                                message="This opportunity needs approval before it can be Closed Won. It isn't saved yet."
-                                reasons={closingHold ?? []}
-                                sending={isSubmitting}
-                                error={null}
-                                onSend={sendClosing}
-                                onChange={() => {
-                                    setClosingHold(null);
-                                    setActiveTab('line_items');
-                                }}
-                            />
+                            {closingHold && (
+                                <SendForApprovalDialog
+                                    open
+                                    message="This opportunity needs approval before it can be Closed Won. It isn't saved yet."
+                                    need={closingHold}
+                                    sending={isSubmitting}
+                                    error={null}
+                                    onSend={sendClosing}
+                                    onChange={() => {
+                                        setClosingHold(null);
+                                        setActiveTab('line_items');
+                                    }}
+                                />
+                            )}
                         </>
                     }
                 >

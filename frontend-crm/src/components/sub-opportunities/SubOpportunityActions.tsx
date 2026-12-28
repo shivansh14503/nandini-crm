@@ -9,6 +9,7 @@ import { SendForApprovalDialog } from '@/components/approvals/SendForApprovalDia
 import { usePermissions } from '@/hooks/usePermissions';
 import { ApiClientError } from '@/services/apiClient';
 import { subOpportunityService } from '@/services/subOpportunity.service';
+import type { ApprovalNeed } from '@/types/approval.types';
 import { IN_PROCESS, type SubOpportunity } from '@/types/subOpportunity.types';
 import { subOpportunityOwner } from './subOpportunityUi';
 
@@ -64,7 +65,7 @@ export async function deleteSubOpportunity(record: Pick<SubOpportunity, 'id' | '
 function MarkClosedWonButton({ record, notify }: { record: SubOpportunity; notify: Notify }) {
     const [busy, setBusy] = useState(false);
     /** Why the opportunity needs approval before this one can be marked. */
-    const [approval, setApproval] = useState<{ message: string; reasons: string[] } | null>(null);
+    const [approval, setApproval] = useState<{ message: string; need: ApprovalNeed } | null>(null);
 
     const mark = async (sendForApproval = false) => {
         setBusy(true);
@@ -87,7 +88,7 @@ function MarkClosedWonButton({ record, notify }: { record: SubOpportunity; notif
             setApproval(null);
         } catch (err) {
             if (err instanceof ApiClientError && err.details?.code === 'APPROVAL_REQUIRED' && err.details.approval) {
-                setApproval({ message: err.message, reasons: err.details.approval.reasons });
+                setApproval({ message: err.message, need: err.details.approval });
                 return;
             }
             setApproval(null);
@@ -111,7 +112,7 @@ function MarkClosedWonButton({ record, notify }: { record: SubOpportunity; notif
                 <SendForApprovalDialog
                     open
                     message={approval.message}
-                    reasons={approval.reasons}
+                    need={approval.need}
                     sending={busy}
                     error={null}
                     onSend={() => void mark(true)}

@@ -50,7 +50,7 @@ export function ApprovalRequestPanes({ request, onDone, stacked = false }: { req
         <Box sx={{ display: 'flex', flexDirection: stacked ? 'column' : { xs: 'column', md: 'row' }, alignItems: 'stretch', minWidth: 0 }}>
             <Box sx={{ flex: 1, minWidth: 0, p: stacked ? 2 : { xs: 2, sm: 3 }, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
                 <Requester request={request} />
-                <ApprovalReasons request={request} />
+                <ApprovalReasons need={request} title={request.processName} />
             </Box>
             <Box
                 sx={{

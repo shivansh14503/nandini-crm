@@ -166,6 +166,12 @@ export function matchedReasons(root: ConditionGroup, results: readonly RuleResul
     return [...new Set(out)];
 }
 
+/** Why a record needs approval: in words, and the reasons that are discounts over the policy as figures too (CRM-736). */
+export interface ApprovalNeed {
+    reasons: string[];
+    discounts: DiscountOver[];
+}
+
 /** What is over the discount policy, as figures, by the checks the entry conditions test (CRM-736). */
 export function policyFigures(root: ConditionGroup, breaches: DiscountBreaches): DiscountOver[] {
     const over = conditionFieldKeys(root)
