@@ -111,8 +111,8 @@ function PageCard({ page }: { page: AdminPage }) {
 /** Under a search hit: the page a setting is in, and the area, unless that is named like the page (Pulse). */
 function whereText({ page, setting }: AdminSearchResult): string {
     const area = ADMIN_AREAS.find((a) => a.key === page.area)!;
-    if (area.title === page.title) return setting ? page.title : area.description;
-    return setting ? `${page.title} · ${area.title}` : area.title;
+    if (setting) return `${page.title} · ${area.title}`;
+    return area.title === page.title ? area.description : area.title;
 }
 
 function SearchResultRow({ result }: { result: AdminSearchResult }) {
