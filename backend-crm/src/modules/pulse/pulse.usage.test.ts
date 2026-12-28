@@ -23,7 +23,6 @@ const facts = (over: Partial<UsageFacts> = {}): UsageFacts => ({
     totals: new Map(),
     traces: new Map(),
     recordedDays: new Set(WEEK.slice(0, 3)),
-    accepted: new Set([1]),
     accounts: new Map([[1, { since: '2026-01-01', lastLoginAt: null, invited: false }]]),
     seen: new Map(),
     ...over,
@@ -53,11 +52,8 @@ describe('how often somebody uses the CRM', () => {
         assert.deepEqual([row({ days: [TODAY], totals: active({ [TODAY]: { leads: 5 } }) }).days, row({ days: [TODAY], totals: active({ [TODAY]: { leads: 5 } }) }).of], [1, 1]);
     });
 
-    it('is not told of somebody on leave, or somebody whose pages aren’t recorded who was there', () => {
+    it('is not told of somebody on leave', () => {
         assert.equal(row({}, user({ onLeave: true })).level, null);
-        const signedIn = { accepted: new Set<number>(), traces: new Map([['asha', [trace({ day: '2026-12-21' })]]]) };
-        assert.deepEqual([row(signedIn).level, row(signedIn).unused], [null, []]);
-        assert.equal(row({ accepted: new Set<number>() }).level, 'never');
     });
 
     it('knows the last time they were seen from any of its sources', () => {

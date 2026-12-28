@@ -97,8 +97,6 @@ export interface PulseNowRow {
     state: PulseState;
     /** Why they need attention; empty = they don't. */
     flags: PulseFlag[];
-    /** Their activity is recorded: they accepted the notice. */
-    recorded: boolean;
     /** What they have open (active and idle). */
     place: { module: string; record: PulseRecord | null } | null;
     /** Active: on this page since. Idle: idle since. Offline: last seen. */
@@ -188,8 +186,6 @@ export interface PulsePersonDay {
     workday: boolean;
     hours: PulseHours;
     person: PulsePerson;
-    /** Their activity is recorded: they accepted the notice. */
-    recorded: boolean;
     /** The details of days before this one are deleted: only how long they were active is left. */
     detailsFrom: string;
     /** The first day anything can be known of. */
@@ -302,8 +298,6 @@ export interface PulseUsageRow {
     /** Whenever that was; null = never. */
     lastSeen: string | null;
     onLeave: boolean;
-    /** The pages they open are recorded: they accepted the notice. Else only sign-ins and changes are known. */
-    recorded: boolean;
     /** They haven't set a password yet. */
     invited: boolean;
     /** Modules they used, and those their role opens that they didn't. */

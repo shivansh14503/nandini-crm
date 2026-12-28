@@ -16,7 +16,7 @@ const SHARE_MS = 5_000;
 
 /** Pages anybody can open without signing in: not the CRM. */
 const PUBLIC_PAGES = ['/login', '/forgot-password', '/set-password', '/book/', '/web-forms/'];
-export const isPublic = (path: string) => PUBLIC_PAGES.some((page) => path === page || path.startsWith(page));
+const isPublic = (path: string) => PUBLIC_PAGES.some((page) => path === page || path.startsWith(page));
 
 export interface Beats {
     /** The page may have changed. */

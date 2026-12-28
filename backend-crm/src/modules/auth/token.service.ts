@@ -20,12 +20,11 @@ function impersonatorOf(claim: unknown): Impersonator {
 export const tokenService = {
     /**
      * A session token lasting `ttlSeconds` (the longest session of the user's session rules; default SESSION_TTL_SECONDS).
-     * A "Sign in as" session (SEC-11c) also carries the admin behind it as the `imp` claim `{ id, username, jti }`, and a
-     * person's very first session the claim `first`.
+     * A "Sign in as" session (SEC-11c) also carries the admin behind it as the `imp` claim `{ id, username, jti }`.
      */
     generateToken(user: AuthUser, session: AuthSession, ttlSeconds: number = ENV.SESSION_TTL_SECONDS): string {
         const imp = session.impersonator ? { id: session.impersonator.id, username: session.impersonator.username, jti: session.impersonator.jti } : undefined;
-        return jwt.sign({ id: user.id, username: user.username, role: user.role, tracked: session.tracked, ...(session.firstSignIn ? { first: true } : {}), ...(imp ? { imp } : {}) }, ENV.JWT_SECRET, {
+        return jwt.sign({ id: user.id, username: user.username, role: user.role, tracked: session.tracked, ...(imp ? { imp } : {}) }, ENV.JWT_SECRET, {
             algorithm: ALGORITHM,
             expiresIn: ttlSeconds,
             jwtid: session.jti,
@@ -51,7 +50,6 @@ export const tokenService = {
         }
         if ('mcp' in payload) throw new Error('Retired must-change-password session');
         const verified: VerifiedToken = { id: payload.id, username: payload.username, role: payload.role, jti: payload.jti, tracked: payload.tracked === true };
-        if (payload.first === true) verified.firstSignIn = true;
         if ('imp' in payload) {
             verified.impersonator = impersonatorOf(payload.imp);
             // "Sign in as" sessions are always tracked: they need Redis to check the admin is still signed in.

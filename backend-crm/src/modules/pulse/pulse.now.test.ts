@@ -29,7 +29,7 @@ const user = (over: Partial<PulseUser> = {}): PulseUser => ({
     outUntil: null,
     ...over,
 });
-const facts = (over: Partial<NowFacts> = {}): NowFacts => ({ user: user(), recorded: true, spans: [], seenBefore: null, busy: [], work: undefined, followUps: 0, goals: new Map(), remindedAt: null, ...over });
+const facts = (over: Partial<NowFacts> = {}): NowFacts => ({ user: user(), spans: [], seenBefore: null, busy: [], work: undefined, followUps: 0, goals: new Map(), remindedAt: null, ...over });
 const context = (now: string, over: Partial<NowContext> = {}): NowContext => ({
     clock: { now: at(now), timeZone: TZ, day: DAY },
     workday: true,
@@ -111,8 +111,7 @@ describe('nowRow: who needs attention', () => {
         assert.deepEqual(flags({}, '11:00', { workday: false }), []);
         assert.deepEqual(flags({}, '11:00', { settings: { attention: { ...defaultPulse().attention, notSignedInBy: null } } }), []);
     });
-    it('is not missing when nothing is recorded about them, or a visit began', () => {
-        assert.deepEqual(flags({ recorded: false }, '12:00'), []);
+    it('is not missing when a visit began', () => {
         assert.deepEqual(flags({ busy: [call('10:00', '13:00', { kind: 'visit' })] }, '12:00'), []);
         assert.deepEqual(flags({ busy: [call('16:00', '17:00')] }, '12:00'), ['missing']);
     });

@@ -8,7 +8,6 @@ import { saveBlob } from '@/utils/csvExport';
 export const pulseKeys = {
     all: ['pulse'] as const,
     me: ['pulse', 'me'] as const,
-    noticePeople: ['pulse', 'notice-people'] as const,
     now: ['pulse', 'now'] as const,
     day: ['pulse', 'day'] as const,
     team: ['pulse', 'team'] as const,
@@ -18,22 +17,14 @@ export const pulseKeys = {
     goals: ['pulse', 'goals'] as const,
 };
 
-/** How soon an open tab notices that an admin turned Pulse on or off, or changed the notice. */
+/** How soon an open tab notices that an admin turned Pulse on or off. */
 const ME_REFRESH_MS = 5 * 60_000;
 
-/** Whether the signed-in user's activity is recorded, the notice they have to accept, and whose activity they may see. */
+/** Whether the signed-in user's activity is recorded, and whose activity they may see. */
 export function usePulseMe() {
     const { user } = useAuth();
     return useQuery({ queryKey: pulseKeys.me, queryFn: () => pulseService.me(), enabled: Boolean(user), staleTime: ME_REFRESH_MS, refetchInterval: ME_REFRESH_MS });
 }
-
-export function useAcceptPulseNotice() {
-    const queryClient = useQueryClient();
-    return useMutation({ mutationFn: () => pulseService.acceptNotice(), onSuccess: (me) => queryClient.setQueryData(pulseKeys.me, me) });
-}
-
-/** Who accepted the notice and who hasn't (admin area Pulse). */
-export const usePulseNoticePeople = (enabled: boolean) => useQuery({ queryKey: pulseKeys.noticePeople, queryFn: () => pulseService.noticePeople(), enabled });
 
 /** Who looked at whose activity (admin area Pulse), read again each time the tab opens. */
 export const usePulseViews = (filter: PulseViewsFilter) =>
