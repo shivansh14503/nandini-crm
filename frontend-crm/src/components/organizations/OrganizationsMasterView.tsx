@@ -64,7 +64,7 @@ function buildCsvColumns(leadSourceLabel: (value: string | null | undefined) => 
         { header: 'GST Number', value: (o) => o.gstNumber || '' },
         { header: 'No. of Employees', value: (o) => o.numberOfEmployees },
         { header: 'Turnover', value: (o) => o.annualTurnover },
-        { header: 'User', value: (o) => exportUser(o.assignedTo) },
+        { header: 'Assigned to', value: (o) => exportUser(o.assignedTo) },
         // Export cells keep one fixed format whatever the company display formats.
         { header: 'Date Created', value: (o) => exportDateTime(o.createdAt) },
         { header: 'Trade Name', value: (o) => o.tradeName || '' },

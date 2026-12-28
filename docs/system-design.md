@@ -7962,3 +7962,5 @@ columns serve the related records tables.
   while it was shown, so unticking it took it out of the list until Reset.
 - Not form modules: Sub-opportunities list their own fixed fields (`virtualForms.ts`) as hidden columns, Documents the
   Documentation fields of the opportunity.
+- Exports (`exportColumnCatalog`) take their headings from the form too. The search popups' columns (`lookupConfigs.tsx`)
+  are fixed: word them as the form's default label (Assigned to), like the popup's own filters (CRM-738).

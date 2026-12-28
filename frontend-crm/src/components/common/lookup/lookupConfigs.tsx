@@ -241,7 +241,7 @@ export const ORGANIZATION_LOOKUP_PRESET: LookupPreset<ExtendedOrganization> = {
         { id: 'customerType', label: 'Customer Type', minWidth: 130, sortable: true },
         { id: 'natureOfBusiness', label: 'Nature of Business', minWidth: 200, sortable: true },
         { id: 'typeOfEntity', label: 'Type of Entity', minWidth: 150, sortable: true },
-        { id: 'assignedTo', label: 'User', minWidth: 140, sortable: true, getValue: (o) => userName(o.assignedTo) },
+        { id: 'assignedTo', label: 'Assigned to', minWidth: 140, sortable: true, getValue: (o) => userName(o.assignedTo) },
     ],
     filterFields: [
         { key: 'organizationName', label: 'Organization Name', type: 'text', width: 4, placeholder: 'Type organization name...' },
@@ -454,7 +454,7 @@ export const OPPORTUNITY_LOOKUP_PRESET: LookupPreset<Opportunity> = {
         { id: 'productCategory', label: 'Product Category', minWidth: 180, getValue: (o) => (o.productCategory ?? []).join(', ') },
         { id: 'salesStage', label: 'Sales Stage', minWidth: 140, sortable: true },
         { id: 'type', label: 'Opp Type', minWidth: 130, sortable: true, getValue: (o) => o.type || '' },
-        { id: 'assignedTo', label: 'Assigned User', minWidth: 150, sortable: true, getValue: (o) => userName(o.assignedTo) },
+        { id: 'assignedTo', label: 'Assigned to', minWidth: 150, sortable: true, getValue: (o) => userName(o.assignedTo) },
         { id: 'createdAt', label: 'Date Created', minWidth: 170, sortable: true, getValue: (o) => formatDateTime(o.createdAt) },
     ],
     filterFields: [

@@ -252,7 +252,7 @@ export function LeadsMasterView() {
             { header: 'Mobile', value: (l) => l.mobile },
             { header: 'Latest Remarks', value: (l) => l.remarks },
             { header: 'Next Followup Date', value: (l) => exportDate(l.nextFollowupDate) },
-            { header: 'User', value: leadAssignees },
+            { header: 'Assigned to', value: leadAssignees },
             // Export cells keep one fixed format whatever the company display formats.
             { header: 'Date Created', value: (l) => exportDateTime(l.createdAt) },
             { header: 'Next Followup Time', value: (l) => l.nextFollowupTime },

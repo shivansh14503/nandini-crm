@@ -295,7 +295,7 @@ export function OpportunitiesMasterView() {
     // The table's columns first (same headers, same text), then the deal's other details.
     const csvColumns = useMemo<CsvColumn<Opportunity>[]>(
         () => [
-            { header: 'User', value: (o) => exportUserNames(o.assignedTo) },
+            { header: 'Assigned to', value: (o) => exportUserNames(o.assignedTo) },
             { header: 'Quote Created', value: (o) => (opportunityQuoteCreated(o) ? 'Yes' : 'No') },
             ...(showNumber('opportunity') ? [{ header: 'Opp Number', value: (o: Opportunity) => o.opportunityCode }] : []),
             { header: 'Organization Name', value: (o) => o.organizationName },
