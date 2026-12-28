@@ -27,6 +27,7 @@ import GppMaybeOutlinedIcon from '@mui/icons-material/GppMaybeOutlined';
 import StorageOutlinedIcon from '@mui/icons-material/StorageOutlined';
 import EngineeringOutlinedIcon from '@mui/icons-material/EngineeringOutlined';
 import NotificationsActiveOutlinedIcon from '@mui/icons-material/NotificationsActiveOutlined';
+import PeopleAltOutlinedIcon from '@mui/icons-material/PeopleAltOutlined';
 import MarkEmailUnreadOutlinedIcon from '@mui/icons-material/MarkEmailUnreadOutlined';
 import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
 import UnsubscribeOutlinedIcon from '@mui/icons-material/UnsubscribeOutlined';
@@ -99,6 +100,7 @@ const KIND_ICONS: Record<string, SvgIconComponent> = {
     ticket_email: MarkEmailUnreadOutlinedIcon,
     helpdesk_mailbox_issue: UnsubscribeOutlinedIcon,
     pulse_reminder: NotificationsActiveOutlinedIcon,
+    work_handed_over: PeopleAltOutlinedIcon,
     new_sign_in: DevicesOutlinedIcon,
 };
 

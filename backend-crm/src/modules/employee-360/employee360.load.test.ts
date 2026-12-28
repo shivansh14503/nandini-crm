@@ -82,17 +82,17 @@ describe('who needs help', () => {
     it('isn’t judged by a few things', () => {
         assert.ok(!needsHelp('normal', 1, punctual(0, 4)));
         assert.ok(needsHelp('normal', 1, punctual(0, 5)));
-        assert.deepEqual(reasonsOf({ late: 1, atRisk: 0, alone: 0, onTime: punctual(0, 1) }), [{ kind: 'late', count: 1 }]);
+        assert.deepEqual(reasonsOf({ late: 1, atRisk: 0, alone: 0, away: 0, onTime: punctual(0, 1) }), [{ kind: 'late', count: 1 }]);
     });
 
     it('hears why, the most pressing first', () => {
-        assert.deepEqual(reasonsOf({ late: 2, atRisk: 1, alone: 4, onTime: punctual(60) }), [
+        assert.deepEqual(reasonsOf({ late: 2, atRisk: 1, alone: 4, away: 0, onTime: punctual(60) }), [
             { kind: 'late', count: 2 },
             { kind: 'risk', count: 1 },
             { kind: 'alone', count: 4 },
             { kind: 'onTime', count: 60 },
         ]);
-        assert.deepEqual(reasonsOf({ late: 0, atRisk: 0, alone: 0, onTime: punctual(90) }), []);
+        assert.deepEqual(reasonsOf({ late: 0, atRisk: 0, alone: 0, away: 0, onTime: punctual(90) }), []);
     });
 });
 

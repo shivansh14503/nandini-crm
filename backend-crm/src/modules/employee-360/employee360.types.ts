@@ -34,8 +34,8 @@ export interface Load {
     team: { by: 'department' | 'role'; name: string };
 }
 
-/** Why somebody may need help. `alone`: customers nobody else of ours talks with. */
-export type LoadReasonKind = 'late' | 'risk' | 'onTime' | 'alone';
+/** Why somebody may need help. `alone`: customers nobody else of ours talks with; `away`: due on their days away. */
+export type LoadReasonKind = 'late' | 'risk' | 'onTime' | 'alone' | 'away';
 export interface LoadReason {
     kind: LoadReasonKind;
     /** How many; `onTime`: the share in %. */
@@ -215,6 +215,89 @@ export interface Employee360Dto {
     can: { setGoals: boolean };
 }
 
+// ── While they are away ──────────────────────────────────────────────────────
+
+/** What can be handed over: what has a day it is due. */
+export type HandedModule = Exclude<WorkModule, 'quotations'>;
+
+/** `shared`: it has another owner besides; `testing`: only who made the project can test it; `rights`: the viewer may not change the record. */
+export type StaysReason = 'shared' | 'testing' | 'rights';
+
+/** Why somebody is suggested. `free`: at the time it is; `same`: they take another thing of this customer; `room`: a light load; `least`: the least open of the team. */
+export type SuggestedReason = 'talked' | 'solved' | 'fastest' | 'won' | 'same' | 'free' | 'room' | 'least';
+
+export interface Suggested {
+    username: string;
+    why: SuggestedReason;
+    /** `solved`, `won`: how many of this kind; `won`: and of which product. */
+    count: number | null;
+    label: string | null;
+}
+
+export type AwayItem = Pick<WorkRow, 'id' | 'kind' | 'open' | 'title' | 'organization' | 'contact' | 'type' | 'day' | 'at' | 'late'> & { module: HandedModule };
+
+export interface DueWhileAway extends AwayItem {
+    /** Why it can't be handed over; null when it can. */
+    stays: StaysReason | null;
+    /** Null when it stays, or when nobody of the team suits. */
+    suggested: Suggested | null;
+}
+
+/** Something another person does meanwhile. */
+export interface HandedOver extends AwayItem {
+    /** Of the hand-over. */
+    handOver: number;
+    deputy: EmployeeRef;
+    /** It is done or closed: it stays with who did it. */
+    done: boolean;
+    /** The day it goes back to its owner. */
+    back: string;
+}
+
+/** Somebody the viewer may assign records to. */
+export interface Deputy extends EmployeeRef {
+    /** Of the same team. */
+    team: boolean;
+    /** Whose records they can edit. */
+    modules: HandedModule[];
+    /** Things open now. */
+    open: number;
+    onLeave: boolean;
+    away: DaysAway | null;
+}
+
+export interface WhileAwayDto {
+    day: string;
+    /** The days this is about: their days out of office, or the days asked for. */
+    days: DaysAway;
+    /** They are their days out of office: when those change, so does the day things go back. */
+    ownDays: boolean;
+    /** The first working day after them. */
+    back: string;
+    /** On leave without an end: things go back once that ends. */
+    onLeave: boolean;
+    due: DueWhileAway[];
+    handed: HandedOver[];
+    deputies: Deputy[];
+}
+
+export interface HandOverResult {
+    results: {
+        module: HandedModule;
+        id: string;
+        handed: boolean;
+        /** Why it wasn't handed over, or what didn't go with it. */
+        note: string | null;
+    }[];
+}
+
+export interface UndoResult {
+    /** Things that are with their owner again. */
+    returned: number;
+    /** Why the others aren't; empty when all are. */
+    notes: string[];
+}
+
 // ── All employees ────────────────────────────────────────────────────────────
 
 /** Somebody in the list of employees. */
@@ -234,8 +317,8 @@ export interface EmployeeRow {
     goals: number | null;
     onTime: number | null;
     onLeave: boolean;
-    /** Days away that begin within the month ahead, or have begun; `due`: what falls due on them. */
-    away: (DaysAway & { due: number }) | null;
+    /** Days away that begin within the month ahead, or have begun; `due`: what falls due on them and nobody has yet; `handed`: what others do meanwhile. */
+    away: (DaysAway & { due: number; handed: number }) | null;
     /** The product they win most of, or the topic they solve most of, when they do it no worse than the others. */
     goodAt: string | null;
 }

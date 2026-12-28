@@ -60,6 +60,7 @@ export const NOTIFICATION_TYPES: readonly NotificationTypeDef[] = [
     def('activity_assigned', 'Activities', 'Activity assignments', 'Someone else makes a user the owner of an activity.', 'The new owner', { userChoiceDefault: true }),
     def('activity_invited', 'Activities', 'Activity invitations', 'Someone invites a user to an activity.', 'The invited users', { userChoiceDefault: true }),
     def('pulse_reminder', 'Activities', 'Reminders from colleagues', "Someone presses Remind in Pulse, or on an organization's 360 tab.", 'The reminded user'),
+    def('work_handed_over', 'Activities', 'Work handed over', "Somebody's work is handed over while they are away, and when it goes back.", 'Who takes it on, and whose work it is'),
     def('contract_renewal', 'Contracts', 'Contract renewals', 'On the Renewal Reminder Date of a contract.', 'The Contract Manager', { userChoiceDefault: true }),
     def('booking_created', 'Calendar', 'New bookings', 'A visitor books a time on a public booking page.', "The booking link's owner"),
     def('calendar_sync_error', 'Calendar', 'Calendar sync errors', "The user's calendar refused a change of an activity.", "The activity's owner"),

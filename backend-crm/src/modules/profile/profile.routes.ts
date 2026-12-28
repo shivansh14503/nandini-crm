@@ -6,6 +6,7 @@ import { sendSuccess } from '../../utils/apiResponse.js';
 import { HttpError } from '../../utils/httpError.js';
 import { requireUser } from '../../utils/requestContext.js';
 import type { AuthSession } from '../../types/user.types.js';
+import { followDaysOf } from '../employee-360/employee360.giveBack.js';
 import { preferencesService } from '../preferences/preferences.service.js';
 import { preferencesPatchSchema, type PreferencesPatch } from '../preferences/preferences.validator.js';
 import { userMailboxService } from '../user-mailbox/userMailbox.service.js';
@@ -105,7 +106,12 @@ router.get('/preferences', async (req: Request, res: Response) => {
 });
 
 router.patch('/preferences', forbidWhileImpersonating, validateRequest({ body: preferencesPatchSchema }), async (req: Request, res: Response) => {
-    sendSuccess(res, await preferencesService.update(requireUser(req), req.body as PreferencesPatch), 'Preferences saved');
+    const user = requireUser(req);
+    const patch = req.body as PreferencesPatch;
+    const saved = await preferencesService.update(user, patch);
+    // What others do for them while they are away goes by these days.
+    if (patch.outOfOffice !== undefined) await followDaysOf(user.username);
+    sendSuccess(res, saved, 'Preferences saved');
 });
 
 router.get('/mailbox', async (req: Request, res: Response) => {

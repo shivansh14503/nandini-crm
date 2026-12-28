@@ -7,6 +7,7 @@
  * Every sweep is safe in several processes at once (atomic claims, conditional writes or a Redis `SET NX` per run),
  * so an API with RUN_WORKERS=true next to a worker process does no harm.
  */
+import { startHandOverSweep, stopHandOverSweep } from '../modules/employee-360/employee360.giveBack.js';
 import { startImportRunSweep, stopImportRunSweep } from '../modules/imports/importRun.sweep.js';
 import { startIndiamartPulls, stopIndiamartPulls } from '../modules/integrations/indiamart.pull.js';
 import { startMassActionResume, stopMassActionResume } from '../modules/mass-actions/massAction.service.js';
@@ -37,6 +38,9 @@ export function startBackgroundJobs(): void {
     // Recycle bin (DAT-06): records deleted longer ago than the setting's days are deleted for good, every 6 hours
     // (one process at a time with Redis; nothing when the setting is Never).
     startRecycleBinPurge();
+    // Work handed over while somebody is away (CRM-747): goes back on their first working day, checked every 10 minutes
+    // (one process at a time with Redis).
+    startHandOverSweep();
     // IndiaMART (INT-01): checks every minute whether a pull is due (one pull at a time across processes).
     startIndiamartPulls();
 }
@@ -49,6 +53,7 @@ export async function stopBackgroundJobs(): Promise<void> {
     stopSecurityAlertSweep();
     stopSystemHealthCheck();
     stopRecycleBinPurge();
+    stopHandOverSweep();
     stopIndiamartPulls();
     await stopWorkers();
 }

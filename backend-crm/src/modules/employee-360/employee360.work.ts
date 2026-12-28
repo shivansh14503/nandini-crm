@@ -183,6 +183,9 @@ export function countsOf(items: readonly Pick<OpenItem, 'late' | 'day'>[], today
     return { all: items.length, late: count(({ late }) => late), today: count(({ late, day }) => !late && day === today), week: count(({ late, day }) => !late && day !== null && day >= today && day <= sunday) };
 }
 
+/** Whether somebody else can do it at all: it has one owner, and isn't a version its creator has to test. */
+export const passesOn = ({ owners, kind }: Pick<OpenItem, 'owners' | 'kind'>): boolean => owners.length === 1 && kind !== 'testing';
+
 /** What falls due while somebody is away: on those days, and once they have begun also what is late. */
 export const dueWithin = (items: readonly OpenItem[], { from, to }: { from: string; to: string }, today: string): OpenItem[] =>
     items.filter(({ late, day }) => (late ? from <= today : day !== null && day >= from && day <= to));

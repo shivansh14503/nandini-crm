@@ -6,9 +6,12 @@ import { Aside, listEndSx, listSx, Nothing, PAD } from '@/components/customer-36
 import { MoreButton } from '@/components/dashboards/kit/Card';
 import { dash, tnum, type } from '@/components/dashboards/kit/dash';
 import { plural } from '@/components/dashboards/kit/numbers';
+import { SignChip } from '@/components/dashboards/kit/SignChip';
 import { useShowAll } from '@/components/dashboards/kit/useShowAll';
 import { WarnChip } from '@/components/pulse/kit/marks';
 import { PulseCard } from '@/components/pulse/kit/PulseCard';
+import { RowButton } from '@/components/pulse/kit/RowButton';
+import { ROUTES } from '@/config/constants';
 import type { EmployeeRow, EmployeesDto } from '@/types/employee360.types';
 import { fmtCount } from '@/utils/formats';
 import { BarRow, barListSx } from '../kit';
@@ -58,7 +61,19 @@ function PeopleCard({ title, aside, rows, empty, stale, about, children }: Peopl
 /** Who is away within the month ahead, and how much falls due on those days. */
 export const AwaySoon = ({ rows, stale }: { rows: readonly EmployeeRow[]; stale: boolean }) => (
     <PeopleCard title="Away soon" rows={rows.filter(({ away }) => away).sort((a, b) => a.away!.from.localeCompare(b.away!.from))} empty="Nobody has set days away in the next month." stale={stale} about={({ away }) => awayText(away!)}>
-        {({ away }) => (away!.due > 0 ? <WarnChip tip={`${plural(away!.due, 'thing')} due on the days away`}>{fmtCount(away!.due)} due</WarnChip> : <Box component="span" sx={{ ...type.small, color: dash.ink2, whiteSpace: 'nowrap' }}>Nothing due</Box>)}
+        {({ away, person: { username, name } }) => {
+            const { due, handed } = away!;
+            const others = handed > 0 ? `${plural(handed, 'thing')} with others` : '';
+            if (due === 0) return handed > 0 ? <SignChip tone="good" tip={others}>Handed over</SignChip> : <Box component="span" sx={{ ...type.small, color: dash.ink2, whiteSpace: 'nowrap' }}>Nothing due</Box>;
+            return (
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
+                    <WarnChip tip={[`${plural(due, 'thing')} due on the days away`, others].filter(Boolean).join('\n')}>{fmtCount(due)} due</WarnChip>
+                    <RowButton href={ROUTES.EMPLOYEE_AWAY(username)} label={`Hand over the work of ${name}`} tip="Choose who does it meanwhile">
+                        Hand over
+                    </RowButton>
+                </Box>
+            );
+        }}
     </PeopleCard>
 );
 

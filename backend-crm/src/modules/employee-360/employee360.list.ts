@@ -15,10 +15,11 @@ import { everyHealth, isOwnedBy } from './employee360.customers.js';
 import { productsOf } from './employee360.deals.js';
 import { everyDueDay, everyMonth, everyProduct, everyTicket, hadWork, inMonth, onTimeOf, onTimeTogether, TOPIC_DAYS, topicsOf } from './employee360.figures.js';
 import { loadOf, needsHelp, reasonsOf } from './employee360.load.js';
+import { handedByOwner } from './employee360.giveBack.js';
 import { everyEmployee, isAway, lower, sameTeam, seesEmployees, type Employee } from './employee360.people.js';
 import { goalsOf, refOf, seesFigures } from './employee360.service.js';
 import type { EmployeeRow, EmployeesDto, Goal, LoadReason, Product, Topic } from './employee360.types.js';
-import { aheadDay, countsOf, dueWithin, everyItem, itemsByOwner, openNow } from './employee360.work.js';
+import { aheadDay, countsOf, dueWithin, everyItem, itemsByOwner, openNow, passesOn } from './employee360.work.js';
 
 /**
  * Home › Employees (CRM-746): everybody whose page the viewer may open, who needs help first, who has room, and who is away
@@ -61,7 +62,7 @@ export async function employees(query: unknown, viewer: AuthUser, now = new Date
     const awayOf = ({ away }: Employee) => (away && away.from <= aheadDay(today) ? away : null);
     const until = people.reduce((last, one) => [last, awayOf(one)?.to ?? last].sort()[1], aheadDay(today));
     const month = goalMonth(today);
-    const [items, months, work, health, products, tickets, held] = await Promise.all([
+    const [items, months, work, health, products, tickets, held, handed] = await Promise.all([
         everyItem(clock, configs, until).then(itemsByOwner),
         everyMonth(clock),
         everyDueDay(everybody.map(({ username }) => username), clock),
@@ -69,6 +70,7 @@ export async function employees(query: unknown, viewer: AuthUser, now = new Date
         everyProduct(clock),
         everyTicket(clock),
         goalsHeld(people.map(({ id }) => id), month, viewer),
+        handedByOwner(),
     ]);
     const openOf = (username: string) => openNow(items.get(lower(username)) ?? [], today);
     const opened = health.filter(({ facts }) => canAccessRecord(viewer, facts, 'organizations'));
@@ -91,14 +93,14 @@ export async function employees(query: unknown, viewer: AuthUser, now = new Date
             person: { ...refOf(person), name, job: jobTitle ?? role },
             load,
             late,
-            reasons: reasonsOf({ late, atRisk: count('risk'), onTime, alone: 0 }),
+            reasons: reasonsOf({ late, atRisk: count('risk'), onTime, alone: 0, away: 0 }),
             help: needsHelp(load.level, late, onTime),
             room: load.level === 'light' && late === 0 && !isAway(person, today),
             customers: theirs.length ? { need: count('risk', 'watch'), total: theirs.length } : null,
             goals: reachedOf(goals),
             onTime: onTime.now,
             onLeave,
-            away: away && { ...away, due: dueWithin(items.get(lower(username)) ?? [], away, today).length },
+            away: away && { ...away, due: dueWithin(items.get(lower(username)) ?? [], away, today).filter(passesOn).length, handed: handed.get(lower(username)) ?? 0 },
             goodAt: goodAtOf(sees('opportunities') ? productsOf(products, username, others, productLabel) : [], sees('tickets') ? topicsOf(tickets.solved, username, others, topicLabel, topicsFrom) : []),
         };
         return { row, person, open, goals, won: sees('opportunities') ? inMonth(months.get(lower(username)), month.key, 'won') : null };
@@ -135,7 +137,7 @@ export async function employees(query: unknown, viewer: AuthUser, now = new Date
 const LEVEL_NAMES = { heavy: 'Heavy', normal: 'Normal', light: 'Light' } as const;
 
 const reasonText = ({ kind, count }: LoadReason): string => {
-    const [one, many] = ({ late: ['thing late', 'things late'], risk: ['customer at risk', 'customers at risk'], alone: ['customer only they know', 'customers only they know'], onTime: ['', ''] } as const)[kind];
+    const [one, many] = ({ late: ['thing late', 'things late'], risk: ['customer at risk', 'customers at risk'], alone: ['customer only they know', 'customers only they know'], away: ['thing due while away', 'things due while away'], onTime: ['', ''] } as const)[kind];
     return kind === 'onTime' ? `${count}% on time` : `${count} ${count === 1 ? one : many}`;
 };
 

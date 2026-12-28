@@ -11,8 +11,8 @@ import { fmtCount } from '@/utils/formats';
 import { BarRow } from '../kit';
 import { monthWord } from '../words';
 
-/** How high a chart is: what the goals leave of a card as tall as the first rows of the open work, within reason. */
-const chartHeight = (goals: number, charts: number) => Math.min(260, Math.max(112, Math.floor((356 - 52 * goals) / charts) - 60 * (charts - 1)));
+/** How high a chart is: what the goals leave of a card as tall as the first customers beside it, within reason. */
+const chartHeight = (goals: number, charts: number) => Math.min(260, Math.max(112, Math.floor((312 - 52 * goals) / charts) - 60 * (charts - 1)));
 
 /** The months of a chart, the running one last. */
 const barsOf = <T extends { month: string }>(months: readonly T[], look: (month: T) => Pick<FigureBar, 'value' | 'figure' | 'exact' | 'wrong'>): FigureBar[] =>
