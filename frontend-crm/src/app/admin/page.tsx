@@ -108,7 +108,12 @@ function PageCard({ page }: { page: AdminPage }) {
     );
 }
 
-const areaTitle = (key: AdminPage['area']) => ADMIN_AREAS.find((a) => a.key === key)?.title ?? '';
+/** Under a search hit: the page a setting is in, and the area, unless that is named like the page (Pulse). */
+function whereText({ page, setting }: AdminSearchResult): string {
+    const area = ADMIN_AREAS.find((a) => a.key === page.area)!;
+    if (area.title === page.title) return setting ? page.title : area.description;
+    return setting ? `${page.title} · ${area.title}` : area.title;
+}
 
 function SearchResultRow({ result }: { result: AdminSearchResult }) {
     const { page, setting } = result;
@@ -138,7 +143,7 @@ function SearchResultRow({ result }: { result: AdminSearchResult }) {
                     {setting ? setting.label : page.title}
                 </Typography>
                 <Typography sx={{ fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>
-                    {setting ? `${page.title} · ${areaTitle(page.area)}` : areaTitle(page.area)}
+                    {whereText(result)}
                 </Typography>
             </Box>
             <ArrowForwardRoundedIcon sx={{ fontSize: 18, color: 'var(--mui-palette-text-muted)', flexShrink: 0 }} />
