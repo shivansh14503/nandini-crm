@@ -5,7 +5,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { authService } from '../services/auth.service';
 import { ApiClientError, setSessionOnHold, subscribeApiErrors } from '../services/apiClient';
 import type { AcceptSetPasswordLinkPayload, User, LoginPayload } from '../types/auth.types';
-import { setLocationAsked } from '../utils/locationAsked';
 import { hasUnsavedWork, subscribeUnsavedWork } from '../utils/unsavedWork';
 import { claimQueryCache, clearQueryCache, switchQueryCacheOwner } from '../lib/queryPersistence';
 import { notifyIdentitySwitch, subscribeIdentitySwitch } from '../services/crmSync';
@@ -353,8 +352,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setSignedOutByUser(false);
         setExpired(false);
         markSignedIn();
-        // Asked for their location once per sign-in, unless this browser allows it already (LocationTracker).
-        setLocationAsked(signedInUser.id, false);
         return signedInUser;
     };
 
