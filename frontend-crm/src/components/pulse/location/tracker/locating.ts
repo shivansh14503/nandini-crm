@@ -1,7 +1,7 @@
 import { pulseService } from '@/services/pulse.service';
 import type { LocationCheck } from '@/types/pulseLocation.types';
-import { wasLocationAsked } from '@/utils/locationAsked';
 import { isPublicPage } from '../../tracker/publicPages';
+import { wasAsked } from './asked';
 import { mayAsk } from './asking';
 import { currentSignal, onAnswerChange, readPlace } from './browserLocation';
 
@@ -47,8 +47,8 @@ export interface LocatingEvents {
 }
 
 export interface Locating {
-    /** Checks at once: the person just answered. */
-    again: () => void;
+    /** The person just answered the message: checks at once. */
+    answered: () => void;
     stop: () => void;
 }
 
@@ -58,6 +58,8 @@ export function startLocating(userId: number, { onNotice, onOff }: LocatingEvent
     let running = false;
     /** Asked for while a check was under way: that one may have begun before what changed. */
     let onceMore = false;
+    /** They changed their answer in the browser while this page is open, and haven't answered the message since. */
+    let changed = false;
 
     /** One check; how long until the next. */
     const check = async (): Promise<number> => {
@@ -73,7 +75,7 @@ export function startLocating(userId: number, { onNotice, onOff }: LocatingEvent
             onOff();
             return WAITING_MS;
         }
-        onNotice(mayAsk({ signal, noticed, asked: wasLocationAsked(userId) }) ? { everyMinutes, keepDays } : null);
+        onNotice(mayAsk({ signal, noticed, asked: wasAsked(userId), allowed: changed }) ? { everyMinutes, keepDays } : null);
         if (wanted) {
             const place = await readPlace();
             if (place && !stopped) await pulseService.place(place);
@@ -100,9 +102,15 @@ export function startLocating(userId: number, { onNotice, onOff }: LocatingEvent
 
     again();
     document.addEventListener('visibilitychange', again);
-    const offAnswer = onAnswerChange(again);
+    const offAnswer = onAnswerChange(() => {
+        changed = true;
+        again();
+    });
     return {
-        again,
+        answered: () => {
+            changed = false;
+            again();
+        },
         stop: () => {
             stopped = true;
             window.clearTimeout(timer);
