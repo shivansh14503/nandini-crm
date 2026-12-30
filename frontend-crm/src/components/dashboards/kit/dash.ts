@@ -1,4 +1,5 @@
-import type { SystemStyleObject } from '@mui/system';
+// eslint-disable-next-line no-restricted-imports -- `Sx` below is the one-shape type the rule points to
+import type { SystemCssProperties, SystemStyleObject } from '@mui/system';
 import type { Theme } from '@mui/material';
 
 /**
@@ -8,7 +9,15 @@ import type { Theme } from '@mui/material';
  * The colours are the `--crm-dash-*` tokens of theme/color-scale.css; never a hex here.
  */
 
-export type Sx = SystemStyleObject<Theme>;
+/**
+ * Styles that are spread into other styles. One shape, not MUI's `SystemStyleObject`, which is a choice of four: each
+ * `...sx` of that type multiplies the shapes of the object around it by four, and a handful of spreads in one element
+ * took the type check of `next build` past Node's 4 GB of memory (CRM-749).
+ */
+export interface Sx extends SystemCssProperties<Theme> {
+    /** Selectors, media queries and CSS variables. */
+    [nested: `${'&' | '@' | '.' | ':' | '[' | '--'}${string}`]: SystemStyleObject<Theme> | string | number | undefined;
+}
 
 const token = (name: string) => `var(--crm-dash-${name})`;
 

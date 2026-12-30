@@ -43,6 +43,8 @@ const eslintConfig = defineConfig([
           paths: [
             { name: "@mui/material", importNames: ["Select", "NativeSelect"], message: "Import Select from '@/components/common/Select': it has the clear (×) button." },
             { name: "@mui/material/Select", message: "Import Select from '@/components/common/Select': it has the clear (×) button." },
+            // Spreading MUI's four-way union multiplies types until the build runs out of memory (CRM-749).
+            ...["@mui/system", "@mui/system/styleFunctionSx"].map((name) => ({ name, importNames: ["SystemStyleObject"], message: "Type spread styles with `Sx` from '@/components/dashboards/kit/dash'." })),
           ],
         },
       ],
