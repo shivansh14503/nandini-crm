@@ -4951,6 +4951,8 @@ flowchart TB
   2.2 GB). Styles that are spread into other styles are typed `Sx` (`components/dashboards/kit/dash.ts`), one shape, not
   MUI's `SystemStyleObject`: every spread of that four-way union multiplies the types by four, which took the build out
   of memory (CRM-749). ESLint refuses the import. To find a new culprit: `npx tsc --noEmit --generateTrace <folder>`.
+- One checkout can run `npm run dev` and `npm run build` in turn. `tsconfig.json` excludes `.next/dev`: the build's type
+  check (`tsc`) would otherwise read the page list dev mode left there and fail on pages removed since (CRM-750).
 - **Caching and updates (CRM-554)**: page HTML goes out `Cache-Control: no-cache` (next.config.ts `headers()`; Next's
   own `s-maxage=31536000` on prerendered pages would let a caching proxy serve an old deploy's page), the hashed files
   under `/_next/static` keep Next's `public, max-age=31536000, immutable`, and every API answer defaults to

@@ -19,7 +19,8 @@ function buildId(): string {
     } catch {
       // No git (e.g. a Docker build without .git): the package version alone rarely changes between deploys, so the
       // time is added; a stale copy from the previous deploy must never meet new code.
-      id = `${process.env.npm_package_version || "dev"}-${Date.now().toString(36)}`;
+      // Next.js takes only letters, digits, hyphens and underscores in a deploymentId.
+      id = `${(process.env.npm_package_version || "dev").replace(/[^\w-]/g, "-")}-${Date.now().toString(36)}`;
     }
     process.env.CRM_BUILD_ID = id;
   }
