@@ -1395,6 +1395,9 @@ model QuotationLineItem {
 model Ticket {
   id           String @id @default(uuid()) @db.NVarChar(50)
   ticketNumber String @unique @db.NVarChar(50)
+  /// Every digit of `ticketNumber` read as one number (`TKT-0042` = 42): what a sort by ticket number sorts by.
+  /// Never written by the app: the `Ticket_ticketNumberSort` trigger sets it whenever the number is written (CRM-761).
+  ticketNumberSort Decimal @default(0) @db.Decimal(38, 0)
 
   amcFlag                 Boolean  @default(false)
   cloudFlag               Boolean  @default(false)
@@ -1452,6 +1455,8 @@ model Ticket {
   @@index([dueDate])
   @@index([organizationId])
   @@index([isDeleted, createdAt])
+  /// The Tickets list's own order (ticket number, newest first), read off the index (CRM-761).
+  @@index([isDeleted, ticketNumberSort(sort: Desc)])
   /// Scoped lists ("mine" / row-level access) sorted by creation date.
   @@index([isDeleted, assignedTo, createdAt])
   /// The other half of row-level access (records the user created), as on Lead (CRM-160).
