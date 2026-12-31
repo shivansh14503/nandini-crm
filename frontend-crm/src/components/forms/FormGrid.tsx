@@ -3,7 +3,6 @@
 import React, { createContext, useContext } from 'react';
 import { Box, type SxProps, type Theme } from '@mui/material';
 import type { Breakpoint } from '@mui/material/styles';
-import { FIELD_SIZES, FIELD_SIZE_WIDTH } from './fieldSizing';
 import { useConfiguredGrid } from './useConfiguredChildren';
 
 type ResponsiveCount = Partial<Record<Breakpoint, number>>;
@@ -75,44 +74,4 @@ export function FormGridItem({ span = 1, children, sx }: FormGridItemProps) {
     const columnMap = useContext(FormGridColumnsContext);
     const gridColumn = span === 'full' ? '1 / -1' : mapBreakpoints(columnMap, (n) => `span ${Math.min(span, n)}`);
     return <Box sx={[{ gridColumn, minWidth: 0 }, resetChildMarginSx, ...sxList(sx)]}>{children}</Box>;
-}
-
-/** Each sized field starts at its token width and grows no further than its cap; rows wrap as space runs out. */
-const rowItemSizeSx = Object.fromEntries(
-    FIELD_SIZES.map((size) => [
-        `&& > [data-field-size="${size}"]`,
-        { flex: { xs: '1 1 100%', sm: size === 'full' ? '1 1 100%' : `1 1 ${FIELD_SIZE_WIDTH[size]}` } },
-    ])
-);
-
-export interface FormRowProps {
-    children: React.ReactNode;
-    sx?: SxProps<Theme>;
-}
-
-/**
- * Flowing row of fields, each at its natural token width (`Country md + State md + City md + PIN xs`).
- * Unlike {@link FormGrid}, columns aren't aligned across rows; use it for one logical group.
- */
-export function FormRow({ children, sx }: FormRowProps) {
-    const { children: ordered, isDeletedSection } = useConfiguredGrid(children);
-    if (isDeletedSection) return null;
-    return (
-        <Box
-            sx={[
-                {
-                    display: 'flex',
-                    flexWrap: 'wrap',
-                    alignItems: 'flex-start',
-                    columnGap: 3,
-                    rowGap: 2.5,
-                    '&& > *': { mb: 0, minWidth: 0, flex: { xs: '1 1 100%', sm: '1 1 220px' } },
-                    ...rowItemSizeSx,
-                },
-                ...sxList(sx),
-            ]}
-        >
-            {ordered}
-        </Box>
-    );
 }

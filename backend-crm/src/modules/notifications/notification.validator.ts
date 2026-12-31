@@ -56,5 +56,3 @@ export const notificationListQuerySchema = z.object({
             .optional(),
     ),
 });
-
-export type NotificationListQuery = z.infer<typeof notificationListQuerySchema>;

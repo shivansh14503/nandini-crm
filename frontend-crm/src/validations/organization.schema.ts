@@ -82,5 +82,3 @@ export const organizationFormSchema = organizationFieldsSchema
         // The GST Number's format is `zodGstOptional`; when it is shown and required (Registered, Composition Scheme, SEZ),
         // and a partner's Nature of Partner, come from the form's Field Rules (CRM-410).
     });
-
-export type OrganizationFormSchemaType = z.infer<typeof organizationFormSchema>;

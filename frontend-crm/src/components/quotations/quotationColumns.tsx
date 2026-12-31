@@ -16,10 +16,6 @@ import { RecordLink } from '../common/RecordLink';
 import { ProductCategoryChips } from '../common/ProductCategoryChips';
 import { useNewTabLinkFields } from '@/components/common/LinkedRecordField';
 
-export type QuotationFilterTab = 'all' | 'high_value' | 'my_quotes';
-/** Any column's field key: the table sorts on `row[sortField]`, including columns added from the form. */
-export type QuotationSortField = string;
-
 /** ₹ without decimals, in the company number grouping. */
 const formatCurrency = (val: number = 0) => fmtMoney(val, { maxDecimals: 0 });
 

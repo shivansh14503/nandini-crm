@@ -1,6 +1,6 @@
 import type { Contact, ContactFormData } from '../types/contact.types';
 import { createCrudService } from './base.service';
-import { createListQueryApi, createResolveApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
+import { createListQueryApi, createResolveApi, type ListQuery, type ListSummaryQuery } from './listQuery.service';
 
 /** Quick view pill of the Contacts list (`'all'` = none). */
 export type ContactListPill = 'primary' | 'my_contacts' | 'recently_added';
@@ -8,7 +8,6 @@ export type ContactListPill = 'primary' | 'my_contacts' | 'recently_added';
 export type ContactListBucket = never;
 export type ContactListQuery = ListQuery<ContactListPill, ContactListBucket>;
 export type ContactListSummaryQuery = ListSummaryQuery<ContactListPill>;
-export type ContactListSummary = ListSummary<ContactListPill>;
 
 /**
  * A contact as the server-side list returns it (POST /query, /rows, /export and global search): the contact plus its

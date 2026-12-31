@@ -1,14 +1,9 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
     Alert,
     Box,
-    Button,
-    Dialog,
-    DialogActions,
-    DialogContent,
-    DialogTitle,
     FormControl,
     FormControlLabel,
     FormHelperText,
@@ -22,14 +17,11 @@ import {
     Typography,
 } from '@mui/material';
 import { AppToast } from '@/components/common/AppToast';
-import { errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
-import { phoneDialogPaperSx } from '@/components/profile/profileUi';
+import { errorMessage, inputSx, panelHeaderSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useLeaveGuard } from '@/components/settings/useLeaveGuard';
 import { useCompanyFormats, useResetCompanyFormats, useSaveCompanyFormats } from '@/hooks/queries/useCompanyFormats';
-import { useMasterData } from '@/hooks/queries/useMasterData';
 import { formatDay, formatNumber, formatTime } from '@/lib/display-formats/displayFormats';
 import { ApiClientError } from '@/services/apiClient';
-import { findCrmUser } from '@/services/masterData.store';
 import {
     CRM_CURRENCY,
     DATE_FORMATS,
@@ -43,10 +35,11 @@ import {
     type SaveCompanyFormatsPayload,
     type TimeFormat,
 } from '@/types/companyFormats.types';
-import { fmtInstant } from '@/utils/formats';
 import { FormatsPreview } from './FormatsPreview';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
+import { LoadErrorAlert, RefreshWarningAlert } from '@/components/settings/LoadErrorAlert';
+import { ResetSettingDialog, ResetSettingRow, SettingLastChanged, useSettingDraft } from '@/components/settings/SettingEditor';
 import { SaveActions } from '@/components/common/SaveActions';
 
 type FieldKey = keyof SaveCompanyFormatsPayload;
@@ -73,27 +66,6 @@ const groupingExample = (grouping: NumberGrouping) => formatNumber(1234567.89, {
 const fieldLabelSx = { fontSize: '0.78rem', fontWeight: 600, color: 'var(--crm-slate-700)', mb: 0.5, display: 'block' } as const;
 const hintSx = { fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', mt: 0.5, mx: 0, lineHeight: 1.4 } as const;
 const radioLabelSx = { mr: 3, minHeight: 40, '& .MuiFormControlLabel-label': { fontSize: '0.85rem', color: 'var(--crm-slate-900)' } } as const;
-const buttonSize = { minHeight: 40 } as const;
-
-const resetButtonSx = {
-    ...secondaryButtonSx,
-    ...buttonSize,
-    '&:hover': {
-        color: 'var(--mui-palette-error-main)',
-        backgroundColor: 'var(--mui-palette-error-soft)',
-        borderColor: 'var(--mui-palette-error-softBorder)',
-    },
-} as const;
-
-const dangerButtonSx = {
-    ...primaryButtonSx,
-    ...buttonSize,
-    color: '#ffffff',
-    // --crm-fill-red-* stays a deep red in both schemes, so white text stays readable.
-    background: 'var(--crm-fill-red-700)',
-    '&:hover': { background: 'var(--crm-fill-red-800)', boxShadow: 'none' },
-} as const;
-
 /** The server's per-field messages (400 VALIDATION_ERROR `errors[].path`). */
 function fieldErrorsOf(err: unknown): FieldErrors {
     if (!(err instanceof ApiClientError)) return {};
@@ -103,29 +75,6 @@ function fieldErrorsOf(err: unknown): FieldErrors {
         if (typeof key === 'string' && (FIELD_KEYS as readonly string[]).includes(key) && e.message) out[key as FieldKey] = e.message;
     }
     return out;
-}
-
-function ResetDialog({ open, pending, onClose, onConfirm }: { open: boolean; pending: boolean; onClose: () => void; onConfirm: () => void }) {
-    return (
-        <Dialog open={open} onClose={pending ? undefined : onClose} fullWidth maxWidth="xs" aria-labelledby="company-formats-reset-title" slotProps={{ paper: { sx: phoneDialogPaperSx } }}>
-            <DialogTitle id="company-formats-reset-title" sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)' }}>
-                Reset to CRM defaults?
-            </DialogTitle>
-            <DialogContent>
-                <Typography sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-700)', lineHeight: 1.55 }}>
-                    Screens go back to today&apos;s mixed styles. This applies to everyone, and you can save formats again at any time.
-                </Typography>
-            </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2, gap: 1, flexWrap: 'wrap' }}>
-                <Button variant="outlined" onClick={onClose} disabled={pending} sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }}>
-                    Cancel
-                </Button>
-                <Button variant="contained" onClick={onConfirm} disabled={pending} sx={{ ...dangerButtonSx, flex: { xs: 1, sm: 'none' } }}>
-                    {pending ? 'Resetting…' : 'Reset'}
-                </Button>
-            </DialogActions>
-        </Dialog>
-    );
 }
 
 function LoadingState() {
@@ -149,49 +98,21 @@ export function DisplayFormatsPanel({ onOpenCurrencies }: { onOpenCurrencies: ()
     const query = useCompanyFormats();
     const save = useSaveCompanyFormats();
     const reset = useResetCompanyFormats();
-    // Re-renders once the user directory loads, so "Last changed by" shows the admin's name.
-    useMasterData();
-    const [draft, setDraft] = useState<SaveCompanyFormatsPayload | null>(null);
-    const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+    const { draft, setDraft, dirty, fieldErrors, setFieldErrors, discard } = useSettingDraft<CompanyFormatsDto, SaveCompanyFormatsPayload, FieldKey>(query.data, draftFrom, sameDraft);
     const [confirmReset, setConfirmReset] = useState(false);
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
-
-    // Take the server copy on first load and after every save / reset (React's "adjust state while rendering" pattern).
-    const [syncedFrom, setSyncedFrom] = useState<CompanyFormatsDto | undefined>(undefined);
-    if (query.data && query.data !== syncedFrom) {
-        setSyncedFrom(query.data);
-        setDraft(draftFrom(query.data));
-        setFieldErrors({});
-    }
-
-    const saved = useMemo(() => (query.data ? draftFrom(query.data) : null), [query.data]);
-    const dirty = Boolean(draft && saved && !sameDraft(draft, saved));
     const pending = save.isPending || reset.isPending;
     useLeaveGuard(dirty, LEAVE_MESSAGE);
 
     if (query.isPending || (!draft && !query.isError)) return <LoadingState />;
     // A failed background refetch keeps the loaded data: the editor (and the draft) stay, with a warning below.
     if (!draft || !query.data) {
-        return (
-            <Alert
-                severity="error"
-                sx={{ borderRadius: '10px', alignItems: 'center' }}
-                action={
-                    <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize }} onClick={() => void query.refetch()} disabled={query.isFetching}>
-                        Try again
-                    </Button>
-                }
-            >
-                {errorMessage(query.error, 'Could not load company formats.')}
-            </Alert>
-        );
+        return <LoadErrorAlert error={query.error} fallback="Could not load company formats." onRetry={() => void query.refetch()} retrying={query.isFetching} />;
     }
 
     const config = query.data;
     // Saving the shown defaults is meaningful while not customized: it applies one format everywhere.
     const canSave = (dirty || !config.customized) && !pending;
-    const changedBy = config.updatedBy ? findCrmUser(config.updatedBy)?.name || config.updatedBy : null;
-    const changedAt = fmtInstant(config.updatedAt);
 
     const setField = <K extends FieldKey>(key: K, value: SaveCompanyFormatsPayload[K]) => {
         setDraft((d) => (d ? { ...d, [key]: value } : d));
@@ -233,10 +154,7 @@ export function DisplayFormatsPanel({ onOpenCurrencies }: { onOpenCurrencies: ()
                 }
                 actions={
                     <SaveActions
-                        onCancel={() => {
-                            if (saved) setDraft(saved);
-                            setFieldErrors({});
-                        }}
+                        onCancel={discard}
                         cancelDisabled={!dirty || pending}
                         onSave={onSave}
                         saving={save.isPending}
@@ -246,24 +164,13 @@ export function DisplayFormatsPanel({ onOpenCurrencies }: { onOpenCurrencies: ()
             />
 
             {query.isError && (
-                <Alert
-                    severity="warning"
-                    sx={{ borderRadius: '10px', fontSize: '0.8rem', alignItems: 'center' }}
-                    action={
-                        <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize }} onClick={() => void query.refetch()} disabled={query.isFetching}>
-                            Try again
-                        </Button>
-                    }
-                >
+                <RefreshWarningAlert onRetry={() => void query.refetch()} retrying={query.isFetching}>
                     Could not refresh company formats. Showing the last loaded ones.
-                </Alert>
+                </RefreshWarningAlert>
             )}
 
             {config.customized ? (
-                <Alert severity="success" sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>
-                    Last changed{changedBy ? ` by ${changedBy}` : ''}
-                    {changedAt ? ` on ${changedAt}` : ''}.
-                </Alert>
+                <SettingLastChanged updatedBy={config.updatedBy} updatedAt={config.updatedAt} />
             ) : (
                 <Alert severity="info" sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>
                     Not set yet. Screens keep today&apos;s styles (24-Oct-2026 in lists, 25 Nov 2026 in forms). Saving applies the formats below
@@ -369,32 +276,29 @@ export function DisplayFormatsPanel({ onOpenCurrencies }: { onOpenCurrencies: ()
                     </Box>
 
                     {config.customized && (
-                        <Box
-                            sx={{
-                                px: 2,
-                                py: 1.5,
-                                borderTop: '1px solid var(--mui-palette-border-main)',
-                                backgroundColor: 'var(--mui-palette-background-subtle)',
-                                display: 'flex',
-                                flexWrap: 'wrap',
-                                alignItems: 'center',
-                                gap: 1.5,
-                            }}
-                        >
-                            <Typography sx={{ flex: 1, minWidth: 200, fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>
-                                Go back to the styles each screen used before company formats were saved.
-                            </Typography>
-                            <Button variant="outlined" sx={resetButtonSx} disabled={pending} onClick={() => setConfirmReset(true)}>
-                                Reset to CRM defaults
-                            </Button>
-                        </Box>
+                        <ResetSettingRow
+                            hint="Go back to the styles each screen used before company formats were saved."
+                            label="Reset to CRM defaults"
+                            disabled={pending}
+                            onReset={() => setConfirmReset(true)}
+                            sx={{ borderTop: '1px solid var(--mui-palette-border-main)', backgroundColor: 'var(--mui-palette-background-subtle)' }}
+                        />
                     )}
                 </Box>
 
                 <FormatsPreview draft={draft} />
             </Box>
 
-            <ResetDialog open={confirmReset} pending={reset.isPending} onClose={() => setConfirmReset(false)} onConfirm={onReset} />
+            <ResetSettingDialog
+                open={confirmReset}
+                pending={reset.isPending}
+                titleId="company-formats-reset-title"
+                title="Reset to CRM defaults?"
+                onClose={() => setConfirmReset(false)}
+                onConfirm={onReset}
+            >
+                Screens go back to today&apos;s mixed styles. This applies to everyone, and you can save formats again at any time.
+            </ResetSettingDialog>
             <AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))} />
         </Box>
     );

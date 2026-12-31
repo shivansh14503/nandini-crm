@@ -8,12 +8,9 @@ import { queryKeys } from './queryKeys';
 
 const activityHooks = createEntityHooks(queryKeys.activities, activityService);
 
-export const usePaginatedActivities = activityHooks.usePaginatedList;
 export const useActivity = activityHooks.useDetail;
-export const useCreateActivity = activityHooks.useCreate;
 export const useUpdateActivity = activityHooks.useUpdate;
 export const useDeleteActivity = activityHooks.useDelete;
-export const useBulkDeleteActivities = activityHooks.useBulkDelete;
 
 /** Bulk delete that returns the API's answer (`skipped` follow-up activities), for the list's toast. */
 export function useBulkDeleteActivitiesWithResult() {

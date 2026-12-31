@@ -806,5 +806,3 @@ export function CommonMasterView<T = unknown, TFilter extends string = string>({
         </MasterPermissionsContext.Provider>
     );
 }
-
-export { CommonMasterView as MasterViewLayout };

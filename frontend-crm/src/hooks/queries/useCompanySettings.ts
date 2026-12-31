@@ -26,11 +26,6 @@ export function useCompanySettings({ enabled = true }: { enabled?: boolean } = {
     });
 }
 
-/** Our company's state ('' while not set or loading): line items charge IGST outside it, CGST + SGST within it. */
-export function useCompanyState(): string {
-    return useCompanySettings().data?.companyState ?? '';
-}
-
 /** Saves the financial year start month (ORG-01); Document Series shows it, so its page refreshes too. */
 export function useSaveCompanySettings() {
     const queryClient = useQueryClient();

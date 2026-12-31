@@ -65,26 +65,6 @@ export const leadNotFound = () => HttpError.notFound('Lead not found');
 /** Columns `assertRecordAccess` reads. */
 const OWNER_SELECT = { assignedTo: true, createdBy: true } as const;
 
-/**
- * A live lead / contact / organization that already has the mobile number or email, so the form can link to it: the
- * deprecated GET /api/leads/check-duplicates shape, answered by the duplicate rules (`legacyCheckDuplicates`, DAT-01).
- */
-export interface ExistingRecordMatch {
-    entityType: 'Lead' | 'Contact' | 'Organization';
-    id: string;
-    /** Lead / contact / account code. */
-    code: string;
-    name: string;
-    organizationName?: string;
-}
-
-export interface LeadDuplicateCheck {
-    /** In the rule's target order (leads before contacts for a lead), at most 5. */
-    mobileMatches: ExistingRecordMatch[];
-    /** Keyed by lowercased email. */
-    emailMatches: Record<string, ExistingRecordMatch[]>;
-}
-
 /** `Converted` is only ever set by POST /api/leads/:id/convert, and a converted lead stays converted. */
 export function assertStatusTransition(fromStatus: string | null, toStatus: string): void {
     if (fromStatus === CONVERTED_STATUS && toStatus !== CONVERTED_STATUS) {

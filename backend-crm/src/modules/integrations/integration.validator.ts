@@ -57,15 +57,6 @@ export const providerSettingsSchemas = {
     zoom: z.object({}).strict(),
 } satisfies Record<IntegrationProviderKey, z.ZodType>;
 
-export interface GoogleProviderSettings {
-    domains: string[];
-}
-export interface MicrosoftProviderSettings {
-    tenantId: string | null;
-    domains: string[];
-}
-export type ProviderSettings = GoogleProviderSettings | MicrosoftProviderSettings | Record<string, never>;
-
 /** Settings a provider starts with. */
 export const PROVIDER_SETTINGS_DEFAULTS: Readonly<Record<IntegrationProviderKey, Record<string, unknown>>> = {
     google: { domains: [] },
@@ -113,7 +104,6 @@ export const saveProviderSchema = z
     })
     .strict()
     .refine((body) => Object.keys(body).length > 0, { message: 'Nothing to update.' });
-export type SaveProviderBody = z.infer<typeof saveProviderSchema>;
 
 /** PUT /settings. */
 export const settingsBodySchema = calendarSyncSettingsPatchSchema;
@@ -159,7 +149,6 @@ export const personCalendarBodySchema = z
     })
     .strict()
     .refine((body) => Object.keys(body).length > 0, { message: 'Nothing to update.' });
-export type PersonCalendarBody = z.infer<typeof personCalendarBodySchema>;
 
 /** PUT /people/:username/email (the users email service owns the rule). */
 export const personEmailBodySchema = userEmailBodySchema;

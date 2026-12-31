@@ -48,10 +48,6 @@ import { tokenSource } from './tokenSource.js';
 
 // ── Constants ────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** `CalendarWatchChannel.status`. */
-export const CHANNEL_STATUSES = ['active', 'stopped', 'failed'] as const;
-export type ChannelStatus = (typeof CHANNEL_STATUSES)[number];
-
 /** `watch` job operations. */
 export const WATCH_OPS = ['ensure', 'renew', 'recreate', 'stop'] as const;
 export type WatchOp = (typeof WATCH_OPS)[number];
@@ -479,12 +475,6 @@ let backgroundStop: BackgroundStop = defaultBackgroundStop;
 /** Tests: capture (or await) the background provider stop calls (null = the real runner). */
 export function setBackgroundStopForTests(runner: BackgroundStop | null): void {
     backgroundStop = runner ?? defaultBackgroundStop;
-}
-
-/** Tests: the real background stop, awaited. */
-export async function stopAtProviderForTests(connectionId: string, channels: readonly ChannelRow[]): Promise<void> {
-    const connection = await connectionFacts(connectionId);
-    if (connection) for (const channel of channels) await stopAtProvider(connection, channel);
 }
 
 // ── Healthy channels (the poll's safety-net interval) ────────────────────────────────────────────────────────

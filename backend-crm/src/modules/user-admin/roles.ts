@@ -1,6 +1,6 @@
 import type { AdminAreaKey } from '../roles/adminAreas.js';
 import { accessSummary, PERMISSION_MODULES, type RoleAccessSummary, type RolePermissions } from '../roles/permissions.js';
-import { isSuperAdminRole, normalizeRole, SUPER_ADMIN_ROLE } from '../roles/roleDefaults.js';
+import { isSuperAdminRole, normalizeRole } from '../roles/roleDefaults.js';
 import { FULL_PULSE, pulseRightsOf, type PulseRights } from '../roles/pulseRights.js';
 import { grantOfRow } from '../roles/roleGrants.js';
 import { resolveRole } from '../roles/roleRegistry.js';
@@ -13,7 +13,7 @@ import { resolveRole } from '../roles/roleRegistry.js';
  * two agree.
  */
 
-export { isSuperAdminRole, normalizeRole, SUPER_ADMIN_ROLE };
+export { isSuperAdminRole, normalizeRole };
 
 export const ROLE_ACCESS_LEVELS = ['admin', 'all-records', 'own-records', 'custom'] as const;
 /** `admin`: admin panel. `all-records`: every CRM record. `own-records`: records the user owns or created. `custom`: a mix. */

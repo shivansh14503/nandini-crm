@@ -2,7 +2,7 @@ import type { Quotation, QuotationFormData, QuotationVersion } from '../types/qu
 import { createCrudService } from './base.service';
 import { apiClient } from './apiClient';
 import type { ApiResponse } from '../types/api.types';
-import { createListQueryApi, type ListQuery, type ListSummary, type ListSummaryQuery, type ListView } from './listQuery.service';
+import { createListQueryApi, type ListQuery, type ListSummaryQuery, type ListView } from './listQuery.service';
 import { notifyCrmUpdate } from './crmSync';
 
 /** Quick view pill of the Quotations list (`'all'` = none); the quote stage lives on the stage cards. */
@@ -12,7 +12,6 @@ export type QuotationListBucket = never;
 export type QuotationListQuery = ListQuery<QuotationListPill, QuotationListBucket>;
 export type QuotationListView = ListView<QuotationListPill, QuotationListBucket>;
 export type QuotationListSummaryQuery = ListSummaryQuery<QuotationListPill>;
-export type QuotationListSummary = ListSummary<QuotationListPill>;
 
 const baseQuotationService = createCrudService<Quotation, QuotationFormData, Partial<QuotationFormData>>('/api/quotations');
 

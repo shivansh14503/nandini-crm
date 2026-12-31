@@ -26,13 +26,6 @@ export type LinkState = (typeof LINK_STATES)[number];
 export const LINK_INVITES = ['send', 'withhold'] as const;
 export type LinkInvites = (typeof LINK_INVITES)[number];
 
-/** `ActivityExternalLink.role`. */
-export const LINK_ROLES = ['organizer', 'attendee'] as const;
-export type LinkRole = (typeof LINK_ROLES)[number];
-
-/** Links the outbox never marks dirty again (a stopped connection / a repeating series ended them). */
-export const INERT_LINK_STATES: ReadonlySet<string> = new Set<LinkState>(['detached', 'unsupported']);
-
 /** Fixed `lastErrorCode` values of ours (provider codes are stored as the provider sent them). */
 export const SYNC_ERROR_CODES = {
     /** Retries of a transient failure ran out; the link stays dirty and is tried again later. */

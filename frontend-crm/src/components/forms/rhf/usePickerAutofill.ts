@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { useFormContext, type FieldPath, type FieldValues, type UseFormReturn } from 'react-hook-form';
 import { PickerAutofill } from '@/utils/pickerAutofill';
 
-export type { AutofillOptions, AutofillValues, PickerFill } from '@/utils/pickerAutofill';
+export type { PickerFill } from '@/utils/pickerAutofill';
 
 type FormMethods<T extends FieldValues> = Pick<UseFormReturn<T>, 'control' | 'getValues' | 'setValue' | 'getFieldState' | 'watch'>;
 

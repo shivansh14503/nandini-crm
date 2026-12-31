@@ -273,7 +273,6 @@ export const activityListQuerySchema = z
         if (Boolean(query.from) !== Boolean(query.to)) ctx.addIssue({ code: 'custom', path: [query.from ? 'to' : 'from'], message: RANGE_MESSAGE });
         else if (query.from && query.to && query.to <= query.from) ctx.addIssue({ code: 'custom', path: ['to'], message: ORDER_MESSAGE });
     });
-export type ActivityListQuery = z.infer<typeof activityListQuerySchema>;
 
 export const ACTIVITY_SORT_FIELDS = [
     'startAt',

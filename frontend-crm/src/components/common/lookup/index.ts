@@ -1,14 +1,3 @@
-export { GenericLookupModal } from './GenericLookupModal';
-export type { GenericLookupModalProps } from './GenericLookupModal';
 export { UserLookupModal } from './UserLookupModal';
-export { OrganizationLookupModal } from './OrganizationLookupModal';
-export { ContactLookupModal } from './ContactLookupModal';
-export {
-    NatureOfCallLookupModal,
-    OpportunityLookupModal,
-    ProductLookupModal,
-    ReferralLookupModal,
-} from './PresetLookupModals';
-export { RecordLookupModal, LOOKUP_DISPLAY_VALUE, findLookupRecord } from './RecordLookupModal';
-export type { RecordLookupModalProps, LookupRecordPools } from './RecordLookupModal';
+export { RecordLookupModal, LOOKUP_DISPLAY_VALUE } from './RecordLookupModal';
 export * from './lookupConfigs';

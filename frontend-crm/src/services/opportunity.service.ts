@@ -2,7 +2,7 @@ import type { Opportunity, OpportunityFormData, OpportunityQuoteReadiness } from
 import type { ApiResponse } from '../types/api.types';
 import { apiClient } from './apiClient';
 import { createCrudService } from './base.service';
-import { createListQueryApi, createResolveApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
+import { createListQueryApi, createResolveApi, type ListQuery, type ListSummaryQuery } from './listQuery.service';
 
 /** Quick view pill of the Opportunities list (`'all'` = none). */
 export type OpportunityListPill = 'open' | 'followup_today' | 'high_value' | 'my_deals';
@@ -10,7 +10,6 @@ export type OpportunityListPill = 'open' | 'followup_today' | 'high_value' | 'my
 export type OpportunityListBucket = never;
 export type OpportunityListQuery = ListQuery<OpportunityListPill, OpportunityListBucket>;
 export type OpportunityListSummaryQuery = ListSummaryQuery<OpportunityListPill>;
-export type OpportunityListSummary = ListSummary<OpportunityListPill>;
 
 /** `sendForApproval`: a deal closed as won that needs approval is saved and sent for it, instead of refused (CRM-682). */
 interface SendForApproval {

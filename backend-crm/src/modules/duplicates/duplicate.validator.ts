@@ -23,7 +23,6 @@ export const duplicateCheckSchema = z.object({
         .max(5)
         .optional(),
 });
-export type DuplicateCheckInput = z.infer<typeof duplicateCheckSchema>;
 
 /** GET /api/duplicates/rule-fields?module= */
 export const duplicateRuleFieldsQuerySchema = z.object({ module: z.enum(DUP_MODULES) });
@@ -51,7 +50,6 @@ export const duplicateGroupsSchema = z.object({
     cursor: z.string().max(400).optional(),
     limit: z.number().int().min(1).max(50).default(25),
 });
-export type DuplicateGroupsInput = z.infer<typeof duplicateGroupsSchema>;
 
 /** At most 25 records per pair dismissal: every pair of them is written (≤ 300 rows). */
 export const MAX_DISMISS_IDS = 25;
@@ -67,7 +65,6 @@ export const duplicateDismissSchema = z.discriminatedUnion('kind', [
     }),
     z.object({ module: mergeModule, kind: z.literal('value'), ruleId, value: z.string().trim().min(1).max(450) }),
 ]);
-export type DuplicateDismissInput = z.infer<typeof duplicateDismissSchema>;
 
 /** GET /api/duplicates/dismissals?module=&cursor= */
 export const dismissalListQuerySchema = z.object({

@@ -1,10 +1,6 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
-
 /**
- * Global CRM Synchronization Service & Hooks
- *
- * Provides reactive event broadcasting and window/tab focus synchronization
- * across all master views, side drawers, and detail pages in the CRM.
+ * CRM update notices: a record that was created, saved or deleted is announced in this tab (a window event) and to
+ * the other open tabs (a BroadcastChannel), so lists, drawers and record pages show it.
  */
 
 export const CRM_SYNC_EVENT = 'crm:data-updated';
@@ -59,78 +55,6 @@ export function notifyCrmUpdate(entity?: string, id?: string, record?: unknown):
     } catch {
         // Fallback if BroadcastChannel was closed or failed
     }
-}
-
-/**
- * Subscribes to window focus, document visibility change, cross-tab storage updates,
- * local CRM sync events, and BroadcastChannel messages.
- * Debounces calls to prevent rapid duplicate re-renders.
- */
-export function subscribeCrmSync(onSync: () => void, debounceMs = 50): () => void {
-    if (typeof window === 'undefined') {
-        return () => {};
-    }
-
-    let timer: ReturnType<typeof setTimeout> | null = null;
-
-    const triggerSync = () => {
-        if (timer) clearTimeout(timer);
-        timer = setTimeout(() => {
-            onSync();
-        }, debounceMs);
-    };
-
-    const handleFocus = () => {
-        triggerSync();
-    };
-
-    const handleVisibility = () => {
-        if (document.visibilityState === 'visible') {
-            triggerSync();
-        }
-    };
-
-    const handleStorage = (e: StorageEvent) => {
-        // Check for any CRM-related key changes
-        if (
-            !e.key ||
-            e.key.includes('crm') ||
-            e.key.includes('org') ||
-            e.key.includes('lead') ||
-            e.key.includes('opp') ||
-            e.key.includes('quote') ||
-            e.key.includes('contact') ||
-            e.key.includes('product')
-        ) {
-            triggerSync();
-        }
-    };
-
-    const handleCustomEvent = () => {
-        triggerSync();
-    };
-
-    window.addEventListener('focus', handleFocus);
-    document.addEventListener('visibilitychange', handleVisibility);
-    window.addEventListener('storage', handleStorage);
-    window.addEventListener(CRM_SYNC_EVENT, handleCustomEvent);
-
-    let channelListener: ((ev: MessageEvent) => void) | null = null;
-    if (syncChannel) {
-        channelListener = () => triggerSync();
-        syncChannel.addEventListener('message', channelListener);
-    }
-
-    return () => {
-        if (timer) clearTimeout(timer);
-        window.removeEventListener('focus', handleFocus);
-        document.removeEventListener('visibilitychange', handleVisibility);
-        window.removeEventListener('storage', handleStorage);
-        window.removeEventListener(CRM_SYNC_EVENT, handleCustomEvent);
-        if (syncChannel && channelListener) {
-            syncChannel.removeEventListener('message', channelListener);
-        }
-    };
 }
 
 /**
@@ -193,39 +117,4 @@ export function subscribeIdentitySwitch(onSwitch: (userId: number) => void): () 
     };
     channel.addEventListener('message', handle);
     return () => channel.removeEventListener('message', handle);
-}
-
-let crmDataVersion = 0;
-
-const subscribeCrmDataVersion = (onChange: () => void) =>
-    subscribeCrmUpdates(() => {
-        crmDataVersion += 1;
-        onChange();
-    });
-
-/**
- * Counter that changes whenever any CRM entity is updated (this tab or another). Use it as a memo
- * dependency for values derived from several entities at once, such as related-module counts.
- */
-export function useCrmDataVersion(): number {
-    return useSyncExternalStore(subscribeCrmDataVersion, () => crmDataVersion, () => 0);
-}
-
-/**
- * React hook that triggers a re-fetch or re-evaluation whenever the browser
- * gains focus, the tab becomes visible, or any CRM entity is updated.
- */
-export function useCrmSync(callback: () => void, deps: React.DependencyList = []): void {
-    const callbackRef = useRef(callback);
-    useEffect(() => {
-        callbackRef.current = callback;
-    });
-
-    useEffect(() => {
-        const unsubscribe = subscribeCrmSync(() => {
-            callbackRef.current();
-        });
-        return unsubscribe;
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, deps);
 }

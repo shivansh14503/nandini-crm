@@ -52,7 +52,7 @@ export interface FormFieldProps {
     hint?: React.ReactNode;
     /**
      * Width token for the whole field (label, control, error). Inferred from `name` when omitted;
-     * unrecognised names stay full width. Exposed as `data-field-size` for {@link FormRow} / {@link FormGrid}.
+     * unrecognised names stay full width. Exposed as `data-field-size` for {@link FormGrid}.
      */
     size?: FieldSize;
     /**

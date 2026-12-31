@@ -16,7 +16,6 @@ import { leadController } from './lead.controller.js';
  *   POST   /summary      { criteria, pill, groupBy, sumBy } → pill counts + card counts (lead.listQuery.ts on shared/listQuery/listEngine.ts)
  *   POST   /export       query body + optional { ids } → every matching row (≤ 10,000) for the CSV (Export permission)
  *   POST   /ids          query body → ids of every matching row (≤ 10,000), for "Select all matching"
- *   GET    /check-duplicates ?mobile&emails&excludeId&excludeType  (informational; never blocks a save)
  *   GET    /:id
  *   GET    /:id/pdf      ?templateId&disposition=inline|attachment → application/pdf (default / chosen Lead template;
  *                         30 renders/min/user; CRM-442)
@@ -34,8 +33,6 @@ import { leadController } from './lead.controller.js';
 const router = Router();
 router.use(authenticate);
 
-// Before the CRUD routes so `/check-duplicates` isn't captured by `/:id`.
-router.get('/check-duplicates', leadController.checkDuplicates);
 // Server-side list (performance point 1, CRM-152): POST because the Filter dialog criteria are a JSON object.
 registerListQueryRoutes(router, 'leads', leadListQueries);
 // What Convert would link, for the Convert Lead screen (read-only; Leads › Edit, like the lead check of Convert itself).

@@ -16,31 +16,14 @@ import {
     roundMoney,
     toDiscountType,
     toRoundOff,
-    type GstType,
     type LineItemAmounts,
     type LineItemDiscountType,
     type LineItemTotals,
     type LineItemTotalsOptions,
 } from './lineItemMath.js';
 
-export {
-    customerStateOf,
-    gstTypeFor,
-    isBlankLineItem,
-    lineItemAmounts,
-    lineItemSummary,
-    lineItemTotals,
-    normalizeTaxRate,
-    parseTaxRate,
-    toDiscountType,
-    toGstType,
-    toRoundOff,
-    DEFAULT_DISCOUNT_TYPE,
-    GST_TYPES,
-    LINE_ITEM_DISCOUNT_TYPES,
-    LINE_ITEM_TAX_RATES,
-} from './lineItemMath.js';
-export type { GstType, LineItemAmounts, LineItemDiscountType, LineItemSummary, LineItemTaxRow, LineItemTotals, LineItemTotalsOptions } from './lineItemMath.js';
+export { customerStateOf, gstTypeFor, lineItemSummary, normalizeTaxRate, toGstType } from './lineItemMath.js';
+export type { GstType, LineItemDiscountType, LineItemTotals } from './lineItemMath.js';
 
 /**
  * Line items shared by opportunities and quotations (Jira CRM-111): one shape, one set of labels and one calculation
@@ -163,11 +146,6 @@ export function calculateLineItems(items: readonly LineItemInput[], options: Lin
 
 /** The Summary Breakdown's Round Off checkbox: on unless sent false (`false`, 'false', 0). */
 export const roundOffSchema = z.preprocess((value) => (value === undefined || value === null || value === '' ? true : toRoundOff(value)), z.boolean());
-
-/** Column values of the Summary Breakdown: the computed totals and what they were computed with. */
-export function totalsData(totals: LineItemTotals, options: { lumpSumDiscount: number; roundOff: boolean; gstType: GstType | null }) {
-    return { ...totals, lumpSumDiscount: options.lumpSumDiscount, roundOff: options.roundOff, gstType: options.gstType };
-}
 
 export const lumpSumTooLargeMessage = 'Lump Sum Discount cannot exceed the Total Taxable Amount.';
 

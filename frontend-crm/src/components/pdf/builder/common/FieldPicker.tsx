@@ -55,11 +55,6 @@ type FieldOption = PickerOption & { field: PdfFieldDefinition };
 
 const fieldOptions = (fields: PdfFieldDefinition[]): FieldOption[] => fields.filter((f) => f.type !== 'image').map((f) => ({ key: f.path, label: f.label, group: f.group, detail: f.path, field: f }));
 
-/** Searchable, grouped list of record fields (image fields excluded). */
-export function FieldSearchList({ fields, onPick, autoFocusRef }: { fields: PdfFieldDefinition[]; onPick: (field: PdfFieldDefinition) => void; autoFocusRef?: React.Ref<HTMLInputElement> }) {
-    return <SearchList options={fieldOptions(fields)} onPick={(o) => onPick(o.field)} autoFocusRef={autoFocusRef} placeholder="Search fields…" />;
-}
-
 interface PickerButtonProps {
     label: string;
     icon?: React.ReactNode;

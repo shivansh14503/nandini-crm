@@ -79,7 +79,6 @@ export const holidayInputSchema = z
 export type HolidayInput = z.infer<typeof holidayInputSchema>;
 
 export const HOLIDAY_SORT_FIELDS = ['holidayDate', 'occasion', 'status', 'updatedAt'] as const;
-export type HolidaySortField = (typeof HOLIDAY_SORT_FIELDS)[number];
 
 export const holidayListQuerySchema = z.object({
     page: z.coerce.number().int().min(1).default(1),

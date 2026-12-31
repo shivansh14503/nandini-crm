@@ -1,18 +1,7 @@
 import { z } from 'zod';
-import { E164_REGEX, normalizeToE164, phoneIssue } from '../utils/phone';
+import { normalizeToE164, phoneIssue } from '../utils/phone';
 import { DEFAULT_COUNTRY_CODE, resolveCountryIso2 } from '../data/countryMaster';
 import { FIELD_MAX_LENGTH } from '../config/fieldLimits';
-
-/**
- * Extracts the first human-readable validation error message from a ZodError
- * to display cleanly inside toast notifications.
- */
-export function getZodErrorMessage(error: z.ZodError): string {
-    if (error.issues && error.issues.length > 0) {
-        return error.issues[0].message;
-    }
-    return 'Invalid form data. Please check required fields.';
-}
 
 /**
  * Walks a React Hook Form `FieldErrors` tree (including nested objects/arrays) and returns
@@ -30,37 +19,8 @@ export function getFirstErrorMessage(errors: unknown): string | undefined {
     return undefined;
 }
 
-export type ValidationResult<T> =
-    | { success: true; data: T }
-    | { success: false; error: string; /** Top-level key of the first invalid field. */ fieldName?: string };
-
-/**
- * Safely validates form data using a Zod schema and extracts a single friendly
- * toast message if validation fails.
- */
-export function validateWithToast<T>(
-    schema: z.ZodType<T>,
-    data: unknown
-): ValidationResult<T> {
-    const result = schema.safeParse(data);
-    if (!result.success) {
-        const firstKey = result.error.issues[0]?.path[0];
-        return {
-            success: false,
-            error: getZodErrorMessage(result.error),
-            fieldName: firstKey !== undefined ? String(firstKey) : undefined,
-        };
-    }
-    return {
-        success: true,
-        data: result.data,
-    };
-}
-
 // ── Reusable Regex Constants ──────────────────────────────────────────────────
 
-/** ITU-T E.164 (+919811234567). Kept under the old name so existing imports keep working. */
-export const PHONE_REGEX = E164_REGEX;
 /** Indian PIN code: exactly 6 digits. */
 export const PIN_CODE_REGEX = /^\d{6}$/;
 /** Non-Indian postal / ZIP codes: 2–12 letters, digits, spaces or hyphens (e.g. SW1A 1AA, K1A 0B1, 94105-1234). */
@@ -175,20 +135,6 @@ export const zodPhoneOptional = z
     })
     .optional()
     .or(z.literal(''));
-/** Exactly 6 digits Indian postal PIN code */
-export const zodPinCode = z
-    .string()
-    .trim()
-    .regex(PIN_CODE_REGEX, { message: 'Must be exactly 6 digits.' });
-
-export const zodPinCodeOptional = z
-    .string()
-    .trim()
-    .refine((val) => !val || PIN_CODE_REGEX.test(val), {
-        message: 'Must be exactly 6 digits.',
-    })
-    .optional()
-    .or(z.literal(''));
 
 // ── Country-aware postal codes ────────────────────────────────────────────────
 // Address_Field_Design: postal codes are text (letters / leading zeros allowed) and their format depends on country.
@@ -251,15 +197,6 @@ export const zodPostalCodeOptional = z
     .optional()
     .or(z.literal(''));
 
-/** 10-character Indian PAN format with auto toUpperCase */
-export const zodPan = z
-    .string()
-    .trim()
-    .transform((val) => val.toUpperCase())
-    .refine((val) => PAN_REGEX.test(val), {
-        message: 'Must be a valid 10-character Indian PAN (e.g. ABCDE1234F).',
-    });
-
 export const zodPanOptional = z
     .string()
     .trim()
@@ -287,15 +224,6 @@ export const zodGstOptional = z
     .optional()
     .or(z.literal(''));
 
-/** 11-character Indian IFSC code with auto toUpperCase */
-export const zodIfsc = z
-    .string()
-    .trim()
-    .transform((val) => val.toUpperCase())
-    .refine((val) => IFSC_REGEX.test(val), {
-        message: 'Must be a valid 11-character IFSC code (e.g. SBIN0001234).',
-    });
-
 export const zodIfscOptional = z
     .string()
     .trim()
@@ -318,14 +246,6 @@ export const tallySerialNoOptional = (fieldName: string = 'Tally Serial No') =>
         .optional()
         .or(z.literal(''));
 
-/** Standard email validation, trimmed, lowercased */
-export const zodEmail = z
-    .string()
-    .trim()
-    .max(FIELD_MAX_LENGTH.email, maxLengthMessage('Email', FIELD_MAX_LENGTH.email))
-    .email({ message: 'Invalid email format.' })
-    .toLowerCase();
-
 export const zodEmailOptional = z
     .string()
     .trim()
@@ -341,23 +261,7 @@ export const zodAmount = z.coerce
     .number()
     .min(0, { message: 'Amount cannot be negative.' });
 
-/** Number coercion between 0 and 100 */
-export const zodPercentage = z.coerce
-    .number()
-    .min(0, { message: 'Percentage cannot be less than 0.' })
-    .max(100, { message: 'Percentage cannot exceed 100.' });
-
 // ── Aliases & Parameterized Helpers ───────────────────────────────────────────
-
-export const phoneSchema = (fieldName: string = 'Phone Number') =>
-    z
-        .string()
-        .trim()
-        .transform(normalizeToE164)
-        .superRefine((val, ctx) => {
-            const message = val ? phoneIssue(val) : null;
-            if (message) ctx.addIssue({ code: 'custom', message: message.replace('Phone number', fieldName) });
-        });
 
 export const requiredPhoneSchema = (fieldName: string = 'Phone Number') =>
     z
@@ -369,61 +273,6 @@ export const requiredPhoneSchema = (fieldName: string = 'Phone Number') =>
             const message = phoneIssue(val);
             if (message) ctx.addIssue({ code: 'custom', message: message.replace('Phone number', fieldName) });
         });
-
-export const pinCodeSchema = zodPinCodeOptional;
-export const requiredPinCodeSchema = (fieldName: string = 'Postal / PIN code') =>
-    z
-        .string()
-        .trim()
-        .min(1, { message: `${fieldName} is required.` })
-        .regex(PIN_CODE_REGEX, { message: `${fieldName} must be exactly 6 digits.` });
-
-export const emailPrimitive = zodEmail;
-export const emailSchema = zodEmailOptional;
-export const requiredEmailSchema = (fieldName: string = 'Email Address') =>
-    z
-        .string()
-        .trim()
-        .min(1, { message: `${fieldName} is required.` })
-        .max(FIELD_MAX_LENGTH.email, maxLengthMessage(fieldName, FIELD_MAX_LENGTH.email))
-        .email({ message: 'Invalid email format.' })
-        .toLowerCase();
-
-export const panSchema = zodPanOptional;
-export const requiredPanSchema = (fieldName: string = 'PAN Number') =>
-    z
-        .string()
-        .trim()
-        .min(1, { message: `${fieldName} is required.` })
-        .transform((val) => val.toUpperCase())
-        .refine((val) => PAN_REGEX.test(val), {
-            message: `${fieldName} must be a valid 10-character Indian PAN (e.g. ABCDE1234F).`,
-        });
-
-export const urlSchema = z
-    .string()
-    .trim()
-    .refine((val) => !val || z.string().url().safeParse(val).success, {
-        message: 'Please enter a valid URL (e.g. https://example.com).',
-    });
-
-export const requiredUrlSchema = (fieldName: string = 'Website URL') =>
-    z
-        .string()
-        .trim()
-        .min(1, { message: `${fieldName} is required.` })
-        .url({ message: 'Please enter a valid URL (e.g. https://example.com).' });
-
-export const nonNegativeNumber = (fieldName: string = 'Amount') =>
-    z.coerce.number().min(0, {
-        message: `${fieldName} cannot be negative.`,
-    });
-
-export const amountSchema = zodAmount;
-
-export const quantitySchema = z.coerce
-    .number()
-    .min(1, { message: 'Quantity must be at least 1.' });
 
 // ── Admin-customizable dropdowns & custom fields ─────────────────────────────
 

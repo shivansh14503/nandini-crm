@@ -69,15 +69,10 @@ function rawChildren(children: React.ReactNode): React.ReactNode[] {
  *    such a host is mounted, so a field is never lost.
  * A grid's section is its fields' default (hand-coded) section, so it keeps it when its own fields move away.
  * Outside a provider the children are returned untouched.
- */
-export function useConfiguredChildren(children: React.ReactNode): React.ReactNode {
-    return useConfiguredGrid(children).children;
-}
-
-/**
- * useConfiguredChildren, plus whether the grid shows nothing because the admin deleted its section: the section is
- * deleted (see FormConfigContext.deletedSectionKeys), every cell holds a configured field that is hidden, and no
- * custom or moved-in field is added. Such a grid should render nothing so its spacing collapses.
+ *
+ * `isDeletedSection` says the grid shows nothing because the admin deleted its section: the section is deleted (see
+ * FormConfigContext.deletedSectionKeys), every cell holds a configured field that is hidden, and no custom or
+ * moved-in field is added. Such a grid should render nothing so its spacing collapses.
  */
 export function useConfiguredGrid(children: React.ReactNode): { children: React.ReactNode; isDeletedSection: boolean } {
     const ctx = useFormConfigContext();

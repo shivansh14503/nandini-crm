@@ -3,10 +3,8 @@ import { authenticate } from '../../middlewares/authMiddleware.js';
 import { sendSuccess } from '../../utils/apiResponse.js';
 import { requireUser } from '../../utils/requestContext.js';
 import type { AuthUser } from '../../types/user.types.js';
-import { prisma } from '../../config/prisma.js';
 import { formConfigService } from '../form-configs/formConfig.service.js';
-import { findTaxIdHolders } from '../shared/taxIdentifiers.js';
-import { lookupService, taxIdHoldersQuerySchema } from './lookup.service.js';
+import { lookupService } from './lookup.service.js';
 import { recordTargets } from './recordTargets.js';
 import { assertPermission, canDo } from '../shared/accessControl.js';
 import { organizationTallySerials } from '../opportunities/opportunity.tallySerials.js';
@@ -35,11 +33,8 @@ import { createRateLimiter } from '../../middlewares/rateLimiter.js';
  *   GET /record-targets      ?module&search&limit → { id, code, label, detail }[]: live records of any module with a
  *                             record page the caller may view, by number prefix or name (Record link fields, CRM-397)
  *   GET /nature-of-calls                              → NatureOfCallItem[]
- *   GET /address-master      ?country=IN              → { countries, subdivisions }
  *   GET /cities              ?country=IN&state=IN-DL&search&limit → CityLookupDto[] (searches not cached)
  *   GET /form-configs        ?includeInactive         → { categories, fieldsByModule, moduleTabs }
- *   GET /tax-id-holders      ?owner&gstNumber&panNumber&excludeId → TaxIdHolder[] with action (block | warn) and visible
- *                             (live, never cached; deprecated: answered by the duplicate rules `<owner>.gstNumber` / `.pan`)
  *   GET /email-check         ?email                   → EmailCheckResult (stored result of an address already saved on any record, else free checks + mailbox check; rate limited)
  */
 const router = Router();
@@ -69,17 +64,8 @@ router.get(
     })
 );
 router.get('/nature-of-calls', handler(() => lookupService.natureOfCalls()));
-router.get('/address-master', handler((q) => lookupService.addressMaster(q)));
 router.get('/cities', handler((q) => lookupService.cities(q)));
 router.get('/form-configs', handler((q) => formConfigService.getConfigs(q)));
-// Not cached: a form asks "is this GST Number / PAN taken?" right after typing it and needs the live answer.
-router.get(
-    '/tax-id-holders',
-    handler((q, user) => {
-        const { owner, gstNumber, panNumber, excludeId } = taxIdHoldersQuerySchema.parse(q ?? {});
-        return findTaxIdHolders(prisma, owner, { gstNumber, panNumber }, excludeId, user);
-    })
-);
 // Run when a form's email field loses focus: an address already saved on any record returns its stored result;
 // otherwise free checks, then the mailbox check. Limited per user so a stuck form can't drain the quota.
 const emailCheckQuerySchema = z.object({ email: z.string().trim().min(1).max(254) });

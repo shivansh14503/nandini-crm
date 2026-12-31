@@ -56,5 +56,3 @@ export const ticketFormSchema = ticketFormObject.refine((v) => Boolean(v.teamId)
  * or the team (backend `withAutoAssignMarker`). Everything else as {@link ticketFormSchema}.
  */
 export const ticketAutoAssignFormSchema = ticketFormObject;
-
-export type TicketFormSchemaType = z.infer<typeof ticketFormSchema>;

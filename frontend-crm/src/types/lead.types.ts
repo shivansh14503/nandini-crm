@@ -216,11 +216,3 @@ export const LEAD_EMPLOYEE_RANGES: string[] = [
     '201 – 500 Staff Members',
     '500+ Staff Members',
 ];
-
-export const LEAD_ASSIGNED_USERS: string[] = [
-    'mittal.sharma',
-    'bhanu.pratap',
-    'neha.gupta',
-    'amit.verma',
-    'priya.sharma',
-];

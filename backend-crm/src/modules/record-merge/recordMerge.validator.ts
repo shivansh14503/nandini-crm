@@ -40,6 +40,3 @@ export const mergeUndoSchema = z.object({
     fields: z.array(z.string().max(120)).max(500).default([]),
     acceptConflicts: z.boolean().optional(),
 });
-
-export type MergePreviewBody = z.infer<typeof mergePreviewSchema>;
-export type MergeRequestBody = z.infer<typeof mergeRequestSchema>;

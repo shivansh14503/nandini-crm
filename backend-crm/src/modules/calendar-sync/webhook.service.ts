@@ -1,4 +1,3 @@
-import { ENV } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { prisma } from '../../config/prisma.js';
 import { isRedisReady, redis } from '../../config/redis.js';
@@ -409,6 +408,3 @@ export function logWebhook(provider: 'google' | 'microsoft', outcome: WebhookOut
     if ((outcome.ignored.bad_token ?? 0) > 0 || (outcome.ignored.tenant ?? 0) > 0) logger.warn({ provider, ignored: outcome.ignored }, 'Calendar webhook items refused');
     else logger.debug({ provider, pulled: outcome.pulled.length, lifecycle: outcome.lifecycle.length, ignored: outcome.ignored }, 'Calendar webhook');
 }
-
-/** Whether webhooks are wanted at all on this server (ENV only, no reads): the route's cheapest gate. */
-export const webhooksConfigured = (): boolean => ENV.INTEGRATIONS.WEBHOOKS_ACTIVE;

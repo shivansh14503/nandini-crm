@@ -28,7 +28,6 @@ import {
     BOOKING_ERROR_CODES,
     BOOKING_NOTIFICATION_KIND,
     BOOKING_ORIGIN,
-    BOOKING_SLOT_PAGE_DAYS,
     type BookingVideoProvider,
 } from './bookingLink.constants.js';
 import { buildIcs } from './bookingLink.ics.js';

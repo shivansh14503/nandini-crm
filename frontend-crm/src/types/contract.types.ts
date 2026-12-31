@@ -58,7 +58,6 @@ export const CONTRACT_STATUS_CATEGORY = 'contract_status';
 
 // Fallback option lists (the form configuration's defaults) for when the dropdowns haven't loaded.
 export const CONTRACT_STATUSES = ['Not Started', 'In Progress', 'Signed', 'Expired'] as const;
-export type ContractStatus = (typeof CONTRACT_STATUSES)[number];
 
 export const CONTRACT_PERIODS: string[] = ['1 Year', '13 Months', 'Other'];
 

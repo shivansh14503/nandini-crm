@@ -70,8 +70,6 @@ export const IMPORT_MATCH_KEYS: Readonly<Record<ImportEntity, readonly ImportMat
     documents: [],
 };
 
-export const matchTable = (entity: ImportEntity): MatchTable | undefined => TABLES[entity];
-
 /** "Lead Number", "Email", "Mobile": the key as the wizard names it. */
 export function matchKeyLabel(entity: ImportEntity, by: ImportMatchBy): string {
     if (by === 'number') return TABLES[entity]?.numberLabel ?? 'Record Number';

@@ -12,9 +12,6 @@ import { isTransactionUnavailableError, isWriteConflictError } from '../utils/pr
 import { redactUrl } from '../utils/redactUrl.js';
 import { errorPageHtml, isPageNavigation } from './errorPage.js';
 
-// Re-exported so existing imports from this module keep working.
-export { HttpError } from '../utils/httpError.js';
-
 /** Error body matching the frontend's `ApiError` (`{ status: 'error', message, code?, errors?, duplicates?, merged?, approval? }`). */
 export interface ErrorBody {
     status: 'error';

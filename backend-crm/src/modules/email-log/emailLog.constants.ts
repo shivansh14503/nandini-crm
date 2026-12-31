@@ -29,10 +29,6 @@ export type EmailDirection = (typeof EMAIL_DIRECTIONS)[number];
 export const MAILBOX_MODES = ['on', 'off'] as const;
 export type MailboxMode = (typeof MAILBOX_MODES)[number];
 
-/** `LoggedEmailMailbox.status`. */
-export const MAILBOX_STATUSES = ['idle', 'ok', 'error'] as const;
-export type MailboxStatus = (typeof MAILBOX_STATUSES)[number];
-
 /** Company setting `visibility`: who sees an email logged on a record (beyond the record's own access rule). */
 export const EMAIL_VISIBILITIES = ['restricted', 'record'] as const;
 export type EmailVisibility = (typeof EMAIL_VISIBILITIES)[number];

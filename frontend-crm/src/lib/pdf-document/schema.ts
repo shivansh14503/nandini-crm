@@ -24,7 +24,6 @@ export const BANDS = ['header', 'body', 'footer'] as const;
 export type Band = (typeof BANDS)[number];
 /** Which pages print the header: every page (Chromium's repeating header) or only the first, in the body flow. */
 export const HEADER_PAGES = ['everyPage', 'firstPage'] as const;
-export type HeaderPages = (typeof HEADER_PAGES)[number];
 
 /** Page sizes in millimetres (portrait). */
 export const PAGE_DIMENSIONS_MM: Record<(typeof PAGE_SIZES)[number], { width: number; height: number }> = {
@@ -253,7 +252,6 @@ const termsSectionSchema = z.object({ key: z.enum(TERMS_SECTION_KEYS), title: sh
 
 /** The rows a Bank Details block can print, keys of `company.bankAccounts[]` (Jira CRM-350). */
 export const BANK_DETAIL_KEYS = ['accountName', 'bankName', 'accountNo', 'ifscCode', 'typeOfAccount', 'bankAddress', 'upiId', 'swiftCode'] as const;
-export type BankDetailKey = (typeof BANK_DETAIL_KEYS)[number];
 const bankDetailRowSchema = z.object({ key: z.enum(BANK_DETAIL_KEYS), label: shortText(80), visible: z.boolean() });
 
 // ─── Table block (Jira CRM-371) ─────────────────────────────────────────────────
@@ -674,29 +672,6 @@ export const blockSchema = z.preprocess(upgradeBlock, z.discriminatedUnion('type
 export type Block = z.infer<typeof blockSchema>;
 export type BlockType = Block['type'];
 export type BlockOf<T extends BlockType> = Extract<Block, { type: T }>;
-
-export const BLOCK_TYPES = [
-    'title',
-    'text',
-    'image',
-    'divider',
-    'spacer',
-    'pageBreak',
-    'field',
-    'detailsList',
-    'address',
-    'lineItems',
-    'totals',
-    'amountInWords',
-    'terms',
-    'customFields',
-    'bankDetails',
-    'pageNumber',
-    'signature',
-    'code',
-    'table',
-    'columns',
-] as const satisfies readonly BlockType[];
 
 /** Blocks that only make sense in one band (`pageNumber` needs Chromium's header / footer; page breaks need the body). */
 export const BLOCK_BANDS: Partial<Record<BlockType, readonly Band[]>> = {

@@ -30,8 +30,6 @@ export const emailTemplateListQuerySchema = z.object({
     module: z.enum(TEMPLATE_MODULES).optional(),
 });
 
-export const idParamSchema = z.object({ id: z.string().trim().min(1).max(50) });
-
 export const mergeFieldsParamSchema = z.object({ module: z.enum(TEMPLATE_MODULES, { error: 'Unknown module.' }) });
 
 export const recordParamSchema = z.object({
@@ -68,5 +66,3 @@ export const sendBodySchema = z
         if (all.size > MAX_RECIPIENTS) ctx.addIssue({ code: 'custom', path: ['to'], message: `Send to at most ${MAX_RECIPIENTS} addresses (To and Cc together).` });
         if (value.files.length + (value.attachPdf ? 1 : 0) > MAX_ATTACHMENTS) ctx.addIssue({ code: 'custom', path: ['files'], message: `Attach at most ${MAX_ATTACHMENTS} files.` });
     });
-export type SendBody = z.infer<typeof sendBodySchema>;
-

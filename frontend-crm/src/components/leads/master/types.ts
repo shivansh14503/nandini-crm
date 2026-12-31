@@ -12,14 +12,3 @@ export function getLeadStatusBucket(status: string | undefined | null): Exclude<
     if (s.includes('Lost') || s.includes('Unqualified')) return 'lost';
     return 'in_process';
 }
-
-export type LeadSortField =
-    | 'name'
-    | 'organizationName'
-    | 'mobile'
-    | 'leadType'
-    | 'rating'
-    | 'status'
-    | 'nextFollowupDate'
-    | 'assignedTo'
-    | 'createdAt';

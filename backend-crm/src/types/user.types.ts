@@ -1,5 +1,3 @@
-import type { Request } from 'express';
-
 /** The signed-in user as returned to the frontend (`User` in frontend-crm/src/types/auth.types.ts). */
 export interface AuthUser {
     id: number;
@@ -37,6 +35,3 @@ declare global {
         }
     }
 }
-
-/** @deprecated `Request` now carries `user` / `auth` directly; kept so existing imports compile. */
-export type AuthenticatedRequest = Request;

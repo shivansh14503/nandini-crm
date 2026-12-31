@@ -12,7 +12,6 @@ import {
     optionalPhone,
     optionalText,
     requiredPersonName,
-    requiredText,
     requiredUpperText,
     requiredWallClock,
     textWithDefault,
@@ -24,9 +23,6 @@ export const TICKET_STATUSES = ['New', 'Assigned', 'In Progress', 'Pending Custo
 export const TICKET_CLOSED_STATUSES: readonly string[] = ['Resolved', 'Closed'];
 /** The built-in status of a ticket that waits for the customer. Not a system option: an admin may rename or remove it. */
 export const TICKET_WAITING_STATUS = 'Pending Customer';
-export const TICKET_SOURCES = ['Call', 'Email', 'Web Portal', 'Chat', 'In-Person', 'WhatsApp'] as const;
-export const SUPPORT_TYPES = ['Free', 'Paid', 'AMC', 'Warranty'] as const;
-export const SUPPORT_MODES = ['Offsite Support', 'Onsite Support', 'Remote Support (AnyDesk/TeamViewer)', 'Phone Consultation'] as const;
 
 /** `TicketFormData` rules from frontend-crm/src/validations/ticket.schema.ts (Nature of Call is checked against the master). */
 export const ticketInputSchema = z.object({

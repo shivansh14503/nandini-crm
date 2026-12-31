@@ -46,5 +46,3 @@ export function ViewOpportunityButton({ opportunityId }: { opportunityId?: strin
         </Button>
     );
 }
-
-export default ViewOpportunityButton;

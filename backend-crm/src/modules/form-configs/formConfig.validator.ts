@@ -385,11 +385,3 @@ export const unshareFieldSchema = z.object({
 
 /** POST /shared-fields/:sharedFieldId/detach (CRM-549): the forms' copies that stop being shared (the rest stay). */
 export const detachSharedFieldSchema = z.object({ fieldIds: z.array(z.string().trim().min(1).max(50)).min(1).max(50) });
-
-export type CreateSharedFieldInput = z.infer<typeof createSharedFieldSchema>;
-export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
-export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;
-export type CreateOptionInput = z.infer<typeof createOptionSchema>;
-export type UpdateOptionInput = z.infer<typeof updateOptionSchema>;
-export type CreateFieldInput = z.infer<typeof createFieldSchema>;
-export type UpdateFieldInput = z.infer<typeof updateFieldSchema>;

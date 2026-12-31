@@ -567,5 +567,3 @@ export function CommonFormLayout({
         </Box>
     );
 }
-
-export { CommonFormLayout as CommonFormView };

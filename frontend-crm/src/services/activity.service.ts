@@ -18,7 +18,7 @@ import type {
 import { apiClient } from './apiClient';
 import { createCrudService } from './base.service';
 import { notifyCrmUpdate } from './crmSync';
-import { createListQueryApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
+import { createListQueryApi, type ListQuery } from './listQuery.service';
 
 /**
  * Quick view pill of the Activities list (`'all'` = none): `type:<value>` is one per active Followup Type option
@@ -33,8 +33,6 @@ export type ActivityListBucket = never;
  * `sortBy: 'startAt'` (the default order puts notes, which have no start, first).
  */
 export type ActivityListQuery = ListQuery<ActivityListPill, ActivityListBucket>;
-export type ActivityListSummaryQuery = ListSummaryQuery<ActivityListPill>;
-export type ActivityListSummary = ListSummary<ActivityListPill>;
 
 const ENDPOINT = '/api/activities';
 

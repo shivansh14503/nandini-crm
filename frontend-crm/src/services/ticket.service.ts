@@ -1,6 +1,6 @@
 import type { Ticket, TicketFormData } from '../types/ticket.types';
 import { createCrudService } from './base.service';
-import { createListQueryApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
+import { createListQueryApi, type ListQuery, type ListSummaryQuery } from './listQuery.service';
 
 /** Quick view tab of the Tickets list (`'all'` = All Tickets). */
 export type TicketListPill = 'my' | 'team_queue' | 'open' | 'high_priority' | 'recently_added' | 'sla_breached';
@@ -8,7 +8,6 @@ export type TicketListPill = 'my' | 'team_queue' | 'open' | 'high_priority' | 'r
 export type TicketListBucket = never;
 export type TicketListQuery = ListQuery<TicketListPill, TicketListBucket>;
 export type TicketListSummaryQuery = ListSummaryQuery<TicketListPill>;
-export type TicketListSummary = ListSummary<TicketListPill>;
 
 const baseTicketService = createCrudService<Ticket, TicketFormData, Partial<TicketFormData>>('/api/tickets');
 

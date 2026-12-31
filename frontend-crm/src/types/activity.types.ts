@@ -328,8 +328,6 @@ export const FOLLOW_UP_ORIGIN = 'followup';
 /** Error code of a write to a locked field of a follow-up activity (409). */
 export const FOLLOW_UP_ACTIVITY_LOCKED = 'FOLLOW_UP_ACTIVITY_LOCKED';
 
-/** Error code of a write to a locked field of a meeting organized outside the CRM (409, P2-8). */
-export const EXTERNAL_EVENT_LOCKED = 'EXTERNAL_EVENT_LOCKED';
 /** Origin of a meeting brought in from a calendar (P2-8). */
 export const CALENDAR_ORIGIN = 'calendar';
 
@@ -504,24 +502,4 @@ export interface ActivityLinkTargetParams {
     module: ActivityRelatedModule;
     search?: string;
     limit?: number;
-}
-
-/** List filters of GET /api/activities (besides page / search / sort). */
-export interface ActivityListParams {
-    followupType?: string;
-    status?: string;
-    excludeStatus?: string;
-    assignedTo?: string;
-    mine?: boolean;
-    attending?: boolean;
-    relatedModule?: ActivityRelatedModule;
-    relatedId?: string;
-    organizationId?: string;
-    contactId?: string;
-    rollup?: boolean;
-    /** Window `[from, to)` (ISO instants): activities overlapping it, notes written in it. */
-    from?: string;
-    to?: string;
-    overdue?: boolean;
-    createdWithinDays?: number;
 }

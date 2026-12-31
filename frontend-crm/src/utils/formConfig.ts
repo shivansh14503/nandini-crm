@@ -312,24 +312,6 @@ export function validateConfiguredFields(
 }
 
 /**
- * `isRequired` of built-in fields of other modules that a form collects under its own names (e.g. Convert Lead
- * creating an organization and an opportunity). Hidden and archived fields are never required.
- */
-export function validateBorrowedFields(
-    configs: FormConfigsPayload | null | undefined,
-    fields: readonly { module: CrmModuleKey; fieldKey: string; name: string }[],
-    values: unknown,
-): ConfigValidationIssue[] {
-    const issues: ConfigValidationIssue[] = [];
-    for (const { module, fieldKey, name } of fields) {
-        const field = moduleFields(configs, module).find((f) => f.isSystem && f.fieldKey === fieldKey);
-        if (!field || !field.isActive || !field.isVisibleInForm || !field.isRequired) continue;
-        if (isEmptyValue(readPath(values, name))) issues.push({ path: name, message: `${field.label} is required.` });
-    }
-    return issues;
-}
-
-/**
  * Parses a custom field's stored default (`defaultValue` is text) into the control's value shape. A select /
  * multi-select field without one falls back to its dropdown's default options (`category`).
  */

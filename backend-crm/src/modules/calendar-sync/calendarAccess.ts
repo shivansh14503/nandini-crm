@@ -202,7 +202,6 @@ const isUnauthorized = (err: unknown) => err instanceof ProviderError && err.sta
 /** See the file header. `fn` gets the call context and the row as read (never a token outside the call). */
 export async function withCalendarAccess<T>(connectionId: string, fn: (ctx: CallCtx, row: ConnectionRow) => Promise<T>, options: CalendarAccessOptions = {}): Promise<T> {
     const clock = options.clock ?? (() => new Date());
-    const now = clock();
     const row = await prisma.calendarConnection.findUnique({ where: { id: connectionId } });
     if (!row) throw new ConnectionUnavailableError('not_found');
     const provider = row.provider as CalendarProvider;

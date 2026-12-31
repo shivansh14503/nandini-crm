@@ -1,6 +1,6 @@
 import type { TransactionClient } from '../../config/prisma.js';
 import type { AttendeeInput } from '../activities/activity.validator.js';
-import type { CrmAttendee, CrmShape, ProviderAttendee } from './sync.shapes.js';
+import type { CrmAttendee, ProviderAttendee } from './sync.shapes.js';
 
 /**
  * Attendees between the CRM and calendars (Calendar Phase 2 spec §8.10).
@@ -206,6 +206,3 @@ export async function attendeeInputsFromProvider(
     }
     return inputs;
 }
-
-/** Whether the CRM shape invites anyone outside the company. */
-export const hasExternal = (crm: Pick<CrmShape, 'attendees'>, isInternal: (email: string) => boolean) => Object.keys(crm.attendees).some((email) => !isInternal(email));

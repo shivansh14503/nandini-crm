@@ -266,8 +266,6 @@ export const queueQuerySchema = z.object({
     limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 
-export type QueueQuery = z.infer<typeof queueQuerySchema>;
-
 /** Kinds sent by inviteService: Retry sends a fresh link (the old one was dropped and its message never kept). */
 const LINK_KINDS: Readonly<Record<string, 'invite' | 'reset'>> = { user_invite: 'invite', password_reset_link: 'reset' };
 

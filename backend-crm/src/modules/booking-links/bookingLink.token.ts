@@ -62,8 +62,6 @@ export function signSlot(link: LinkVersion, claim: SlotClaim, now: Date = new Da
     return [VERSION, startSec.toString(36), String(claim.durationMinutes), expSec.toString(36), mac(link, startSec, claim.durationMinutes, expSec)].join('.');
 }
 
-export type SlotTokenProblem = 'malformed' | 'bad_signature' | 'expired';
-
 export type SlotVerification =
     | { ok: true; claim: SlotClaim }
     /** Signed by this server for this link version, but too old to book with (the claim, for a resubmit check). */

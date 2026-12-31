@@ -92,7 +92,6 @@ export const userEmailBodySchema = z.object({
     /** Lets an admin save an address outside the company domains (e.g. a consultant's own domain). */
     allowOtherDomain: z.boolean().optional().default(false),
 });
-export type UserEmailBody = z.infer<typeof userEmailBodySchema>;
 
 /** The user row an email change returns. */
 export interface UserEmailRow {

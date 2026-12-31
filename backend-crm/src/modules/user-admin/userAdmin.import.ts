@@ -268,8 +268,8 @@ export function classifyUserImportRows(rows: readonly UserImportRow[], ctx: User
         const departmentText = parse('department', values.department ?? '');
         const department = departmentText ? canonicalDepartment(departmentText, departments) : departmentText === undefined ? values.department || null : null;
         const jobTitle = parse('jobTitle', values.jobTitle ?? '');
-        const mobile = parse('mobile', values.mobile ?? '');
-        const officePhone = parse('officePhone', values.officePhone ?? '');
+        parse('mobile', values.mobile ?? '');
+        parse('officePhone', values.officePhone ?? '');
 
         // Reports to: a saved active non-group user, or an earlier row that will be added.
         const self = { username, email: email ?? null, fullName: matchKey(fullName) || null };

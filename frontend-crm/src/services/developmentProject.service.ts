@@ -12,7 +12,7 @@ import type {
 import { apiClient } from './apiClient';
 import { notifyCrmUpdate } from './crmSync';
 import { createCrudService } from './base.service';
-import { createListQueryApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
+import { createListQueryApi, type ListQuery, type ListSummaryQuery } from './listQuery.service';
 
 /** Quick view pill of the Development Projects list (`'all'` = none). */
 export type DevelopmentProjectListPill = 'my_projects' | 'overdue';
@@ -20,7 +20,6 @@ export type DevelopmentProjectListPill = 'my_projects' | 'overdue';
 export type DevelopmentProjectListBucket = 'running' | 'pending_testing' | 'pending_developer' | 'closed';
 export type DevelopmentProjectListQuery = ListQuery<DevelopmentProjectListPill, DevelopmentProjectListBucket>;
 export type DevelopmentProjectListSummaryQuery = ListSummaryQuery<DevelopmentProjectListPill>;
-export type DevelopmentProjectListSummary = ListSummary<DevelopmentProjectListPill>;
 
 const ENDPOINT = '/api/development-projects';
 

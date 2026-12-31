@@ -21,12 +21,6 @@ export const IMPORT_UNDO_STALE_MS = 2 * 60_000;
 /** Heartbeat of a running undo. */
 export const IMPORT_UNDO_HEARTBEAT_MS = 15_000;
 
-export const IMPORT_UNDO_STATUSES = ['queued', 'running', 'undone', 'partly_undone', 'undo_failed'] as const;
-export type ImportUndoStatus = (typeof IMPORT_UNDO_STATUSES)[number];
-export const ACTIVE_UNDO_STATUSES = ['queued', 'running'] as const;
-/** Undo states a new POST starts again from a fresh plan (items re-frozen; already-done items come back `already`). */
-export const RESTARTABLE_UNDO_STATUSES = ['partly_undone', 'undo_failed'] as const;
-
 /** Audit actions whose entries an undo puts back (field changes of a record the import didn't create). */
 export const REVERT_ACTIONS: ReadonlySet<string> = new Set(['UPDATE', 'STATUS_CHANGE', 'FOLLOW_UP']);
 

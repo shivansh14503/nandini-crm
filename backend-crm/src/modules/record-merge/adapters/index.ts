@@ -14,4 +14,4 @@ export const MERGE_ADAPTERS: Record<MergeModule, MergeAdapter> = {
     organizations: organizationMergeAdapter,
 };
 
-export type { MergeAdapter, MergeRow } from './types.js';
+export type { MergeAdapter } from './types.js';

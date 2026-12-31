@@ -50,5 +50,3 @@ export const contactFormSchema = z.object({
     /** Admin-defined custom field values (validated against the form configuration by useRhfForm). */
     customFields: customFieldsSchema,
 });
-
-export type ContactFormSchemaType = z.infer<typeof contactFormSchema>;

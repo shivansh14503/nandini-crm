@@ -13,8 +13,6 @@ import { FormGrid } from './FormGrid';
 import { AFTER_SIBLING_SELECTOR, FormSection, SECTION_CARD_GAP } from './SectionCard';
 import { MovedFieldSlot, useMovedFields } from './useConfiguredChildren';
 
-export { useConfiguredFieldProps } from '@/hooks/queries/useFormConfigs';
-
 export interface DynamicModuleCustomFieldsProps {
     module: CrmModuleKey;
     /** Form tab whose custom fields to render. */
@@ -26,7 +24,7 @@ export interface DynamicModuleCustomFieldsProps {
 /**
  * Renders the admin-added custom fields (and admin-created sections) of one form tab, grouped by section in
  * admin order. Active custom fields of a built-in section are shown by the form inside that section's own grid,
- * between its built-in fields (useConfiguredChildren); this lists the rest under their section labels. Archived or hidden fields are omitted, except archived fields that already hold a value on
+ * between its built-in fields (useConfiguredGrid); this lists the rest under their section labels. Archived or hidden fields are omitted, except archived fields that already hold a value on
  * this record: those stay visible (never required) so historical data isn't lost.
  * Must be rendered inside the form's `FormProvider`.
  */
@@ -39,7 +37,7 @@ export function DynamicModuleCustomFields({ module, tabKey, sx }: DynamicModuleC
     const store = ctx?.movedFields;
     const hostId = useId();
 
-    // Hosts the tab's sections that no grid shows, so built-in fields can be moved into them (useConfiguredChildren).
+    // Hosts the tab's sections that no grid shows, so built-in fields can be moved into them (useConfiguredGrid).
     useLayoutEffect(() => {
         if (!claimSection) return;
         return claimSection(dynamicHostIdOf(tabKey), hostId);

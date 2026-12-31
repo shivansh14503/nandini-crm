@@ -11,8 +11,6 @@ export type CustomerEmailModule = (typeof CUSTOMER_EMAIL_MODULES)[number];
 export const TEMPLATE_MODULES = ['general', ...CUSTOMER_EMAIL_MODULES] as const;
 export type TemplateModule = (typeof TEMPLATE_MODULES)[number];
 
-export const isCustomerEmailModule = (value: string): value is CustomerEmailModule => (CUSTOMER_EMAIL_MODULES as readonly string[]).includes(value);
-
 export const TEMPLATE_NAME_MAX = 120;
 export const TEMPLATE_FOLDER_MAX = 80;
 /** EmailLog.subject holds 200. */

@@ -28,7 +28,6 @@ export const sendVersionSchema = z.object({
     screenshotFiles: fileIds('Screenshots'),
     documentFiles: fileIds('Documentation'),
 });
-export type SendVersionInput = z.infer<typeof sendVersionSchema>;
 
 export const testVersionSchema = z
     .object({
@@ -41,7 +40,6 @@ export const testVersionSchema = z
             ctx.addIssue({ code: 'custom', path: ['notes'], message: 'Write what is wrong, so the developer can fix it.' });
         }
     });
-export type TestVersionInput = z.infer<typeof testVersionSchema>;
 
 export const commentSchema = z.object({
     body: requiredLongText('Message'),
@@ -49,14 +47,12 @@ export const commentSchema = z.object({
     /** The question this message answers. */
     replyToId: z.string().trim().max(50).optional(),
 });
-export type CommentInput = z.infer<typeof commentSchema>;
 
 export const deploySchema = z.object({
     /** Defaults to today; never in the future. */
     deployedOn: optionalDate('Deployed On'),
     notes: optionalLongText(),
 });
-export type DeployInput = z.infer<typeof deploySchema>;
 
 /** On Hold and Cancel. */
 export const reasonSchema = z.object({ reason: requiredLongText('Reason') });

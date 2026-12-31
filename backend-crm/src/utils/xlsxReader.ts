@@ -30,7 +30,7 @@ export function sheetRecords(sheet: ExcelJS.Worksheet): Record<string, SheetValu
     sheet.eachRow((row, rowNumber) => {
         if (rowNumber === 1) return;
         const record: Record<string, SheetValue> = {};
-        for (const [col, header] of headers.entries()) if (header) record[header] = '';
+        for (const header of headers) if (header) record[header] = '';
         let hasValue = false;
         row.eachCell((cell, col) => {
             const header = headers[col];

@@ -1,4 +1,4 @@
-import { addDays, daysBetween, instantToZonedWallClock, zonedDayOf } from '../../utils/zonedTime.js';
+import { addDays, daysBetween, instantToZonedWallClock } from '../../utils/zonedTime.js';
 import {
     DEFAULT_DISPLAY_FORMATS,
     formatLongDay,
@@ -71,9 +71,6 @@ export function daysOverdue(day: string, today: string): number {
 
 /** `1 day` / `3 days`. */
 export const dayCount = (n: number): string => plural(n, 'day');
-
-/** The business-timezone day of `instant`. */
-export const dayOf = (instant: Date, timeZone: string): string => zonedDayOf(instant, timeZone);
 
 /** `text` cut to `max` characters with an ellipsis. */
 export function truncate(text: string, max: number): string {

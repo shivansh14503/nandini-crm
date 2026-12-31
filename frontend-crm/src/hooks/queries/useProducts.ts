@@ -9,9 +9,6 @@ const productHooks = createEntityHooks(queryKeys.products, productService);
 
 export const usePaginatedProducts = productHooks.usePaginatedList;
 export const useProduct = productHooks.useDetail;
-export const useCreateProduct = productHooks.useCreate;
-export const useUpdateProduct = productHooks.useUpdate;
-export const useDeleteProduct = productHooks.useDelete;
 export const useBulkDeleteProducts = productHooks.useBulkDelete;
 
 /** Manufacturers already in the catalog (under the products key, so product writes refresh them). */

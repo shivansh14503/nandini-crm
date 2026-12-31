@@ -37,5 +37,3 @@ export const productFormSchema = z
     });
 // Contract Title (shown, required and emptied by Contract Create Yes) and MSP within MRP come from the form's Field Rules
 // (CRM-607).
-
-export type ProductFormSchemaType = z.infer<typeof productFormSchema>;

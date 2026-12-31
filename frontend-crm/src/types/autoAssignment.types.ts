@@ -1,4 +1,4 @@
-import type { ConditionField, ConditionGroup } from '@/lib/conditions/conditions';
+import type { ConditionGroup } from '@/lib/conditions/conditions';
 
 /**
  * Admin › Automation › Auto-assignment (AUT-02 + F-05, Jira CRM-265). Mirrors backend modules/auto-assignment
@@ -147,5 +147,3 @@ export interface RuleRunPage {
     items: RuleRun[];
     nextCursor: string | null;
 }
-
-export type { ConditionField };

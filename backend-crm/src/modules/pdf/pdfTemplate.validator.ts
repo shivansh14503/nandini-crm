@@ -48,7 +48,6 @@ export const publishBodySchema = z.object({
     document: documentSchema.optional(),
     note: z.preprocess((value) => (value === null ? '' : value), z.string().trim().optional()),
 });
-export type PublishBody = z.infer<typeof publishBodySchema>;
 
 export const discardDraftBodySchema = z.object({ version: versionToken });
 
@@ -70,7 +69,6 @@ export const previewBodySchema = z.object({
     /** Which sample record to print when no record is picked. */
     sample: sampleKeySchema,
 });
-export type PreviewBody = z.infer<typeof previewBodySchema>;
 
 export const contextQuerySchema = z.object({
     module: pdfModuleSchema.default('QUOTATION'),
@@ -131,7 +129,6 @@ export const assetUploadSchema = z.object({
         z.string().trim().regex(/^[a-z0-9][a-z0-9_.-]{0,59}$/i, { message: 'Key may only contain letters, digits, ".", "_" and "-".' }).optional(),
     ),
 });
-export type AssetUploadInput = z.infer<typeof assetUploadSchema>;
 
 export const assetKeyParamSchema = z.object({ key: z.string().trim().regex(/^[\w.-]{1,80}$/, { message: 'Invalid asset key.' }) });
 

@@ -560,24 +560,3 @@ export async function hydrateRuleMembers(db: Db, module: DupModule, rule: Duplic
     }
     return out;
 }
-
-async function ruleOf(db: Db, module: DupModule, ruleId: string): Promise<DuplicateRule> {
-    const rule = (await loadDuplicateRules(db)).modules[module].find((r) => r.id === ruleId);
-    if (!rule) throw HttpError.notFound(`There is no duplicate rule "${ruleId}" for ${module}.`);
-    return rule;
-}
-
-/**
- * Groups of live records of `module` sharing a key of rule `ruleId` (the DAT-02 finder's scan; docs/system-design.md
- * §3.11). GST Number, PAN, email and exact rules group in SQL on the stored value; phone too, which is only right once the
- * phone backfill (`npm run phones:normalize`) has run; company names on the stored name keys. Similar names: 400
- * NOT_SUPPORTED. Every count is of distinct records, so one record holding a value twice is never a group.
- */
-export async function scanDuplicateGroups(db: Db, module: DupModule, ruleId: string, opts: ScanOptions = {}): Promise<{ groups: ScanGroup[]; nextCursor: string | null }> {
-    return scanRuleGroups(db, module, await ruleOf(db, module, ruleId), opts);
-}
-
-/** `hydrateRuleMembers` for a rule id (the spec's seam signature). */
-export async function hydrateGroupMembers(db: Db, module: DupModule, ruleId: string, keys: string[], owners: string[] | null): Promise<Map<string, GroupMemberRow[]>> {
-    return hydrateRuleMembers(db, module, await ruleOf(db, module, ruleId), keys, owners);
-}

@@ -31,7 +31,6 @@ export const PHOTO_MAX_LABEL = '512 KB';
 /** Longest base64 payload accepted (the encoding grows data by 4/3; a little room for padding and line breaks). */
 export const PHOTO_MAX_BASE64_CHARS = Math.ceil((PHOTO_MAX_BYTES * 4) / 3) + 128;
 export const PHOTO_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
-export type PhotoMimeType = (typeof PHOTO_MIME_TYPES)[number];
 
 /**
  * PUT /api/me/photo: `data` is base64 or a data: URI. Type and size are checked by the service (from the decoded

@@ -1,6 +1,6 @@
 import type { Referral, ReferralFormData } from '../types/referral.types';
 import { createCrudService } from './base.service';
-import { createListQueryApi, createResolveApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
+import { createListQueryApi, createResolveApi, type ListQuery, type ListSummaryQuery } from './listQuery.service';
 
 /** Quick view pill of the Referrals list (`'all'` = none). */
 export type ReferralListPill = 'active' | 'inactive' | 'my_referrals';
@@ -8,7 +8,6 @@ export type ReferralListPill = 'active' | 'inactive' | 'my_referrals';
 export type ReferralListBucket = never;
 export type ReferralListQuery = ListQuery<ReferralListPill, ReferralListBucket>;
 export type ReferralListSummaryQuery = ListSummaryQuery<ReferralListPill>;
-export type ReferralListSummary = ListSummary<ReferralListPill>;
 
 const baseReferralService = createCrudService<Referral, ReferralFormData, Partial<ReferralFormData>>('/api/referrals');
 

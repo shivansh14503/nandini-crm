@@ -24,7 +24,7 @@ import {
     type ScheduleTarget,
 } from './schedule.core.js';
 import { resolveTarget, type ScheduleTargetRef } from './schedule.files.js';
-import { nextRunOf, parseRecipients, scheduleOwner, sendToRecipient, targetRefOf, timingOf, type ScheduleRunDetail } from './schedule.runner.js';
+import { nextRunOf, parseRecipients, scheduleOwner, sendToRecipient, timingOf, type ScheduleRunDetail } from './schedule.runner.js';
 import type { ScheduleInput, ScheduleRunListQuery, ScheduleTestInput, ScheduleUpdateInput } from './schedule.validator.js';
 
 /**

@@ -17,7 +17,7 @@ import { labelKey, resolveLabels } from './auditLabels.js';
 import { bufferAuditEntries, type BufferedAuditEntry } from './importScope.js';
 import { recordEventsFromAuditRows } from '../modules/record-events/recordEvents.map.js';
 
-export type { AuditAction, AuditCategory, AuditEntityType, AuditSeverity } from './auditCatalog.js';
+export type { AuditAction, AuditEntityType, AuditSeverity } from './auditCatalog.js';
 
 export interface AuditEntry {
     entityType: AuditEntityType;

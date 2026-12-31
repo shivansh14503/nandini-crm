@@ -55,8 +55,3 @@ export function subscribeUserInput(listener: (at: number) => void): () => void {
         listeners.delete(listener);
     };
 }
-
-/** For tests. */
-export function markUserActive(at = Date.now()): void {
-    lastInputAt = at;
-}

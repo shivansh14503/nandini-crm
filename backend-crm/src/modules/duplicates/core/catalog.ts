@@ -1,4 +1,4 @@
-import type { DupAction, DupModule, MatchMethod, OnUpdate, TargetScope } from './rules.js';
+import type { DupAction, DupModule, MatchMethod, OnUpdate } from './rules.js';
 
 /**
  * What a duplicate rule (DAT-01, Jira CRM-258) can match: the fields a rule may be on, the columns each kind of value
@@ -269,8 +269,6 @@ export const ON_UPDATE_LABELS: Record<OnUpdate, string> = {
     always: 'On every save',
     never: 'Never',
 };
-
-export const SCOPE_LABELS: Record<TargetScope, string> = { live: 'Live records', open: 'Open leads' };
 
 /** The label of a target column: the catalog label of that module's field, else the key. */
 export function targetFieldLabel(module: DupModule, field: string, catalog: Partial<RuleFieldCatalog> = FIELD_CATALOG): string {

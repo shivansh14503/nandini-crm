@@ -25,12 +25,6 @@ export function safeNextPath(value: string | null | undefined, fallback: string)
     }
 }
 
-/** `safeNextPath` of the current URL's `?next=` (browser only). */
-export function nextPathFromLocation(fallback: string): string {
-    if (typeof window === 'undefined') return fallback;
-    return safeNextPath(new URLSearchParams(window.location.search).get('next'), fallback);
-}
-
 /**
  * The sign-in URL for a signed-out visitor: `/login?next=<path>` so signing in comes back to `path` (default: the
  * current page's path, query and hash). Plain `/login` when there is nowhere useful to return to (the root, the login

@@ -60,8 +60,6 @@ export function matchKeyLabel(entity: ImportEntityType, by: ImportMatchBy): stri
     return 'Mobile';
 }
 
-export const canUpdateByImport = (entity: ImportEntityType) => IMPORT_MATCH_KEYS[entity].length > 0;
-
 const BLANK_HINT = /\s*·?\s*Blank → [^·]*$/;
 
 /**
@@ -96,7 +94,3 @@ export function updateModeConfig(config: ImportEntityConfig, entity: ImportEntit
     // An update row runs the edit form's rules on the server; the create form's cross-field rules don't apply.
     return { ...config, fields, rowRules: undefined };
 }
-
-/** The key field of an update import (mapped on the mapping step). */
-export const matchFieldOf = (config: ImportEntityConfig, entity: ImportEntityType, by: ImportMatchBy): ImportFieldDef | undefined =>
-    config.fields.find((f) => f.key === matchFieldKey(entity, by));

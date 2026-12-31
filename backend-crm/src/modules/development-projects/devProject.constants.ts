@@ -73,7 +73,6 @@ export const PROJECT_FILE_FIELDS = [
     { key: 'excelTemplateFiles', category: 'excel_template', label: 'Excel Template' },
 ] as const;
 export type ProjectFileKey = (typeof PROJECT_FILE_FIELDS)[number]['key'];
-export type ProjectFileCategory = (typeof PROJECT_FILE_FIELDS)[number]['category'];
 
 /** Most files one file field of the form holds. */
 export const MAX_FILES_PER_FIELD = 20;
@@ -88,7 +87,6 @@ export type VersionResult = (typeof VERSION_RESULTS)[number];
 
 /** Results Support picks when testing a version. */
 export const TEST_RESULTS = ['Passed', 'Issues found'] as const;
-export type TestResult = (typeof TEST_RESULTS)[number];
 
 /** A version's file fields (the Send version dialog) and their DevelopmentProjectFile categories. */
 export const VERSION_FILE_FIELDS = [

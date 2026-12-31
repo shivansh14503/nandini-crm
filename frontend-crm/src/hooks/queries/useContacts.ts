@@ -10,9 +10,6 @@ export const contactDetailQuery = contactHooks.detailQuery;
 
 export const usePaginatedContacts = contactHooks.usePaginatedList;
 export const useContact = contactHooks.useDetail;
-export const useCreateContact = contactHooks.useCreate;
-export const useUpdateContact = contactHooks.useUpdate;
-export const useDeleteContact = contactHooks.useDelete;
 export const useBulkDeleteContacts = contactHooks.useBulkDelete;
 
 /**

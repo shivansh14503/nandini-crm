@@ -4,11 +4,11 @@ import { HttpError } from '../../utils/httpError.js';
 
 import type { AdminAreaKey } from '../roles/adminAreas.js';
 import { PERMISSION_ACTION_LABELS, PERMISSION_MODULE_BY_KEY, levelOf, openLevel, type AccessLevel, type PermissionAction, type PermissionModule } from '../roles/permissions.js';
-import { GLOBAL_ACCESS_ROLES, normalizeRole, type ResolvedRole } from '../roles/roleDefaults.js';
+import { GLOBAL_ACCESS_ROLES, type ResolvedRole } from '../roles/roleDefaults.js';
 import { resolveRole, teammatesOf } from '../roles/roleRegistry.js';
 import { assertMayAssign, loadAssignScope, type AssignScope } from '../assignment/assignmentPolicy.js';
 
-export { GLOBAL_ACCESS_ROLES, normalizeRole };
+export { GLOBAL_ACCESS_ROLES };
 export type { PermissionAction, PermissionModule };
 
 /**

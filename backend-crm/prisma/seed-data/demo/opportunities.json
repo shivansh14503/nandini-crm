@@ -11,7 +11,7 @@
         "organizationName": "Apex Industrial Solutions Pvt Ltd",
         "organizationId": "org-001",
         "contactNumber": "+91 98112 45890",
-        "referredBy": "Sunil Mehta (Tally Partner)",
+        "referredBy": "",
         "type": "New Business",
         "salesStage": "Proposal/Price Quote",
         "leadSource": "Website Enquiry",
@@ -23,7 +23,7 @@
         "assignedTo": "mittal.sharma",
         "invoiceNo": "INV-2026-0412",
         "invoiceDate": "2026-10-15",
-        "commission": "Standard (10%)",
+        "commission": "Yes",
         "addDocument": "Yes",
         "lineItems": [
             {
@@ -97,7 +97,7 @@
         "organizationName": "Sterling Logistics & Cold Chain",
         "organizationId": "org-002",
         "contactNumber": "+91 98205 12344",
-        "referredBy": "Trade Show Desk #14",
+        "referredBy": "",
         "type": "New Business",
         "salesStage": "Negotiation/Review",
         "leadSource": "Exhibition / Trade Show",
@@ -109,7 +109,7 @@
         "assignedTo": "mittal.sharma",
         "invoiceNo": "",
         "invoiceDate": "",
-        "commission": "Executive (15%)",
+        "commission": "Yes",
         "addDocument": "No",
         "lineItems": [
             {
@@ -152,7 +152,7 @@
         "organizationName": "Singhania Electronics & Appliances",
         "organizationId": "org-003",
         "contactNumber": "+91 99100 66782",
-        "referredBy": "Chandan Kumar",
+        "referredBy": "",
         "type": "Upgrade / Renewal",
         "salesStage": "Closed Won",
         "leadSource": "Tally Partner Network",
@@ -164,7 +164,7 @@
         "assignedTo": "mittal.sharma",
         "invoiceNo": "INV-2026-0388",
         "invoiceDate": "2026-10-18",
-        "commission": "Partner Split (20%)",
+        "commission": "Yes",
         "addDocument": "Yes",
         "lineItems": [
             {
@@ -208,7 +208,7 @@
         "organizationName": "Chandra Automotives & Spares",
         "organizationId": "org-004",
         "contactNumber": "+91 94140 88219",
-        "referredBy": "Girdhar Buildtech",
+        "referredBy": "",
         "type": "New Business",
         "salesStage": "Value Proposition",
         "leadSource": "Client Referral",
@@ -220,7 +220,7 @@
         "assignedTo": "bhanu.pratap",
         "invoiceNo": "",
         "invoiceDate": "",
-        "commission": "Standard (10%)",
+        "commission": "Yes",
         "addDocument": "No",
         "lineItems": [
             {
@@ -264,7 +264,7 @@
         "organizationName": "Velocis Health Tech Solutions",
         "organizationId": "org-005",
         "contactNumber": "+91 97411 90812",
-        "referredBy": "LinkedIn InMail Campaign",
+        "referredBy": "",
         "type": "New Business",
         "salesStage": "Needs Analysis",
         "leadSource": "LinkedIn / Social Media",
@@ -276,7 +276,7 @@
         "assignedTo": "neha.gupta",
         "invoiceNo": "",
         "invoiceDate": "",
-        "commission": "Standard (10%)",
+        "commission": "Yes",
         "addDocument": "No",
         "lineItems": [
             {
@@ -334,7 +334,7 @@
         "organizationName": "Zenith Biotech Labs LLP",
         "organizationId": "org-006",
         "contactNumber": "+91 94471 22390",
-        "referredBy": "South Zone Tally Master",
+        "referredBy": "",
         "type": "New Business",
         "salesStage": "Qualification",
         "leadSource": "Partner Referral",
@@ -346,7 +346,7 @@
         "assignedTo": "amit.verma",
         "invoiceNo": "",
         "invoiceDate": "",
-        "commission": "Direct (5%)",
+        "commission": "Yes",
         "addDocument": "No",
         "lineItems": [
             {
@@ -401,7 +401,7 @@
         "assignedTo": "mittal.sharma",
         "invoiceNo": "",
         "invoiceDate": "",
-        "commission": "Standard (10%)",
+        "commission": "Yes",
         "addDocument": "No",
         "lineItems": [
             {
@@ -445,7 +445,7 @@
         "organizationName": "Tiwari Construction & Infra Pvt Ltd",
         "organizationId": "org-008",
         "contactNumber": "+91 97110 33419",
-        "referredBy": "Google Ad #TallyOnMobile",
+        "referredBy": "",
         "type": "New Business",
         "salesStage": "Closed Lost",
         "leadSource": "Website Enquiry",
@@ -457,7 +457,7 @@
         "assignedTo": "mittal.sharma",
         "invoiceNo": "",
         "invoiceDate": "",
-        "commission": "Nil / Direct (0%)",
+        "commission": "No",
         "addDocument": "No",
         "lineItems": [
             {

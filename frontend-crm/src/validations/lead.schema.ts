@@ -75,5 +75,3 @@ export const leadFormSchema = z.object(leadFormShape).superRefine(refineLead);
  * owner (backend `withAutoAssignMarker`). Everything else as {@link leadFormSchema}.
  */
 export const leadAutoAssignFormSchema = z.object({ ...leadFormShape, assignedTo: optionalString }).superRefine(refineLead);
-
-export type LeadFormSchemaType = z.infer<typeof leadFormSchema>;

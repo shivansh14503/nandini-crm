@@ -7,9 +7,6 @@ const referralHooks = createEntityHooks(queryKeys.referrals, referralService);
 
 export const usePaginatedReferrals = referralHooks.usePaginatedList;
 export const useReferral = referralHooks.useDetail;
-export const useCreateReferral = referralHooks.useCreate;
-export const useUpdateReferral = referralHooks.useUpdate;
-export const useDeleteReferral = referralHooks.useDelete;
 export const useBulkDeleteReferrals = referralHooks.useBulkDelete;
 
 /** One page of the Referrals list from the server (POST /api/referrals/query); refreshed by every referral write. */
