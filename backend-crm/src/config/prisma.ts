@@ -4,6 +4,10 @@ import { withConnectionLimit } from './databaseUrl.js';
 import { ENV } from './env.js';
 import { logger } from './logger.js';
 import { assertPrismaClientCurrent } from './prismaClientCheck.js';
+import { sendTextParametersAsOneType } from './sqlParameterTypes.js';
+
+// Before the first statement: one plan per statement, not one per length of the text in it (CRM-757).
+sendTextParametersAsOneType();
 
 /** Single Prisma client for the process, connected through the SQL Server driver adapter (Prisma 7). */
 export const prisma = new PrismaClient({
