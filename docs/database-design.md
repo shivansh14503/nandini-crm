@@ -1,6 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270509090000_email_owner_indexes` (Jira CRM-755: `EntityEmail`'s four owner indexes also hold `email`, §4.9), as of
+> 2026-12-31. Before it
 > `20270508090000_foreign_key_indexes` (Jira CRM-754: six plain indexes on foreign key columns that had none, §4.2 and
 > §4.4), as of 2026-12-31. Before it
 > `20270507090000_hand_over` (Jira CRM-747: the new `HandOver`, §4.65), as of 2026-12-28. Before it
@@ -847,7 +849,16 @@ existing result onto a new row with the same address. Only an admin bulk check (
 The old `isInvalidBounce` flag was dropped in `20270322090000_remove_invalid_bounce` (CRM-571): rows that had it became
 `invalid` with reason `marked_bounced`.
 Returned as `corporateEmails` (organizations) or `emailAddress` (contacts, leads, referrals). Writes replace the full set
-(`replaceEmails`). Indexes on each FK and on `email` (duplicate checks).
+(`replaceEmails`). Indexes on `email` (duplicate checks) and on each FK together with the address: `(organizationId, email)`,
+`(contactId, email)`, `(leadId, email)`, `(referralId, email)` (CRM-755).
+
+**Why the address is in the owner indexes:** every text search asks "has this record an address containing the text"
+(global search, the Leads / Contacts / Referrals list search box and Email filter conditions, the contact picker, the
+plain `GET` lists). With the address in the owner index that is one seek per record, answered from the index alone.
+With the owner id alone SQL Server read the email index (`IX_EntityEmail_email_owner`, §5) as a `LIKE` range, which
+for `'%text%'` is the whole index, once for every record: with 50,000 leads and 90,000 addresses those searches failed
+after 15 s on words that are common in names but not in addresses. They now take 0.02 to 1.5 s. Keep `email` in
+these four indexes.
 
 ### 4.10 Partner Companies (removed)
 
@@ -2746,6 +2757,12 @@ no filtered index), so a record is with one deputy at a time. No foreign keys: u
   record's Emails tab with a seek and an ordered range; `UX_LoggedEmail_messageIdHash` indexes the 64-character sha256 of
   the Message-ID (ids can be long) and is filtered so mail without one doesn't collide; `LoggedEmail (sentAt)` bounds the
   nightly retention delete.
+
+- **Performance audit of 2026-12-31** (CRM-753): `20270508090000_foreign_key_indexes` (CRM-754) indexes the foreign key
+  columns that had none: `Lead (convertedOrganizationId)`, `(convertedContactId)`, `(convertedOpportunityId)`,
+  `Organization (parentOrganizationId)` and `(dropdownCategoryId)` on `FormFieldDefinition` and `SharedField`.
+  `20270509090000_email_owner_indexes` (CRM-755) replaces `EntityEmail`'s four owner indexes by `(owner id, email)`, so
+  "has this record an address containing the text" is one covered seek per record in every text search (§4.9).
 
 ## 6. Data lifecycle
 

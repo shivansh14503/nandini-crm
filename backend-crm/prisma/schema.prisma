@@ -661,6 +661,11 @@ model OrganizationTallySerial {
 /// file and expect it in `prisma migrate diff` output): the duplicate finder's email scan (DAT-02) reads it as an
 /// ordered range:
 ///   IX_EntityEmail_email_owner ON (email) INCLUDE (leadId, contactId, organizationId)
+///
+/// Each owner index also holds the address (CRM-755): every text search asks "has this record an address containing
+/// the text" (global search, the list search boxes and Email filter conditions, the contact picker), which is then
+/// one seek per record answered from the index. With the owner id alone SQL Server read the whole email index once
+/// for every record instead, and those searches failed after 15 s. Keep `email` in these four indexes.
 model EntityEmail {
   id              String  @id @default(uuid()) @db.NVarChar(50)
   email           String  @db.NVarChar(120)
@@ -686,10 +691,10 @@ model EntityEmail {
   lead         Lead?         @relation(fields: [leadId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   referral     Referral?     @relation(fields: [referralId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
-  @@index([organizationId])
-  @@index([contactId])
-  @@index([leadId])
-  @@index([referralId])
+  @@index([organizationId, email])
+  @@index([contactId, email])
+  @@index([leadId, email])
+  @@index([referralId, email])
   @@index([email])
 }
 
