@@ -56,6 +56,7 @@ export const queryKeys = {
         record: (entityType: string, id: string) => ['related', entityType, id] as const,
         summary: (entityType: string, id: string, params: object) => ['related', entityType, id, 'summary', params] as const,
         page: (entityType: string, id: string, module: string, params: object) => ['related', entityType, id, 'page', module, params] as const,
+        productOpportunities: (organizationId: string, product: object) => ['related', 'organization', organizationId, 'product-opportunities', product] as const,
     },
     pdfTemplates: {
         ...createEntityKeys('pdf-templates'),

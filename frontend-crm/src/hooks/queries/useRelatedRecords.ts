@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { subscribeCrmUpdates } from '@/services/crmSync';
-import { relatedService, type RelatedEntityType, type RelatedModuleKey, type RelatedPageParams } from '@/services/related.service';
+import { relatedService, type ProductRef, type RelatedEntityType, type RelatedModuleKey, type RelatedPageParams } from '@/services/related.service';
 import { queryKeys } from './queryKeys';
 
 /** Records whose related queries refetch at the next flush (one refetch per record, however many hooks watch it). */
@@ -69,5 +69,18 @@ export function useRelatedPage<Row = Record<string, unknown>>(
         queryFn: ({ signal }) => relatedService.page<Row>(entityType, id!, module, params, signal),
         enabled: (options.enabled ?? true) && Boolean(id),
         placeholderData: keepPreviousData,
+    });
+}
+
+/** An organization's opportunities for one product, page after page (CRM-764). Refreshes on any CRM write. */
+export function useProductOpportunities(organizationId: string, { productId, productName }: ProductRef) {
+    useRefreshOnCrmWrites('organization', organizationId);
+    return useInfiniteQuery({
+        queryKey: queryKeys.related.productOpportunities(organizationId, { productId, productName }),
+        queryFn: ({ pageParam, signal }) => relatedService.productOpportunities(organizationId, { productId, productName }, pageParam, signal),
+        initialPageParam: 1,
+        getNextPageParam: (last) => (last.page * last.limit < last.count ? last.page + 1 : undefined),
+        retry: 1,
+        staleTime: 30_000,
     });
 }

@@ -1,4 +1,5 @@
 import type { ApiResponse, PaginatedResponse, PaginationParams } from '../types/api.types';
+import type { RecordsDto } from '../types/dashboardScreens.types';
 import { apiClient } from './apiClient';
 
 /**
@@ -54,6 +55,12 @@ export interface RelatedPageParams {
     sortOrder?: 'asc' | 'desc';
 }
 
+/** A product of an organization's Products tab: a typed one without a catalogue product has only its name. */
+export interface ProductRef {
+    productId: string;
+    productName: string;
+}
+
 const path = (entityType: RelatedEntityType, id: string) => `/api/related/${entityType}/${encodeURIComponent(id)}`;
 
 export const relatedService = {
@@ -70,4 +77,7 @@ export const relatedService = {
     /** One page of one related module. */
     page: <Row = Record<string, unknown>>(entityType: RelatedEntityType, id: string, module: RelatedModuleKey, params: RelatedPageParams = {}, signal?: AbortSignal) =>
         apiClient.get<PaginatedResponse<Row>>(`${path(entityType, id)}/${module}`, { params: { ...params, search: params.search?.trim() || undefined }, signal }),
+    /** The organization's opportunities, at any stage, with a line of the product, as the dashboard's records panel lists them (CRM-764). */
+    productOpportunities: async (organizationId: string, { productId, productName }: ProductRef, page: number, signal?: AbortSignal): Promise<RecordsDto> =>
+        (await apiClient.get<ApiResponse<RecordsDto>>(`${path('organization', organizationId)}/product-opportunities`, { params: { productId: productId || undefined, productName: productName || undefined, page }, signal })).data,
 };

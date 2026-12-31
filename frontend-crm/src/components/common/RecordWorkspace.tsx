@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Box, useMediaQuery, useTheme } from '@mui/material';
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
@@ -24,6 +25,9 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { useListPathVisible } from '@/hooks/useRecordReturn';
 import { subOpportunityOwner } from '@/components/sub-opportunities/subOpportunityUi';
 import type { SubOpportunity } from '@/types/subOpportunity.types';
+
+// The dashboard's drawer comes with it: loaded when the first product is pressed.
+const ProductOpportunitiesDrawer = dynamic(() => import('@/components/organizations/ProductOpportunitiesDrawer').then((m) => m.ProductOpportunitiesDrawer), { ssr: false });
 
 /** The dock's pinned choice, remembered per browser (localStorage; falls back to in-memory when unavailable). */
 const DOCK_PINNED_KEY = 'crm.recordDock.pinned';
@@ -92,7 +96,8 @@ export interface RecordWorkspaceProps {
 /**
  * Detail page workspace: the record's related modules sidebar on the left with the detail view beside it.
  * Picking a module lays that module's table over the detail view; clicking a row opens the row's drawer beside the
- * table (sidebar + table + drawer). The drawer's eye button opens that record's own detail page, and so on. The dock's
+ * table (sidebar + table + drawer); a product of an organization opens the organization's opportunities for it instead
+ * (CRM-764). The drawer's eye button opens that record's own detail page, and so on. The dock's
  * Details entry and the table's back button show the record again (CRM-376); closing the module table returns to the
  * list the user started from.
  */
@@ -119,6 +124,8 @@ export function RecordWorkspace({ entityType, entity, title, listHref, children 
 
     const [activeModuleId, setActiveModuleId] = useState<string | null>(null);
     const [drawerEntity, setDrawerEntity] = useState<SecondaryDrawerEntity | null>(null);
+    // A product pressed on an organization's Products tab: its opportunities for that product (CRM-764).
+    const [pressedProduct, setPressedProduct] = useState<Record<string, unknown> | null>(null);
     const [drawerCollapsed, setDrawerCollapsed] = useState(false);
 
     // `cacheComponents` keeps a left page alive (hidden) and restores its state on return, so opening the record
@@ -127,6 +134,7 @@ export function RecordWorkspace({ entityType, entity, title, listHref, children 
         () => () => {
             setActiveModuleId(null);
             setDrawerEntity(null);
+            setPressedProduct(null);
             setDrawerCollapsed(false);
         },
         []
@@ -211,7 +219,26 @@ export function RecordWorkspace({ entityType, entity, title, listHref, children 
                     // A list the user's role hides (CRM-492): closing the table shows the record again.
                     onClose={listVisible(listOrigin) ? () => router.push(listOrigin) : showDetails}
                     closeTooltip={listVisible(listOrigin) ? 'Close & return to list' : 'Close'}
-                    onRowClick={(row, moduleKey) => setDrawerEntity({ type: moduleKey, data: row })}
+                    onRowClick={(row, moduleKey) => {
+                        if (entityType === 'organization' && moduleKey === 'products') setPressedProduct(row);
+                        else setDrawerEntity({ type: moduleKey, data: row });
+                    }}
+                />
+            )}
+
+            {entity && pressedProduct && (
+                <ProductOpportunitiesDrawer
+                    organizationId={entity.id}
+                    product={{ productId: String(pressedProduct.productId ?? ''), productName: String(pressedProduct.productName ?? '') }}
+                    onViewProduct={
+                        pressedProduct.productId
+                            ? () => {
+                                  setDrawerEntity({ type: 'products', data: pressedProduct });
+                                  setPressedProduct(null);
+                              }
+                            : undefined
+                    }
+                    onClose={() => setPressedProduct(null)}
                 />
             )}
 
