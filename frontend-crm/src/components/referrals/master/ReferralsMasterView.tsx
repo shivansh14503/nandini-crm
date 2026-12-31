@@ -9,6 +9,7 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutlineOutlin
 import PauseCircleOutlineIcon from '@mui/icons-material/PauseCircleOutlineOutlined';
 import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined';
 import { CommonMasterView } from '../../common/CommonMasterView';
+import { useListPageSize } from '@/components/common/DataTable/useAutoPageSize';
 import { useTableFilter } from '../../common/TableFilter';
 import { MasterHeaderActions, type MasterExportConfig } from '../../common/MasterHeaderActions';
 import { DataImportModal } from '../../common/import';
@@ -61,7 +62,7 @@ export function ReferralsMasterView() {
     const search = useDebouncedValue(searchQuery.trim(), 300);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [page, setPage] = useState(0);
-    const [rowsPerPage, setRowsPerPage] = useState(10);
+    const [rowsPerPage, setRowsPerPage] = useListPageSize('referrals');
     const [sortField, setSortField] = useState<string>('createdAt');
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     const [drawerId, setDrawerId] = useState<string | null>(null);

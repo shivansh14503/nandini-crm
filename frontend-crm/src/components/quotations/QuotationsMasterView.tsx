@@ -12,6 +12,7 @@ import { Button } from '@mui/material';
 import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../common/scorecard/useModuleScorecard';
 import { scorecardCountsFromSummary } from '../common/scorecard/scorecardItems';
 import { CommonMasterView } from '../common/CommonMasterView';
+import { useListPageSize } from '@/components/common/DataTable/useAutoPageSize';
 import { useTableFilter } from '../common/TableFilter';
 import { MasterHeaderActions, outlinedHeaderButtonSx, type MasterExportConfig } from '../common/MasterHeaderActions';
 import { useMasterPermissions } from '../common/masterPermissions';
@@ -146,7 +147,7 @@ export function QuotationsMasterView() {
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [importOpen, setImportOpen] = useState(false);
     const [page, setPage] = useState(0);
-    const [rowsPerPage, setRowsPerPage] = useState(10);
+    const [rowsPerPage, setRowsPerPage] = useListPageSize('quotations');
     const [sortField, setSortField] = useState<QuotationSortField>('createdAt');
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     // Tracked by id so the drawer always shows the cached copy and closes if the quotation is deleted.
