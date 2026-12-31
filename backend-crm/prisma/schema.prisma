@@ -628,6 +628,8 @@ model Organization {
   @@index([mergedIntoId])
   @@index([nameKey])
   @@index([tradeNameKey])
+  /// The organizations below a parent (CRM-754).
+  @@index([parentOrganizationId])
 }
 
 /// The organization's Tally serial numbers (CRM-392): stored from the line items of its Closed Won opportunities
@@ -920,6 +922,11 @@ model Lead {
   @@index([isDeleted, createdBy, createdAt])
   /// DAT-02: merged records (the merge redirect and undo read them).
   @@index([mergedIntoId])
+  /// The leads converted into an organization, a contact or an opportunity (CRM-754): the Related panels of those
+  /// records and an organization's Customers submodule (CRM-659) read them by these (related.service.ts).
+  @@index([convertedOrganizationId])
+  @@index([convertedContactId])
+  @@index([convertedOpportunityId])
 }
 
 // â”€â”€ Products â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -2368,6 +2375,7 @@ model FormFieldDefinition {
   @@unique([module, fieldKey])
   @@index([module, isActive, sortOrder])
   @@index([sharedFieldId])
+  @@index([dropdownCategoryId])
 }
 /// A field an admin defines once and places on several forms (Form Builder › Shared Fields, Jira CRM-471). Each form
 /// has its own FormFieldDefinition row (sharedFieldId) holding a copy of these settings, so everything that reads a
@@ -2394,6 +2402,8 @@ model SharedField {
 
   dropdownCategory DropdownCategory?     @relation(fields: [dropdownCategoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   fields           FormFieldDefinition[]
+
+  @@index([dropdownCategoryId])
 }
 
 
