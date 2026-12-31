@@ -12,7 +12,7 @@ import { loadOf, reasonsOf } from './employee360.load.js';
 import { workRows } from './employee360.names.js';
 import { everyEmployee, lower, openEmployee, sameTeam, seesEmployees, type Employee } from './employee360.people.js';
 import type { Customers, DoneKind, Employee360Dto, EmployeeRef, Goal, Solved } from './employee360.types.js';
-import { aheadDay, countsOf, dueWithin, everyItem, itemsByOwner, openNow, passesOn } from './employee360.work.js';
+import { aheadDay, byOwner, countsOf, dueWithin, everyCount, itemsOf, openNow, passesOn, sizeOf } from './employee360.work.js';
 
 /**
  * Employee 360 (epic CRM-744): one page per employee, and everybody's own. What somebody has to do is counted whole, whoever
@@ -70,8 +70,10 @@ export async function employee360(username: string, viewer: AuthUser, now = new 
     const month = goalMonth(today);
     const selling = sees('opportunities');
 
-    const [items, months, work, everyDone, customers, dealsOpen, products, solved, activity] = await Promise.all([
-        everyItem(clock, configs, [aheadDay(today), employee.away?.to ?? today].sort()[1]).then(itemsByOwner),
+    const until = [aheadDay(today), employee.away?.to ?? today].sort()[1];
+    const [counted, theirs, months, work, everyDone, customers, dealsOpen, products, solved, activity] = await Promise.all([
+        everyCount(clock, configs, until).then(byOwner),
+        itemsOf([employee.username], clock, configs, until),
         everyMonth(clock),
         everyDueDay([employee.username], clock),
         everyDoneThing(clock, configs),
@@ -81,12 +83,14 @@ export async function employee360(username: string, viewer: AuthUser, now = new 
         sees('tickets') ? solvedBy(employee, others, clock, configs) : null,
         self ? null : loadActivity(employee, viewer, clock),
     ]);
-    const openOf = (who: string) => openNow(items.get(lower(who)) ?? [], today);
-    const open = openOf(employee.username);
+    const mine = theirs.get(name) ?? [];
+    const open = openNow(mine, today);
+    // How much each has open: whose page it is by the things listed on it, the others of the team as counted.
+    const openOf = (who: string) => (lower(who) === name ? open.length : sizeOf(openNow(counted.get(lower(who)) ?? [], today)));
     const [rows, held] = await Promise.all([workRows(open.slice(0, MOST_ROWS), self, viewer, clock), goalsHeld([employee.id], month, viewer)]);
     const goals = goalsOf(held.get(employee.id), months.get(name), month.key, sees);
 
-    const dueAway = employee.away ? dueWithin(items.get(name) ?? [], employee.away, today).filter(passesOn).length : 0;
+    const dueAway = employee.away ? dueWithin(mine, employee.away, today).filter(passesOn).length : 0;
     const counts = countsOf(open, today);
     const onTime = onTimeOf(work.get(name), today);
     const wonBy = chartMonths(today).map((month) => ({ month, amount: inMonth(months.get(name), month, 'won') }));
@@ -111,7 +115,7 @@ export async function employee360(username: string, viewer: AuthUser, now = new 
             onLeave: employee.onLeave,
             away: employee.away,
         },
-        load: loadOf(employee, everybody, (who) => openOf(who).length, today, hadWork(work.get(name))),
+        load: loadOf(employee, everybody, openOf, today, hadWork(work.get(name))),
         reasons: reasonsOf({ late: counts.late, atRisk: customers?.counts?.risk ?? 0, onTime, alone: aloneIn(customers), away: dueAway }),
         work: { counts, rows },
         customers,

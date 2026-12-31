@@ -1,6 +1,9 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270512090000_open_work_count_indexes` (Jira CRM-762: `IX_Activity_status_startAt` also holds `seriesId`, and the new
+> `IX_Lead_nextFollowupDate` and `IX_Opportunity_nextFollowupDate`, hand-written with INCLUDE columns, §5), as of
+> 2026-12-31. Before it
 > `20270511090000_ticket_number_sort` (Jira CRM-761: `Ticket.ticketNumberSort`, the ticket number's sort value, kept by
 > a trigger and indexed, §4.7), as of 2026-12-31. Before it
 > `20270510090000_search_gram_compression` (Jira CRM-758: `SearchGram`'s two indexes are page-compressed, §4.60), as
@@ -555,6 +558,10 @@ required field for leads (closed leads have none).
 index (migration `20270508090000_foreign_key_indexes`): the Related panels of an organization, a contact and an
 opportunity list the leads converted into them, and an organization's Customers submodule (CRM-659) reads the
 organizations that a partner's leads became. Without the index that read could scan every lead for each organization.
+**Follow-ups due (CRM-762):** hand-written `IX_Lead_nextFollowupDate (isDeleted, nextFollowupDate) INCLUDE (assignedTo,
+status, followupType)` (migration `20270512090000_open_work_count_indexes`; Prisma can't model INCLUDE columns, so it is
+not in the schema file). Employee 360 counts everybody's follow-ups due from it alone, and Pulse reads a person's (§5).
+`Opportunity` has the same index with `salesStage`.
 
 ### 4.5 `Opportunity` and `OpportunityLineItem`
 
@@ -2732,8 +2739,17 @@ no filtered index), so a record is with one deputy at a time. No foreign keys: u
   that end after `from`, so `(isDeleted, startAt)` / `(isDeleted, assignedTo, startAt)` seek instead of scanning.
 - **Pulse** (CRM-710) counts everybody's planned and completed activities over some days from an index alone:
   `IX_Activity_status_startAt (isDeleted, status, startAt) INCLUDE (assignedTo, endAt, completedAt, completedBy,
-  followupType, allDay, origin, relatedModule)`, hand-written (Prisma can't model INCLUDE columns). About 12 MB for 55,000
-  activities.
+  followupType, allDay, origin, relatedModule, seriesId)`, hand-written (Prisma can't model INCLUDE columns). About 24 MB
+  for 150,000 activities.
+- **Open work** (CRM-762): Employee 360 counts what everybody has to do by person and day in the database
+  ([system design](system-design.md) §8.69), from indexes that hold just the columns it counts by, so it reads what is
+  open and not every record there ever was. Planned activities from `IX_Activity_status_startAt`, which holds `seriesId`
+  for that (a later one of a repeating activity is not open work yet). Follow-ups from
+  `IX_Lead_nextFollowupDate (isDeleted, nextFollowupDate) INCLUDE (assignedTo, status, followupType)` and
+  `IX_Opportunity_nextFollowupDate (isDeleted, nextFollowupDate) INCLUDE (assignedTo, salesStage, followupType)`, both
+  hand-written (migration `20270512090000_open_work_count_indexes`); 5 MB for 50,000 leads, 2 MB for 20,000
+  opportunities. Pulse's follow-ups of a person read them as well. Open tickets are counted from the table: an index
+  made no difference with 30,000 tickets.
 - **Reminder sweep** `(reminderSentAt, remindAt)`: the equality column (`reminderSentAt IS NULL`) comes first, then the
   range on `remindAt`.
 - **Security alerts** (SEC-12): the sweep's two queries a minute read `AuditLog` by `(action, createdAt)` (an equality
@@ -2801,6 +2817,7 @@ no filtered index), so a record is with one deputy at a time. No foreign keys: u
   `20270510090000_search_gram_compression` (CRM-758) page-compresses `SearchGram`'s two indexes (§4.60).
   `20270511090000_ticket_number_sort` (CRM-761) stores the ticket number's sort value in `Ticket.ticketNumberSort`
   with `(isDeleted, ticketNumberSort DESC)`, so the Tickets list no longer works it out per row (§4.7).
+  `20270512090000_open_work_count_indexes` (CRM-762) gives the counts of open work their indexes (above, "Open work").
 
 ## 6. Data lifecycle
 
