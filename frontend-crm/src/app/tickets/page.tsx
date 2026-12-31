@@ -7,7 +7,7 @@ import { useFreshOnReturn } from '@/hooks/useFreshOnReturn';
 import { Navbar } from '@/components/layout/Navbar';
 import { PendingPage } from '@/components/layout/PendingPage';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
-import { TicketsMasterView } from '@/components/tickets';
+import { TicketsMasterView } from '@/components/tickets/master/TicketsMasterView';
 
 export default function TicketsPage() {
     const { user, loading, error, clearError } = useAuth();

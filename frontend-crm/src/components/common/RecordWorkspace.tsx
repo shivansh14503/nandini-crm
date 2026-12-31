@@ -7,7 +7,6 @@ import { Box, useMediaQuery, useTheme } from '@mui/material';
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import {
     RelatedModulesSidebar,
-    RelatedRecordsTableView,
     DrawerStackContext,
     DOCK,
     dockContentOffset,
@@ -17,6 +16,8 @@ import {
 } from './Drawer';
 import type { RelatedModuleItem } from './Drawer/RelatedModulesSidebar';
 import { RelatedSecondaryDrawer, type SecondaryDrawerEntity } from './RelatedSecondaryDrawer';
+import { lazyOnOpen } from './lazyOnOpen';
+import { whenIdle } from '@/utils/whenIdle';
 import { useRelatedModulesForEntity, type CrmEntityType } from '@/config/relatedModules.config';
 import { useListOrigin } from '@/utils/listOrigin';
 import { RecordEditableProvider } from './RecordEditAccess';
@@ -25,6 +26,12 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { useListPathVisible } from '@/hooks/useRecordReturn';
 import { subOpportunityOwner } from '@/components/sub-opportunities/subOpportunityUi';
 import type { SubOpportunity } from '@/types/subOpportunity.types';
+
+// The related lists (a table that knows every module's columns, the record's Emails tab) are fetched when a submodule
+// is first opened, or once a record's page is idle, not with every form. If they can't be fetched the record shows again.
+const RelatedRecordsTableView = lazyOnOpen(() => import('./Drawer/RelatedRecordsTableView').then((m) => m.RelatedRecordsTableView), {
+    whenUnavailable: (props) => props.onBack?.(),
+});
 
 // The dashboard's drawer comes with it: loaded when the first product is pressed.
 const ProductOpportunitiesDrawer = dynamic(() => import('@/components/organizations/ProductOpportunitiesDrawer').then((m) => m.ProductOpportunitiesDrawer), { ssr: false });
@@ -141,6 +148,9 @@ export function RecordWorkspace({ entityType, entity, title, listHref, children 
     );
 
     const modules = useRelatedModulesForEntity(entityType, entity ?? null);
+    // A record with related modules: have their table here before one is opened.
+    const hasModules = modules.length > 0;
+    useEffect(() => (hasModules ? whenIdle(RelatedRecordsTableView.preload) : undefined), [hasModules]);
     // A record the user can't edit is view-only (CRM-489): its related tables offer no Create … from it. Drawers opened
     // here say so for their own record.
     const { canRecord } = usePermissions();

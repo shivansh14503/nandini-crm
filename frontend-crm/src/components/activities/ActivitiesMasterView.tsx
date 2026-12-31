@@ -23,7 +23,7 @@ import { CommonMasterView } from '../common/CommonMasterView';
 import { useListPageSize } from '@/components/common/DataTable/useAutoPageSize';
 import { useTableFilter } from '../common/TableFilter';
 import { MasterHeaderActions, outlinedHeaderButtonSx, type MasterExportConfig } from '../common/MasterHeaderActions';
-import { DataImportModal } from '../common/import';
+import { DataImportModal } from '../common/import/DataImportModal';
 import { buildExtendedSearchConfig } from '../common/buildExtendedSearchConfig';
 import { AppToast } from '../common/AppToast';
 import { type DataTableFilterItem } from '../common/DataTable';
@@ -45,7 +45,6 @@ import { calendarRemovalNote } from './ActivitySyncStatus';
 import { useSeriesScopePrompt } from './SeriesScopeDialog';
 import { instantToZonedWallClock } from '@/utils/zonedTime';
 import { useSearchScope } from '../search/SearchScope';
-import { ActivityDetailDrawer } from './ActivityDetailDrawer';
 import { activityCalendarLabel, useActivityColumns } from './activityColumns';
 import { relatedModuleLabel } from './activityLinks';
 import { useActivityTypeLabel } from './ActivityBadges';
@@ -58,6 +57,10 @@ import { type CsvColumn } from '@/utils/csvExport';
 import { exportDate, exportDateTime, exportList, exportUser, exportYesNo, selectedOrAll } from '@/utils/exportCells';
 import { useActivityResponseLabel } from '@/hooks/queries/useFormConfigs';
 import { useBusinessToday } from '@/utils/userAvailability';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// Fetched when a row is first opened (or once the page is idle), not with the list: see lazyOnOpen.
+const ActivityDetailDrawer = lazyOnOpen(() => import('./ActivityDetailDrawer').then((m) => m.ActivityDetailDrawer));
 
 /** Quick-view pills ('all' = none picked). `type` is a Followup Type the nav asked for that has no pill of its own. */
 export type ActivityFilterTab = 'all' | 'mine' | 'today' | 'overdue' | 'next7' | 'calls' | 'meetings' | 'tasks' | 'notes' | 'type';
@@ -739,6 +742,7 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
             }}
             drawer={
                 <ActivityDetailDrawer
+                    preloadWhenIdle
                     activity={drawerActivity}
                     activityId={drawerId}
                     open={Boolean(drawerId)}

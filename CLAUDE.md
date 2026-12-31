@@ -29,10 +29,16 @@ Every dropdown has a **clear (×) button** inside that empties it: import `Selec
 `alwaysSet` what the × goes back to when that isn't "empty": see
 [.claude/rules/dropdown-clear.md](.claude/rules/dropdown-clear.md).
 
-Titled sections of a form or record view tab are **section cards**: wrap each section in `FormSection` (or
-`SectionCard` outside record forms) from `@/components/forms`, never a heading plus `<Divider>`: see
+Titled sections of a form or record view tab are **section cards**: wrap each section in `FormSection` from
+`@/components/forms` (or, outside record forms, `SectionCard` from `@/components/forms/SectionCard`), never a heading
+plus `<Divider>`: see
 `docs/system-design.md` §8.23. Section names always show in **capital letters** through those shared components
 (CSS `sectionTitleCaseSx`, never a changed stored name): see [.claude/rules/section-titles.md](.claude/rules/section-titles.md).
+
+A page loads only what it shows at once: a drawer or dialog opened by a click is built with **`lazyOnOpen`**
+(never a plain import of a `*DetailDrawer` or a form), and one component is imported from its own file, not from an
+index file that brings the rest along; a test fails otherwise: see
+[.claude/rules/on-demand-code.md](.claude/rules/on-demand-code.md).
 
 Reordering is always **drag and drop** (shared `useDragReorder` + `DragHandle` grip; Alt + ↑ / ↓ from the keyboard),
 never up / down arrow buttons: see [.claude/rules/drag-reorder.md](.claude/rules/drag-reorder.md).

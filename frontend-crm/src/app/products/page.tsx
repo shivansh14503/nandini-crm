@@ -7,7 +7,7 @@ import { useFreshOnReturn } from '@/hooks/useFreshOnReturn';
 import { Navbar } from '@/components/layout/Navbar';
 import { PendingPage } from '@/components/layout/PendingPage';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
-import { ProductsMasterView } from '@/components/products';
+import { ProductsMasterView } from '@/components/products/master/ProductsMasterView';
 
 export default function ProductsPage() {
     const { user, loading, error, clearError } = useAuth();

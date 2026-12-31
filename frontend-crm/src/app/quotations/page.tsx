@@ -7,7 +7,7 @@ import { useFreshOnReturn } from '@/hooks/useFreshOnReturn';
 import { Navbar } from '@/components/layout/Navbar';
 import { PendingPage } from '@/components/layout/PendingPage';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
-import { QuotationsMasterView } from '@/components/quotations';
+import { QuotationsMasterView } from '@/components/quotations/QuotationsMasterView';
 
 export default function QuotationsPage() {
     const { user, loading, error, clearError } = useAuth();

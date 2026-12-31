@@ -13,7 +13,7 @@ import { useContact } from '@/hooks/queries';
 import { EntityDetailDrawer } from '@/components/common/Drawer';
 import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
 import { telHref } from '@/utils/contactLinks';
-import { CONTACT_FORM_TABS } from './ContactForm';
+import { CONTACT_FORM_TABS } from './contactFormTabs';
 
 export interface ContactDetailDrawerProps {
     contact: Contact | null;

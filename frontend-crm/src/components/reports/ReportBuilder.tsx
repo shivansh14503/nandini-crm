@@ -13,7 +13,7 @@ import AccountTreeOutlinedIcon from '@mui/icons-material/AccountTreeOutlined';
 import { AppToast } from '@/components/common/AppToast';
 import { ClampedText } from '@/components/common/ClampedText';
 import { PageMotion } from '@/components/common/motion/PageMotion';
-import { SectionCard } from '@/components/forms';
+import { SectionCard } from '@/components/forms/SectionCard';
 import { Badge, ConfirmDeleteDialog, errorMessage, inputSx, PillTabs, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { countConditions, type ConditionBuilderField } from '@/components/settings/conditions/ConditionBuilder';
 import { ROUTES } from '@/config/constants';

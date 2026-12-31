@@ -16,7 +16,7 @@ import { layoutUsesBilling } from '@/lib/drawer-layout';
 import { useWithBillingValues } from '@/components/sub-opportunities/opportunityBillingValues';
 import { AppToast } from '@/components/common/AppToast';
 import { useOpportunity } from '@/hooks/queries';
-import { OPPORTUNITY_FORM_TABS } from './OpportunityForm';
+import { OPPORTUNITY_FORM_TABS } from './opportunityFormTabs';
 import { useOpportunityQuoteAction } from './OpportunityQuoteAction';
 import { ParentLockedNotice } from './ParentLockedNotice';
 import { CreateDevProjectButton } from '@/components/development-projects/CreateDevProjectButton';

@@ -18,7 +18,7 @@ import { RecordDrawerLink } from '@/components/common/RecordDrawerLink';
 import { useSaveFlash } from '@/utils/saveFlash';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
 import { MasterHeaderActions, type MasterExportConfig } from '../common/MasterHeaderActions';
-import { DataImportModal } from '../common/import';
+import { DataImportModal } from '../common/import/DataImportModal';
 import { type DataTableFilterItem } from '../common/DataTable';
 import { organizationService, type OrganizationListQuery } from '@/services/organization.service';
 import {
@@ -35,7 +35,6 @@ import { getCountryNameByCode } from '@/data/countryMaster';
 import type { CsvColumn } from '@/utils/csvExport';
 import { exportDateTime, exportUser, exportYesNo } from '@/utils/exportCells';
 import type { ExtendedOrganization } from '@/types/organization.types';
-import { OrganizationDetailDrawer } from './OrganizationDetailDrawer';
 import type { FilterTab, SortField } from './master';
 import { matchesOrganizationPill, useOrganizationsSearchResults } from './master/useOrganizationsSearchResults';
 import { useSearchScope } from '../search/SearchScope';
@@ -44,6 +43,10 @@ import { scorecardCountsFromSummary } from '../common/scorecard/scorecardItems';
 import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../common/scorecard/useModuleScorecard';
 import { useDropdownPillOptions } from '../common/filterPills/useDropdownPillOptions';
 import { useMergedRecordRedirect } from '@/hooks/useMergedRecordRedirect';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// Fetched when a row is first opened (or once the page is idle), not with the list: see lazyOnOpen.
+const OrganizationDetailDrawer = lazyOnOpen(() => import('./OrganizationDetailDrawer').then((m) => m.OrganizationDetailDrawer));
 
 /** Stable empty list while the first page loads (keeps memoized filters from recomputing). */
 const NO_RECORDS: ExtendedOrganization[] = [];
@@ -512,6 +515,7 @@ export function OrganizationsMasterView() {
             }}
             drawer={
                 <OrganizationDetailDrawer
+                    preloadWhenIdle
                     organization={selectedDrawerOrg}
                     open={Boolean(selectedDrawerOrg)}
                     onClose={closeDrawer}

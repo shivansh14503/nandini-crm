@@ -7,7 +7,7 @@ import { useFreshOnReturn } from '@/hooks/useFreshOnReturn';
 import { Navbar } from '@/components/layout/Navbar';
 import { PendingPage } from '@/components/layout/PendingPage';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
-import { ContactsMasterView } from '@/components/contacts';
+import { ContactsMasterView } from '@/components/contacts/master/ContactsMasterView';
 
 export default function ContactsPage() {
     const { user, loading, error, clearError } = useAuth();

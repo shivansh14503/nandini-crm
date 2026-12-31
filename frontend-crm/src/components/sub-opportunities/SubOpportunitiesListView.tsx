@@ -12,7 +12,7 @@ import { MasterHeaderActions, type MasterExportConfig } from '@/components/commo
 import { buildExtendedSearchConfig } from '@/components/common/buildExtendedSearchConfig';
 import { StatusSummaryCards, type StatusSummaryItem } from '@/components/common/StatusSummaryCards';
 import { AppToast } from '@/components/common/AppToast';
-import { DataImportModal } from '@/components/common/import';
+import { DataImportModal } from '@/components/common/import/DataImportModal';
 import { ROUTES } from '@/config/constants';
 import { useSubOpportunityList } from '@/hooks/queries/useSubOpportunities';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -22,9 +22,12 @@ import type { PaginationParams } from '@/types/api.types';
 import { CLOSED_WON, IN_PROCESS, type SubOpportunityListRow, type SubOpportunityStatus } from '@/types/subOpportunity.types';
 import { useSaveFlash } from '@/utils/saveFlash';
 import { deleteSubOpportunity } from './SubOpportunityActions';
-import { SubOpportunityDetailDrawer } from './SubOpportunityDetailDrawer';
 import { subOpportunityOwner } from './subOpportunityUi';
 import { SUB_OPPORTUNITY_CSV_COLUMNS, useSubOpportunityColumns } from './subOpportunityColumns';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// Fetched when a row is first opened (or once the page is idle), not with the list: see lazyOnOpen.
+const SubOpportunityDetailDrawer = lazyOnOpen(() => import('./SubOpportunityDetailDrawer').then((m) => m.SubOpportunityDetailDrawer));
 
 type StatusCard = 'all' | SubOpportunityStatus;
 
@@ -250,7 +253,7 @@ export function SubOpportunitiesListView() {
                     setPage(0);
                 },
             }}
-            drawer={<SubOpportunityDetailDrawer subOpportunity={drawerRow} open={Boolean(drawerRow)} onClose={closeDrawer} onDeleted={(id) => setSelectedIds((prev) => prev.filter((i) => i !== id))} />}
+            drawer={<SubOpportunityDetailDrawer preloadWhenIdle subOpportunity={drawerRow} open={Boolean(drawerRow)} onClose={closeDrawer} onDeleted={(id) => setSelectedIds((prev) => prev.filter((i) => i !== id))} />}
             isDrawerOpen={Boolean(drawerRow)}
             toast={
                 <>

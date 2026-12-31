@@ -6,7 +6,6 @@ import { FormProvider, useWatch, type Path } from 'react-hook-form';
 import { ApiClientError } from '@/services/apiClient';
 
 // Icons
-import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined';
 import ContactPhoneOutlinedIcon from '@mui/icons-material/ContactPhoneOutlined';
 import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
 import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
@@ -14,7 +13,6 @@ import TuneOutlinedIcon from '@mui/icons-material/TuneOutlined';
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { AppToast } from '../common/AppToast';
 import { useRecordReturn } from '@/hooks/useRecordReturn';
-import { type FormTabDefinition } from '../common/Drawer';
 import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
 import { ROUTES } from '@/config/constants';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
@@ -41,15 +39,7 @@ import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCusto
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { serverFieldErrorType } from '@/components/forms/FieldNotice';
 import { DuplicateNoticesProvider } from '@/components/forms/DuplicateNotices';
-
-// ─── Single Source of Truth for Contact Form Tabs ──────────────────────────────
-export const CONTACT_FORM_TABS: FormTabDefinition[] = [
-    {
-        id: 'overview',
-        label: 'Overview',
-        icon: <PersonOutlinedIcon sx={{ fontSize: 18, color: 'var(--crm-text-blue-600)' }} />,
-    },
-];
+import { CONTACT_FORM_TABS } from './contactFormTabs';
 
 export interface ContactFormProps {
     mode?: 'create' | 'edit' | 'view';

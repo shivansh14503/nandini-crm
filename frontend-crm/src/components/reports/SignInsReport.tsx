@@ -7,7 +7,7 @@ import { Alert, Box, Button, CircularProgress, Menu, MenuItem, Table, TableBody,
 import LoginRoundedIcon from '@mui/icons-material/LoginRounded';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import { PageMotion } from '@/components/common/motion/PageMotion';
-import { SectionCard } from '@/components/forms';
+import { SectionCard } from '@/components/forms/SectionCard';
 import { Badge, errorMessage, inputSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { AUDIT_LOG_KEY } from '@/components/settings/audit-log/auditLogUi';
 import { ROUTES } from '@/config/constants';

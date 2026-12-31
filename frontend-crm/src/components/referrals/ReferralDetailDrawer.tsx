@@ -12,7 +12,7 @@ import { useReferral } from '@/hooks/queries';
 import { EntityDetailDrawer } from '@/components/common/Drawer';
 import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
 import { telHref } from '@/utils/contactLinks';
-import { REFERRAL_FORM_TABS } from './ReferralForm';
+import { REFERRAL_FORM_TABS } from './referralFormTabs';
 
 export interface ReferralDetailDrawerProps {
     referral: Referral | null;

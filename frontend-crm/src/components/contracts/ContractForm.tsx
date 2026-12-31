@@ -12,7 +12,6 @@ import EventRepeatOutlinedIcon from '@mui/icons-material/EventRepeatOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
-import { type FormTabDefinition } from '../common/Drawer';
 import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
 import { ROUTES } from '@/config/constants';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
@@ -59,15 +58,7 @@ import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { autoFilledTerm, contractEndDate, newContractTerm, renewalReminderFor, type AutoFilledTerm } from './contractDates';
 import { contractFillFromOpportunity, contractTitleOptions, productsOfContractTitle, type OpportunityFilledField } from './contractFromOpportunity';
 import { useRenewalDaysBefore } from '@/utils/contractRenewal';
-
-// ─── Single Source of Truth for Contract Form Tabs ────────────────────────────
-export const CONTRACT_FORM_TABS: (FormTabDefinition & { id: 'overview' })[] = [
-    {
-        id: 'overview',
-        label: 'OVERVIEW',
-        icon: <HistoryEduOutlinedIcon sx={{ fontSize: 18 }} />,
-    },
-];
+import { CONTRACT_FORM_TABS } from './contractFormTabs';
 
 /** A blank contract. New records also get today's term (see `newContractTerm`), worked out when the form opens. */
 export const DEFAULT_CONTRACT_FORM: ContractFormData = {

@@ -10,16 +10,12 @@ import { FormProvider, useForm, type Path } from 'react-hook-form';
 import { Alert, Typography } from '@mui/material';
 // Icons
 import ApartmentIcon from '@mui/icons-material/Apartment';
-import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
-import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
-import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlined';
 import DonutLargeOutlinedIcon from '@mui/icons-material/DonutLargeOutlined';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { AppToast } from '../common/AppToast';
 import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { CommonFormLayout } from '../common/CommonFormLayout';
-import { type FormTabDefinition } from '../common/Drawer';
 import { organizationService } from '@/services';
 import { ApiClientError } from '@/services/apiClient';
 import { useAuth } from '@/context/AuthContext';
@@ -56,25 +52,7 @@ import { useOrganization } from '@/hooks/queries/useOrganizations';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { serverFieldErrorType } from '@/components/forms/FieldNotice';
 import { DuplicateNoticesProvider } from '@/components/forms/DuplicateNotices';
-
-// ─── Single Source of Truth for Organization Form Tabs ──────────────────────────
-export const ORGANIZATION_FORM_TABS: (FormTabDefinition & { id: FormTabKey })[] = [
-    {
-        id: 'overview',
-        label: 'Overview',
-        icon: <ArticleOutlinedIcon sx={{ fontSize: 18 }} />,
-    },
-    {
-        id: 'address',
-        label: 'Address Information',
-        icon: <PlaceOutlinedIcon sx={{ fontSize: 18 }} />,
-    },
-    {
-        id: 'tax_bank',
-        label: 'Tax & Bank Details',
-        icon: <AccountBalanceOutlinedIcon sx={{ fontSize: 18 }} />,
-    },
-];
+import { ORGANIZATION_FORM_TABS, type OrganizationFormTabKey } from './organizationFormTabs';
 
 /** Country/state pairs normalised to the ISO address master when a saved organization is loaded. */
 /** The organization form's fields a duplicate rule can be on, besides the name (its own check). */
@@ -146,7 +124,7 @@ const DEFAULT_FORM: OrganizationFormData = {
 
 };
 
-type FormTabKey = 'overview' | 'address' | 'tax_bank';
+type FormTabKey = OrganizationFormTabKey;
 /** The page of a saved organization begins with everything about the customer (Customer 360, CRM-717). */
 type TabKey = FormTabKey | '360';
 

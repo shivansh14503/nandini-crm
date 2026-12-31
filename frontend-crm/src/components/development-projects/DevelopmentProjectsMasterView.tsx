@@ -38,9 +38,12 @@ import {
 } from '@/hooks/queries/useDevelopmentProjects';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { developmentProjectService, type DevelopmentProjectListQuery } from '@/services/developmentProject.service';
-import { DevelopmentProjectDetailDrawer } from './DevelopmentProjectDetailDrawer';
 import { developmentProjectCsvColumns, useDevelopmentProjectColumns } from './developmentProjectColumns';
 import { devProjectSummaryItemsFromCounts, type DevProjectBucket } from './devProjectBadges';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// Fetched when a row is first opened (or once the page is idle), not with the list: see lazyOnOpen.
+const DevelopmentProjectDetailDrawer = lazyOnOpen(() => import('./DevelopmentProjectDetailDrawer').then((m) => m.DevelopmentProjectDetailDrawer));
 
 /** Quick-view pills ('all' = none picked); the status lives on the cards. */
 export type DevelopmentProjectFilterTab = 'all' | 'my_projects' | 'overdue';
@@ -363,6 +366,7 @@ export function DevelopmentProjectsMasterView({ view: initialView }: Development
             }}
             drawer={
                 <DevelopmentProjectDetailDrawer
+                    preloadWhenIdle
                     project={drawerProject}
                     open={Boolean(drawerProject)}
                     onClose={closeDrawer}

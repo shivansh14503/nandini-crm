@@ -11,7 +11,7 @@ import type { Product } from '@/types/product.types';
 import { useProduct } from '@/hooks/queries';
 import { EntityDetailDrawer, copyToClipboard } from '@/components/common/Drawer';
 import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
-import { PRODUCT_FORM_TABS } from './ProductForm';
+import { PRODUCT_FORM_TABS } from './productFormTabs';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { ProductUsageChip, ProductUsageLine } from './ProductUsage';
 

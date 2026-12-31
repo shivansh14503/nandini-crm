@@ -26,6 +26,7 @@ export const WORKFLOW_MODULES = [
     'sub-opportunities',
 ] as const;
 export type WorkflowModule = (typeof WORKFLOW_MODULES)[number];
+export const isWorkflowModule = (module: string): module is WorkflowModule => (WORKFLOW_MODULES as readonly string[]).includes(module);
 
 export const WORKFLOW_TRIGGERS = ['created', 'updated', 'saved', 'fieldChanged', 'ownerChanged', 'converted', 'deleted', 'restored', 'date', 'schedule'] as const;
 export type WorkflowTriggerType = (typeof WORKFLOW_TRIGGERS)[number];

@@ -17,7 +17,7 @@ import { buildExtendedSearchConfig } from '../../common/buildExtendedSearchConfi
 import { AppToast } from '../../common/AppToast';
 import { RecordDrawerLink } from '@/components/common/RecordDrawerLink';
 import { useSaveFlash } from '@/utils/saveFlash';
-import { DataImportModal } from '../../common/import';
+import { DataImportModal } from '../../common/import/DataImportModal';
 import { type DataTableFilterItem } from '../../common/DataTable';
 import { ROUTES } from '@/config/constants';
 import { ACTIVE_PRODUCT_STATUS, PRODUCT_STATUS_CATEGORY, type Product } from '@/types/product.types';
@@ -26,7 +26,6 @@ import { productService, type ProductListQuery } from '@/services/product.servic
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { productStatusPill, productTypePill, statusOfPill, typeOfPill, type ProductFilterTab } from './types';
-import { ProductDetailDrawer } from '../ProductDetailDrawer';
 import { useSearchScope } from '../../search/SearchScope';
 import { useProductsSearchResults } from './useProductsSearchResults';
 import { useProductColumns } from './productColumns';
@@ -36,6 +35,10 @@ import { sameOption, useDropdownPillOptions } from '../../common/filterPills/use
 import type { CsvColumn } from '@/utils/csvExport';
 import { exportDateTime, exportNumber, exportUser } from '@/utils/exportCells';
 import { usageStatusOf } from '@/utils/productUsage';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// Fetched when a row is first opened (or once the page is idle), not with the list: see lazyOnOpen.
+const ProductDetailDrawer = lazyOnOpen(() => import('../ProductDetailDrawer').then((m) => m.ProductDetailDrawer));
 
 /** Stable empty list while the first page loads (keeps memoized filters from recomputing). */
 const NO_RECORDS: Product[] = [];
@@ -424,6 +427,7 @@ export function ProductsMasterView() {
             }}
             drawer={
                 <ProductDetailDrawer
+                    preloadWhenIdle
                     product={selectedDrawerProduct}
                     open={Boolean(selectedDrawerProduct)}
                     onClose={closeDrawer}

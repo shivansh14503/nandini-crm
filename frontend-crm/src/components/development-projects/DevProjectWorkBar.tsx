@@ -27,8 +27,18 @@ import {
 import { fmtDayOrRaw } from '@/utils/formats';
 import { ClampedText } from '@/components/common/ClampedText';
 import { DevProjectStatusPill } from './devProjectBadges';
-import { CloseProjectDialog, DeployDialog, ReasonDialog, SendVersionDialog, TestVersionDialog, type DevProjectNotify } from './DevProjectActionDialogs';
+import type { DevProjectNotify } from './DevProjectActionDialogs';
 import { destructiveButtonSx, outlinedButtonSx, primaryButtonSx } from './devProjectUi';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// The dialogs behind the buttons (file upload, long text and their form fields) are fetched when one is first opened,
+// not with the drawer or the project's page: see lazyOnOpen. One file, so the first opens all five.
+const loadDialogs = () => import('./DevProjectActionDialogs');
+const SendVersionDialog = lazyOnOpen(() => loadDialogs().then((m) => m.SendVersionDialog));
+const TestVersionDialog = lazyOnOpen(() => loadDialogs().then((m) => m.TestVersionDialog));
+const DeployDialog = lazyOnOpen(() => loadDialogs().then((m) => m.DeployDialog));
+const ReasonDialog = lazyOnOpen(() => loadDialogs().then((m) => m.ReasonDialog));
+const CloseProjectDialog = lazyOnOpen(() => loadDialogs().then((m) => m.CloseProjectDialog));
 
 type OpenDialog = 'send' | 'test' | 'deploy' | 'hold' | 'cancel' | 'close' | 'reopen' | null;
 

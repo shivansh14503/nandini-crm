@@ -54,7 +54,6 @@ import {
 } from '@/types/activity.types';
 import type { ActivityFormValues } from '@/validations/activity.schema';
 import type { CalendarHoliday } from '@/types/holiday.types';
-import { ActivityDetailDrawer } from '../ActivityDetailDrawer';
 import { ActivityQuickCreateDialog } from '../ActivityQuickCreateDialog';
 import { useActivityTypeIcon, useActivityTypeLabel } from '../ActivityBadges';
 import { RelatedRecordDrawer } from '../relatedRecord';
@@ -73,6 +72,10 @@ import {
 import { EventContent, HolidayEventContent } from './EventContent';
 import { CalendarSyncStatusAlert } from '@/components/integrations/CalendarSyncStatusAlert';
 import { useScrollChainToPage } from '@/hooks/useScrollChainToPage';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// Fetched when an activity is first opened (or once the page is idle), not with the calendar: see lazyOnOpen.
+const ActivityDetailDrawer = lazyOnOpen(() => import('../ActivityDetailDrawer').then((m) => m.ActivityDetailDrawer));
 
 /** FullCalendar view per calendar view. */
 const FC_VIEWS: Record<CalendarViewKey, string> = {
@@ -777,7 +780,7 @@ export default function CalendarView() {
                 </Fab>
             )}
 
-            <ActivityDetailDrawer activityId={activityId} open={Boolean(activityId)} onClose={closeActivity} onEdit={(id) => router.push(ROUTES.ACTIVITY_EDIT(id))} />
+            <ActivityDetailDrawer preloadWhenIdle activityId={activityId} open={Boolean(activityId)} onClose={closeActivity} onEdit={(id) => router.push(ROUTES.ACTIVITY_EDIT(id))} />
             {related && <RelatedRecordDrawer module={related.module} id={related.id} onClose={() => setRelated(null)} />}
             <ActivityQuickCreateDialog
                 open={quickCreate.open}

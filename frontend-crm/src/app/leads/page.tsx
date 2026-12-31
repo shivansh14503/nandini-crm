@@ -7,7 +7,7 @@ import { useFreshOnReturn } from '@/hooks/useFreshOnReturn';
 import { Navbar } from '@/components/layout/Navbar';
 import { PendingPage } from '@/components/layout/PendingPage';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
-import { LeadsMasterView } from '@/components/leads';
+import { LeadsMasterView } from '@/components/leads/LeadsMasterView';
 
 export default function LeadsPage() {
     const { user, loading, error, clearError } = useAuth();

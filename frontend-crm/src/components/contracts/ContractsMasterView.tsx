@@ -20,7 +20,7 @@ import { CommonMasterView } from '../common/CommonMasterView';
 import { useListPageSize } from '@/components/common/DataTable/useAutoPageSize';
 import { useTableFilter } from '../common/TableFilter';
 import { MasterHeaderActions, type MasterExportConfig } from '../common/MasterHeaderActions';
-import { DataImportModal } from '../common/import';
+import { DataImportModal } from '../common/import/DataImportModal';
 import { buildExtendedSearchConfig } from '../common/buildExtendedSearchConfig';
 import { AppToast } from '../common/AppToast';
 import { type DataTableFilterItem } from '../common/DataTable';
@@ -34,9 +34,12 @@ import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { contractService, type ContractListQuery } from '@/services/contract.service';
 import { useSearchScope } from '../search/SearchScope';
-import { ContractDetailDrawer } from './ContractDetailDrawer';
 import { contractCsvColumns, useContractColumns } from './contractColumns';
 import { useContractsSearchResults } from './master/useContractsSearchResults';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// Fetched when a row is first opened (or once the page is idle), not with the list: see lazyOnOpen.
+const ContractDetailDrawer = lazyOnOpen(() => import('./ContractDetailDrawer').then((m) => m.ContractDetailDrawer));
 
 /** Quick-view pills ('all' = none picked); the status lives on the status cards. */
 export type ContractFilterTab = 'all' | 'my_contracts' | 'expiring_soon';
@@ -373,6 +376,7 @@ export function ContractsMasterView({ view: initialView }: ContractsMasterViewPr
             }}
             drawer={
                 <ContractDetailDrawer
+                    preloadWhenIdle
                     contract={selectedDrawerContract}
                     open={Boolean(selectedDrawerContract)}
                     onClose={closeDrawer}

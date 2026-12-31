@@ -5,10 +5,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch } from 'react-hook-form';
 import { Box } from '@mui/material';
-import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
-import { type FormTabDefinition } from '../common/Drawer';
 import { ROUTES } from '@/config/constants';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { useRecordReturn } from '@/hooks/useRecordReturn';
@@ -66,15 +64,7 @@ import {
 import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
-
-// ─── Single Source of Truth for Ticket Form Tabs ──────────────────────────────
-export const TICKET_FORM_TABS: (FormTabDefinition & { id: 'overview' })[] = [
-    {
-        id: 'overview',
-        label: 'OVERVIEW',
-        icon: <ConfirmationNumberOutlinedIcon sx={{ fontSize: 18 }} />,
-    },
-];
+import { TICKET_FORM_TABS } from './ticketFormTabs';
 
 export const DEFAULT_TICKET_FORM: TicketFormData = {
     amcFlag: false,
@@ -103,7 +93,6 @@ export const DEFAULT_TICKET_FORM: TicketFormData = {
     rca: '',
     addDescription: '',
 };
-
 
 const organizationAddress = (o: ExtendedOrganization) =>
     o.billingAddress ||

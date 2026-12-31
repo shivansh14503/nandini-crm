@@ -11,7 +11,7 @@ import { useListPageSize } from '@/components/common/DataTable/useAutoPageSize';
 import { MasterHeaderActions, type MasterExportConfig } from '../common/MasterHeaderActions';
 import { buildExtendedSearchConfig } from '../common/buildExtendedSearchConfig';
 import { AppToast } from '../common/AppToast';
-import { DataImportModal } from '../common/import';
+import { DataImportModal } from '../common/import/DataImportModal';
 import { type DataTableFilterItem } from '../common/DataTable';
 import { useFilterController, userLabelOf, type FilterFieldDef, type FilterOption, type ModuleFilterFields } from '../common/TableFilter';
 import { useResetTab } from '@/hooks/useResetTab';
@@ -30,11 +30,14 @@ import { activeOptionValues, findCategory, optionLabelMap } from '@/utils/formCo
 import type { CsvColumn } from '@/utils/csvExport';
 import { exportDate, exportDateTime, exportUser } from '@/utils/exportCells';
 import { useDocumentColumns } from './documentColumns';
-import { DocumentDetailDrawer } from './DocumentDetailDrawer';
 import { DOCUMENT_LABELS as L, FILE_KIND_LABELS, fileKind, type FileKind } from './documentDisplay';
 import { exportCutNote } from '@/services/listQuery.service';
 import { useSaveFlash } from '@/utils/saveFlash';
 import { documentOwner, useDocumentActions } from './useDocumentActions';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// Fetched when a row is first opened (or once the page is idle), not with the list: see lazyOnOpen.
+const DocumentDetailDrawer = lazyOnOpen(() => import('./DocumentDetailDrawer').then((m) => m.DocumentDetailDrawer));
 
 /** Quick-view pills ('all' = none picked); they toggle off on re-click, as on the other lists. */
 export type DocumentFilterTab = 'all' | 'my_documents' | 'recent';
@@ -428,7 +431,7 @@ export function DocumentsMasterView() {
                     setPage(0);
                 },
             }}
-            drawer={<DocumentDetailDrawer document={selectedDrawerDocument} open={Boolean(selectedDrawerDocument)} onClose={closeDrawer} onDeleted={(id) => setSelectedIds((prev) => prev.filter((i) => i !== id))} />}
+            drawer={<DocumentDetailDrawer preloadWhenIdle document={selectedDrawerDocument} open={Boolean(selectedDrawerDocument)} onClose={closeDrawer} onDeleted={(id) => setSelectedIds((prev) => prev.filter((i) => i !== id))} />}
             isDrawerOpen={Boolean(selectedDrawerDocument)}
             toast={
                 <>

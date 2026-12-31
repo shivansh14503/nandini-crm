@@ -3,14 +3,12 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useFormContext, useWatch, type Path, type UseFormReturn } from 'react-hook-form';
-import ConnectWithoutContactOutlinedIcon from '@mui/icons-material/ConnectWithoutContactOutlined';
 import ContactPhoneOutlinedIcon from '@mui/icons-material/ContactPhoneOutlined';
 
 import { ApiClientError } from '@/services/apiClient';
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { AppToast } from '../common/AppToast';
 import { useRecordReturn } from '@/hooks/useRecordReturn';
-import { type FormTabDefinition } from '../common/Drawer';
 import type { RecordAuditStamp } from '../common/Drawer/RecordAuditFooter';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { ROUTES } from '@/config/constants';
@@ -36,15 +34,7 @@ import { FormConfigProvider } from '@/context/FormConfigContext';
 import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCustomFields';
 import { serverFieldErrorType } from '@/components/forms/FieldNotice';
 import { DuplicateNoticesProvider } from '@/components/forms/DuplicateNotices';
-
-// ─── Single Source of Truth for Referral Form Tabs ─────────────────────────────
-export const REFERRAL_FORM_TABS: FormTabDefinition[] = [
-    {
-        id: 'overview',
-        label: 'Overview',
-        icon: <ConnectWithoutContactOutlinedIcon sx={{ fontSize: 18, color: 'var(--crm-text-blue-600)' }} />,
-    },
-];
+import { REFERRAL_FORM_TABS } from './referralFormTabs';
 
 export interface ReferralFormProps {
     mode?: 'create' | 'edit' | 'view';

@@ -10,7 +10,7 @@ import type { ExtendedOrganization } from '@/types/organization.types';
 import { useOrganization } from '@/hooks/queries';
 import { EntityDetailDrawer } from '@/components/common/Drawer';
 import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
-import { ORGANIZATION_FORM_TABS } from './OrganizationForm';
+import { ORGANIZATION_FORM_TABS } from './organizationFormTabs';
 
 export interface OrganizationDetailDrawerProps {
     organization: ExtendedOrganization | null;

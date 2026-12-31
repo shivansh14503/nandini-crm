@@ -18,7 +18,7 @@ import { buildExtendedSearchConfig } from '../common/buildExtendedSearchConfig';
 import { AppToast } from '../common/AppToast';
 import { RecordDrawerLink } from '@/components/common/RecordDrawerLink';
 import { useSaveFlash } from '@/utils/saveFlash';
-import { DataImportModal } from '../common/import';
+import { DataImportModal } from '../common/import/DataImportModal';
 import { type DataTableFilterItem } from '../common/DataTable';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
@@ -31,13 +31,16 @@ import { exportDate, exportDateTime, exportList, exportUser } from '@/utils/expo
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { type LeadFilterTab, type LeadStatusBucket } from './master';
 import { leadStatusSummaryItemsFromCounts } from './master/leadStatusCards';
-import { LeadDetailDrawer } from './LeadDetailDrawer';
 import { useLeadsSearchResults } from './master/useLeadsSearchResults';
 import { useSearchScope } from '../search/SearchScope';
 import { scorecardCountsFromSummary } from '../common/scorecard/scorecardItems';
 import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../common/scorecard/useModuleScorecard';
 import { useLeadColumns } from './leadColumns';
 import { useMergedRecordRedirect } from '@/hooks/useMergedRecordRedirect';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// Fetched when a row is first opened (or once the page is idle), not with the list: see lazyOnOpen.
+const LeadDetailDrawer = lazyOnOpen(() => import('./LeadDetailDrawer').then((m) => m.LeadDetailDrawer));
 
 /** Stable empty list while the first page loads (keeps memoized filters from recomputing). */
 const NO_RECORDS: Lead[] = [];
@@ -468,6 +471,7 @@ export function LeadsMasterView() {
             }}
             drawer={
                 <LeadDetailDrawer
+                    preloadWhenIdle
                     lead={selectedDrawerLead}
                     open={Boolean(selectedDrawerLead)}
                     onClose={closeDrawer}

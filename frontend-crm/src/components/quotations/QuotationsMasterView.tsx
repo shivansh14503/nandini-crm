@@ -19,7 +19,7 @@ import { useMasterPermissions } from '../common/masterPermissions';
 import { useQuotationRevisionRules } from './quotationRevisions';
 import { buildExtendedSearchConfig } from '../common/buildExtendedSearchConfig';
 import { AppToast } from '../common/AppToast';
-import { DataImportModal } from '../common/import';
+import { DataImportModal } from '../common/import/DataImportModal';
 import { wasModified } from '../common/Drawer/RecordAuditFooter';
 import { RecordDrawerLink } from '@/components/common/RecordDrawerLink';
 import { useSaveFlash } from '@/utils/saveFlash';
@@ -34,10 +34,13 @@ import { useDeleteQuotation, useBulkDeleteQuotations, useMasterData, useQuotatio
 import { quotationService, type QuotationListPill, type QuotationListView } from '@/services/quotation.service';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
-import { QuotationDetailDrawer } from './QuotationDetailDrawer';
 import { useSearchScope } from '../search/SearchScope';
 import { useQuotationsSearchPills, useQuotationsSearchResults } from './useQuotationsSearchResults';
 import { useQuotationColumns } from './quotationColumns';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// Fetched when a row is first opened (or once the page is idle), not with the list: see lazyOnOpen.
+const QuotationDetailDrawer = lazyOnOpen(() => import('./QuotationDetailDrawer').then((m) => m.QuotationDetailDrawer));
 
 /** Quick-view pills ('all' = none picked); the quote stage lives on the stage cards. */
 export type QuotationFilterTab = QuotationListPill | 'all';
@@ -489,6 +492,7 @@ export function QuotationsMasterView() {
             }}
             drawer={
                 <QuotationDetailDrawer
+                    preloadWhenIdle
                     quotation={selectedDrawerQuotation}
                     open={Boolean(selectedDrawerQuotation)}
                     onClose={closeDrawer}
