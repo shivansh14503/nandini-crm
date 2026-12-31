@@ -15,6 +15,7 @@ import { SLA_STATE_LABELS, clockText, currentClock, slaStateAt } from '@/compone
 import { useNow } from '@/hooks/useNow';
 import { businessNow, serverNow } from '@/utils/businessClock';
 import { CommonMasterView } from '../../common/CommonMasterView';
+import { useListPageSize } from '@/components/common/DataTable/useAutoPageSize';
 import { useTableFilter } from '../../common/TableFilter';
 import { MasterHeaderActions, type MasterExportConfig } from '../../common/MasterHeaderActions';
 import { buildExtendedSearchConfig } from '../../common/buildExtendedSearchConfig';
@@ -113,7 +114,7 @@ export function TicketsMasterView() {
     const search = useDebouncedValue(searchQuery.trim(), 300);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [page, setPage] = useState(0);
-    const [rowsPerPage, setRowsPerPage] = useState(25);
+    const [rowsPerPage, setRowsPerPage] = useListPageSize('tickets');
     const [sortField, setSortField] = useState<string>('ticketNumber');
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     // Tracked by id so the drawer always shows the cached copy and closes if the ticket is deleted.

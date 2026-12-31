@@ -7,6 +7,7 @@ import EditNoteOutlinedIcon from '@mui/icons-material/EditNoteOutlined';
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined';
 
 import { CommonMasterView } from '@/components/common/CommonMasterView';
+import { useListPageSize } from '@/components/common/DataTable/useAutoPageSize';
 import { MasterHeaderActions, type MasterExportConfig } from '@/components/common/MasterHeaderActions';
 import { buildExtendedSearchConfig } from '@/components/common/buildExtendedSearchConfig';
 import { StatusSummaryCards, type StatusSummaryItem } from '@/components/common/StatusSummaryCards';
@@ -64,7 +65,7 @@ export function SubOpportunitiesListView() {
     const [searchQuery, setSearchQuery] = useState('');
     const search = useDebouncedValue(searchQuery.trim(), 300);
     const [page, setPage] = useState(0);
-    const [rowsPerPage, setRowsPerPage] = useState(10);
+    const [rowsPerPage, setRowsPerPage] = useListPageSize('sub-opportunities');
     const [sortField, setSortField] = useState('createdAt');
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     const [selectedIds, setSelectedIds] = useState<string[]>([]);

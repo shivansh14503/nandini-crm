@@ -11,6 +11,7 @@ import PersonOutlinedIcon from '@mui/icons-material/PersonOutlined';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
 import { CommonMasterView } from '../common/CommonMasterView';
+import { useListPageSize } from '@/components/common/DataTable/useAutoPageSize';
 import { useTableFilter } from '../common/TableFilter';
 import { AppToast } from '../common/AppToast';
 import { RecordDrawerLink } from '@/components/common/RecordDrawerLink';
@@ -110,7 +111,7 @@ export function OrganizationsMasterView() {
     const [activeTab, setActiveTab] = useResetTab<FilterTab>('all');
     const [searchQuery, setSearchQuery] = useState('');
     const search = useDebouncedValue(searchQuery.trim(), 300);
-    const [rowsPerPage, setRowsPerPage] = useState<number>(25);
+    const [rowsPerPage, setRowsPerPage] = useListPageSize('organizations');
     const [currentPage, setCurrentPage] = useState<number>(1);
     const [sortField, setSortField] = useState<SortField>('createdAt');
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');

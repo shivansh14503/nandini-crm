@@ -37,13 +37,25 @@ export function pickAutoPageSize(totalCount: number, options: readonly number[])
 }
 
 /**
- * Rows per page that grows with the list: until the user picks a size in the rows-per-page selector, the list
- * uses the smallest page size that fits all its (filtered) records, capped at the largest size offered, and
- * re-picks it whenever the count changes. A size the user picks is kept per table (`tableId`, in localStorage)
- * and is never overridden.
+ * A list's rows-per-page state, right from its first request: the size the user picked for this table (`tableId`,
+ * the one the list gives its view), or the largest size offered while the size is automatic. A list opened at a
+ * smaller size asked for its rows twice: that page, then the automatic size once the count was known.
+ */
+export function useListPageSize(tableId: string, options: readonly number[] = DEFAULT_PAGE_SIZE_OPTIONS) {
+    return useState(() => {
+        const stored = readStoredChoice(tableId);
+        return stored !== null && options.includes(stored) ? stored : Math.max(...options);
+    });
+}
+
+/**
+ * Rows per page that grows with the list: until the user picks a size in the rows-per-page selector, the selector
+ * shows the smallest page size that fits all the list's (filtered) records, capped at the largest size offered. A
+ * size the user picks is kept per table (`tableId`, in localStorage) and is never overridden.
  *
- * Works from the view's own pagination config (`totalCount` it already has, so no extra request). The size is
- * applied in a layout effect, so the first rows painted are already at the right page size (no flicker).
+ * While the size is automatic the list itself reads its largest page (`useListPageSize`): that page holds exactly
+ * the rows any automatic size shows (all of them, or the first page of the largest size), so the size shown can
+ * follow the count without another request.
  *
  * Returns the config to render, whose `onRowsPerPageChange` records the user's choice.
  */
@@ -56,9 +68,8 @@ export function useAutoPageSize(
     const options = config?.pageSizeOptions ?? DEFAULT_PAGE_SIZE_OPTIONS;
     // A saved size the list no longer offers is ignored (back to automatic).
     const userSize = choice !== null && options.includes(choice) ? choice : null;
+    const largestSize = Math.max(...options);
     const total = config?.totalCount ?? 0;
-    // While the first load runs the count is not known yet: keep the current size until it is.
-    const autoSize = loading || total === 0 ? null : pickAutoPageSize(total, options);
 
     const rowsPerPage = config?.rowsPerPage;
     const onRowsPerPageChange = config?.onRowsPerPageChange;
@@ -72,10 +83,11 @@ export function useAutoPageSize(
             if (rowsPerPage !== userSize) onRowsPerPageChange(userSize);
             return;
         }
-        if (autoSize !== null && rowsPerPage !== autoSize) onRowsPerPageChange(autoSize);
+        // Automatic: a list that opened at another size (not through useListPageSize) moves to the largest page.
+        if (rowsPerPage !== largestSize) onRowsPerPageChange(largestSize);
         // onRowsPerPageChange is a fresh arrow each render in the views; it is only called, never tracked.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [userSize, autoSize, rowsPerPage]);
+    }, [userSize, largestSize, rowsPerPage]);
 
     const handleUserChange = useCallback(
         (size: number) => {
@@ -87,8 +99,10 @@ export function useAutoPageSize(
         [tableId, onRowsPerPageChange]
     );
 
+    // While the first load runs the count is not known yet: the selector shows the size being read until it is.
+    const shownSize = userSize === null && !loading ? pickAutoPageSize(total, options) : rowsPerPage;
     return useMemo(
-        () => (config ? { ...config, onRowsPerPageChange: handleUserChange } : null),
-        [config, handleUserChange]
+        () => (config && shownSize !== undefined ? { ...config, rowsPerPage: shownSize, onRowsPerPageChange: handleUserChange } : null),
+        [config, shownSize, handleUserChange]
     );
 }

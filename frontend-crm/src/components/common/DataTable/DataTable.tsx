@@ -34,6 +34,9 @@ const CELL_MAX_WIDTH = 320;
 /** Placeholder rows shown while `loading`. */
 const LOADING_ROWS = 8;
 
+/** Rows of a page drawn with its first paint: a screenful. The rest follow right after (`rowsToDraw`). */
+const FIRST_ROWS = 25;
+
 /**
  * How long a single click on a row waits before opening it, so a double-click (which selects and copies a
  * cell's value instead) can cancel it. Shorter than the OS double-click interval to keep rows feeling instant,
@@ -190,6 +193,15 @@ export function DataTable<T>({
 
     // Double-clicking a cell selects and copies its value (e.g. a GST number). Only a cell event: drag-to-pan is unaffected.
     const { onDoubleClick: copyCell, toast: copyToast } = useDoubleClickCopy();
+
+    // A page of 100 rows is thousands of elements: drawn in one go they froze the page for a quarter of a second or
+    // more on every list visit. So the rows that replace the loading skeleton (or the empty state) come in two
+    // steps: a screenful at once, the rest right after as a deferred render the browser can interrupt for a click, a
+    // key or a scroll. Rows already on screen are never taken away: once a list shows rows, every later page is
+    // drawn whole, so the page doesn't jump.
+    const hasRows = !loading && data.length > 0;
+    const allRowsDrawn = React.useDeferredValue(hasRows, false);
+    const rowsToDraw = allRowsDrawn || data.length <= FIRST_ROWS ? data : data.slice(0, FIRST_ROWS);
 
     // Action presence check (view is now triggered by clicking the row)
     const hasActions = Boolean(renderActions || onEditRow || getEditHref || onDeleteRow);
@@ -509,7 +521,7 @@ export function DataTable<T>({
                                 )}
                             </TableRow>
                         ))}
-                    {!loading && data.map((row: T, index: number) => {
+                    {!loading && rowsToDraw.map((row: T, index: number) => {
                         const rowId = keyExtractor(row, index);
                         const isSelected = isRowSelected(rowId);
                         const isActive = Boolean(activeRowId && activeRowId === rowId);

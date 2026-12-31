@@ -20,6 +20,7 @@ import CheckIcon from '@mui/icons-material/Check';
 import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../common/scorecard/useModuleScorecard';
 import { scorecardCountsFromSummary } from '../common/scorecard/scorecardItems';
 import { CommonMasterView } from '../common/CommonMasterView';
+import { useListPageSize } from '@/components/common/DataTable/useAutoPageSize';
 import { useTableFilter } from '../common/TableFilter';
 import { MasterHeaderActions, outlinedHeaderButtonSx, type MasterExportConfig } from '../common/MasterHeaderActions';
 import { DataImportModal } from '../common/import';
@@ -173,7 +174,7 @@ export function ActivitiesMasterView({ mine = false, type = '', status = '' }: A
     const search = useDebouncedValue(searchQuery.trim(), 300);
     const [selectedIds, setSelectedIds] = useState<string[]>([]);
     const [page, setPage] = useState(0);
-    const [rowsPerPage, setRowsPerPage] = useState(10);
+    const [rowsPerPage, setRowsPerPage] = useListPageSize('activities');
     const [sortField, setSortField] = useState<string>('startAt');
     const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
     const [drawerId, setDrawerId] = useState<string | null>(null);
