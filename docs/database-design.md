@@ -1,6 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270508090000_foreign_key_indexes` (Jira CRM-754: six plain indexes on foreign key columns that had none, §4.2 and
+> §4.4), as of 2026-12-31. Before it
 > `20270507090000_hand_over` (Jira CRM-747: the new `HandOver`, §4.65), as of 2026-12-28. Before it
 > `20270505090000_employee_location` (Jira CRM-728: the new `LocationPoint` and `LocationState`, §4.64, and
 > `Roles.pulseLocation`, §4.1c), as of 2026-12-28. Before it
@@ -491,6 +493,10 @@ Indexes: `organizationName`, `accountStatus`, `assignedTo`, `gstNumber`, `billin
 `organizationName WHERE isDeleted = 0`. Re-check `prisma migrate diff` after future migrations so Prisma doesn't try
 to drop it.
 
+**Parent (CRM-754):** index `(parentOrganizationId)`, the organizations below a parent (migration
+`20270508090000_foreign_key_indexes`, which also indexes `FormFieldDefinition.dropdownCategoryId` and
+`SharedField.dropdownCategoryId`).
+
 **Merged records (DAT-02, migration `20270123090000_duplicate_finder`):** `mergedIntoId` NVARCHAR(50) NULL (the
 surviving record's id; no FK, so a merge chain never blocks a delete), `mergedAt`, `mergedBy`; index `(mergedIntoId)`.
 Set only by a record merge (DAT-02 PR 2), on a row that is also `isDeleted = 1`. A merged row is not a deleted row in the
@@ -539,6 +545,10 @@ Rating bookkeeping ([lead-rating-rules.md](lead-rating-rules.md), migration `202
 Rating ages under a "Days since response" rule; the nightly job reads them. `nextFollowupDate` is now a locked,
 required field for leads (closed leads have none).
 **Merged records (DAT-02):** `mergedIntoId`, `mergedAt`, `mergedBy`; index `(mergedIntoId)`. As on `Organization` (§4.2).
+**Converted into (CRM-754):** `convertedOrganizationId`, `convertedContactId` and `convertedOpportunityId` each have an
+index (migration `20270508090000_foreign_key_indexes`): the Related panels of an organization, a contact and an
+opportunity list the leads converted into them, and an organization's Customers submodule (CRM-659) reads the
+organizations that a partner's leads became. Without the index that read could scan every lead for each organization.
 
 ### 4.5 `Opportunity` and `OpportunityLineItem`
 
