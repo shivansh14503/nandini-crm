@@ -451,7 +451,7 @@ export interface RelatedModuleSummary {
  * The record (its full row: an opportunity's or quotation's line items feed the Products tab, and list rows leave
  * them out, CRM-159) when it exists and the user may view it; 404 otherwise.
  */
-async function loadRecord(entityType: RelatedEntityType, id: string, user: AuthUser): Promise<Record<string, unknown>> {
+export async function loadRecord(entityType: RelatedEntityType, id: string, user: AuthUser): Promise<Record<string, unknown>> {
     const queries = ENTITY_QUERIES[entityType];
     if (!canDo(user, queries.permissionModule, 'view')) throw HttpError.notFound('Record not found');
     const [row] = await queries.fullRows({ ids: [id] }, user, 'view');

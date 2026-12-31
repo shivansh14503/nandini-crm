@@ -6564,6 +6564,11 @@ The Tally Serial No moved from the opportunity (Billing Details) to each opportu
 - **Products submodule** (CRM-394 / CRM-446 / CRM-447): called just "Products" everywhere. It lists the catalogue
   products the record's lines carry (an organization: the lines of its Closed Won opportunities), one row per product,
   with the Product Catalog's columns only: no quantity, amount or Tally Serial No columns.
+- **A product's opportunities** (CRM-764): on an organization, a press on a product of the Products submodule opens the
+  organization's opportunities for it (any stage) in the dashboard's own records drawer: `ProductOpportunitiesDrawer`
+  over the shared `RecordsDrawer` (`dashboards/records`, also what `RecordsPanel` shows) inside a `RecordsDesk`, so rows
+  open, call and plan as on the dashboard. A row is named by its opportunity number (when shown) and stage, with the
+  product's quantity. "View product" opens the product's drawer. Products tabs of other records open the product itself.
 - **Tally Serial Number on the detail view** (CRM-446 / CRM-570): the organization's and the opportunity's view page
   shows a read only "Tally Serial Number" card (`TallySerialNosSection`) listing every serial of the products linked to
   it, as plain chips (no hover tooltip): an organization's from `GET /api/lookups/tally-serials`, an opportunity's from
