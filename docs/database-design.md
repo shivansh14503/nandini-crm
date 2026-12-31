@@ -1,6 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270510090000_search_gram_compression` (Jira CRM-758: `SearchGram`'s two indexes are page-compressed, §4.60), as
+> of 2026-12-31. Before it
 > `20270509090000_email_owner_indexes` (Jira CRM-755: `EntityEmail`'s four owner indexes also hold `email`, §4.9), as of
 > 2026-12-31. Before it
 > `20270508090000_foreign_key_indexes` (Jira CRM-754: six plain indexes on foreign key columns that had none, §4.2 and
@@ -2596,6 +2598,24 @@ with the marker. Migration `20270319090000_search_grams` creates the table, func
 existing record (about 11 trigrams per lead name; 1.09 million rows for 100,000 leads). To rebuild it by hand, run the
 migration's last block (the `DELETE` and the `INSERT … CROSS APPLY dbo.searchGrams` statements).
 
+**Page-compressed** (CRM-758, migration `20270510090000_search_gram_compression`). The table is the largest in the
+database by far (about 70% of it on the audit's test data: 12.1 million rows for 160,000 records), and SQL Server
+Express holds at most 10 GB of data and keeps 1.4 GB of it in memory. Its rows repeat the table name and the record id
+for every piece, so both indexes are rebuilt `WITH (DATA_COMPRESSION = PAGE)`: 1,494 MB freshly rebuilt without
+compression (2.6 GB as it had grown) became 279 MB. New rows are compressed as they are written, and `TRUNCATE` /
+`DELETE` keep the setting. What it costs: rewriting one record's pieces takes about 1.4 ms longer (2.8 ms to 4.2 ms);
+search times stayed within the difference between two runs. Row compression (845 MB, no measurable cost) was the other
+choice. Rules that follow:
+
+- Prisma's schema can't express compression, so `prisma migrate diff` neither shows nor removes it. A migration that
+  **drops and creates** one of the two indexes (or the primary key) must create it `WITH (DATA_COMPRESSION = PAGE)`;
+  `search.index.test.ts` fails otherwise.
+- Every edition compresses from SQL Server 2016 SP1 on; on an older server the migration leaves the table as it is.
+- To check: `SELECT i.name, p.data_compression_desc FROM sys.indexes i JOIN sys.partitions p ON p.object_id = i.object_id
+  AND p.index_id = i.index_id WHERE i.object_id = OBJECT_ID('dbo.SearchGram')`.
+- Writes fragment the indexes again over time (60,000 record rewrites grew the compressed table from 279 to 325 MB).
+  `ALTER INDEX ALL ON dbo.SearchGram REBUILD` at a quiet hour takes that back and keeps the compression.
+
 
 ### 4.61 `PulseSpan`, `PulseDay`, `DailyGoal` (Pulse, epic CRM-685, CRM-686)
 
@@ -2765,6 +2785,7 @@ no filtered index), so a record is with one deputy at a time. No foreign keys: u
   "has this record an address containing the text" is one covered seek per record in every text search (§4.9).
   Text parameters of up to 4,000 characters reach SQL Server as `NVARCHAR(4000)` whatever their length, so a statement
   keeps one plan (CRM-757, [system design](system-design.md) §3.1 "Text parameters").
+  `20270510090000_search_gram_compression` (CRM-758) page-compresses `SearchGram`'s two indexes (§4.60).
 
 ## 6. Data lifecycle
 
