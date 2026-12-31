@@ -2763,8 +2763,8 @@ no filtered index), so a record is with one deputy at a time. No foreign keys: u
   `Organization (parentOrganizationId)` and `(dropdownCategoryId)` on `FormFieldDefinition` and `SharedField`.
   `20270509090000_email_owner_indexes` (CRM-755) replaces `EntityEmail`'s four owner indexes by `(owner id, email)`, so
   "has this record an address containing the text" is one covered seek per record in every text search (§4.9).
-  Text parameters reach SQL Server as `NVARCHAR(4000)` whatever their length, so a statement keeps one plan (CRM-757,
-  [system design](system-design.md) §3.1 "Text parameters").
+  Text parameters of up to 4,000 characters reach SQL Server as `NVARCHAR(4000)` whatever their length, so a statement
+  keeps one plan (CRM-757, [system design](system-design.md) §3.1 "Text parameters").
 
 ## 6. Data lifecycle
 
