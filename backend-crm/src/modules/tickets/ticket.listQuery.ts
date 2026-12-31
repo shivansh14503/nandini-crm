@@ -116,9 +116,6 @@ export function searchSql(search: string, parts: Pick<TicketParts, 'extra'>): Pr
 
 const NUMBER_TYPES = new Set(['number', 'amount', 'percentage']);
 
-/** Positions 1..50 of the ticket number (NVARCHAR(50)), as an inline table. */
-const NUMBER_POSITIONS = Prisma.raw(`(VALUES ${Array.from({ length: 50 }, (_, i) => `(${i + 1})`).join(', ')}) AS [pos]([n])`);
-
 /** Workflow order of a column over its system options (unknown values first, as the browser's `indexOf` = -1). */
 function workflowOrder(column: string, values: readonly string[]): Prisma.Sql {
     const whens = values.map((v, i) => Prisma.sql`WHEN ${Prisma.raw(`N'${v.replace(/'/g, "''")}'`)} THEN ${Prisma.raw(String(i))}`);
@@ -132,13 +129,10 @@ function workflowOrder(column: string, values: readonly string[]): Prisma.Sql {
  */
 export function sortExprFor(sortBy: string, parts: Pick<TicketParts, 'configs'>): Prisma.Sql | null {
     switch (sortBy) {
-        case 'ticketNumber': {
-            // Every digit of the number, in order (a Document Series number may have several groups), as a number.
-            // (The characters come from a derived table: an aggregate may not mix an outer reference with other columns.)
-            const chars = Prisma.sql`(SELECT [pos].[n], SUBSTRING(${col(T, 'ticketNumber')}, [pos].[n], 1) AS [ch] FROM ${NUMBER_POSITIONS}) AS [c]`;
-            const digits = Prisma.sql`(SELECT STRING_AGG([c].[ch], '') WITHIN GROUP (ORDER BY [c].[n]) FROM ${chars} WHERE [c].[ch] LIKE '[0-9]')`;
-            return Prisma.sql`ISNULL(TRY_CAST(${digits} AS DECIMAL(38, 0)), 0)`;
-        }
+        case 'ticketNumber':
+            // Every digit of the number, in order (a Document Series number may have several groups), as a number:
+            // the database keeps that value in its own indexed column (the `Ticket_ticketNumberSort` trigger, CRM-761).
+            return col(T, 'ticketNumberSort');
         case 'ticketPriority':
             return workflowOrder('ticketPriority', TICKET_PRIORITIES);
         case 'ticketStatus':
@@ -180,7 +174,8 @@ export const ticketListQueries = createListQueries<TicketDto, TicketExtra>({
     accessSql: (user, action) => ticketScopeSql(user, T, action),
     buckets: [],
     defaultGroupBy: 'ticketStatus',
-    defaultSort: 'ticketNumber',
+    // With no sort key (or an unknown one) the list goes by ticket number as well: its stored sort value.
+    defaultSort: 'ticketNumberSort',
     sortExprFor,
     searchSql: (search, parts) => searchSql(search, parts),
     loadExtra: async () => ({ showNumber: (await shownNumberModules()).has('ticket') }),

@@ -42,7 +42,8 @@ describe('ticket list sort', () => {
     });
 
     it('sorts the number by its digits and the assignee by full name; plain fields use the default rules', () => {
-        assert.match(sortExprFor('ticketNumber', { configs })?.sql ?? '', /STRING_AGG/);
+        // The stored number, as it is: wrapped in anything, the index that holds the list's order couldn't serve it.
+        assert.equal(sortExprFor('ticketNumber', { configs })?.sql, '[t].[ticketNumberSort]');
         assert.match(sortExprFor('assignedTo', { configs })?.sql ?? '', /\[u\]\.\[fullName\]/);
         assert.equal(sortExprFor('organizationName', { configs }), null);
     });

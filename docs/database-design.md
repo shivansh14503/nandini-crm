@@ -1,6 +1,8 @@
 # Nandini CRM — Database Design
 
 > **Status:** living document, generated from `backend-crm/prisma/schema.prisma` and `prisma/migrations/`. Newest:
+> `20270511090000_ticket_number_sort` (Jira CRM-761: `Ticket.ticketNumberSort`, the ticket number's sort value, kept by
+> a trigger and indexed, §4.7), as of 2026-12-31. Before it
 > `20270510090000_search_gram_compression` (Jira CRM-758: `SearchGram`'s two indexes are page-compressed, §4.60), as
 > of 2026-12-31. Before it
 > `20270509090000_email_owner_indexes` (Jira CRM-755: `EntityEmail`'s four owner indexes also hold `email`, §4.9), as of
@@ -785,8 +787,8 @@ Indexes: `opportunityId`, `organizationId`, `contactId`, `quoteStage`, `assigned
 
 ### 4.7 `Ticket` (support)
 
-`ticketNumber` (UNIQUE), `amcFlag`, `cloudFlag`, `ticketSubject`, `organizationName`/`Id`, `contact` +
-`contactId`, `contactNumber`, `contactEmail`, `ticketPriority`, `source`, `supportType`, `supportMode`,
+`ticketNumber` (UNIQUE), `ticketNumberSort`, `amcFlag`, `cloudFlag`, `ticketSubject`, `organizationName`/`Id`,
+`contact` + `contactId`, `contactNumber`, `contactEmail`, `ticketPriority`, `source`, `supportType`, `supportMode`,
 `natureOfCall` (name from `NatureOfCall`), `ticketStatus` (default `New`), `dueDate` (DATETIME), `problemReported`,
 `problemObserved`, `resolution`, `reasonForEscalatedCalls`, `rca`, `addDescription`, `accountAddress`, `leftJob`,
 `assignedTo`, `teamId`, `customDataJson`, audit/soft-delete.
@@ -795,8 +797,19 @@ Indexes: `opportunityId`, `organizationId`, `contactId`, `quoteStage`, `assigned
 helpdesk team the ticket is with. `assignedTo` stays NOT NULL and is `''` while the ticket waits in its team's queue
 with nobody on it (allowed only with a team). Deleting the group clears `teamId` in code first.
 
+`ticketNumberSort` (DECIMAL(38, 0) NOT NULL, default 0; CRM-761, migration `20270511090000_ticket_number_sort`) is
+what a sort by ticket number sorts by: every digit of `ticketNumber`, in order, read as one number (`TKT-0042` = 42,
+`2026-27/0042` = 2026270042; 0 with no digit or more than 38), so `TKT-10000` follows `TKT-9999` whatever the
+Document Series pattern puts around the digits. **Never written by the app**: the `AFTER INSERT, UPDATE` trigger
+`Ticket_ticketNumberSort` sets it through the scalar function `dbo.digitsAsNumber(text)` whenever the number is written
+(an update that doesn't write the number ends at the trigger's first line), so a ticket added by a script is right
+too. The migration fills it for existing tickets. Until then the Tickets list (which opens sorted by number, newest
+first) worked the value out for every ticket on every request: 0.7 to 0.8 s a page at 30,000 tickets, now 0.03 s.
+
 Indexes: `ticketStatus`, `ticketPriority`, `assignedTo`, `dueDate`, `organizationId`, `contactId`,
-`(teamId, assignedTo)`, scoped composites (`(isDeleted, assignedTo | createdBy, createdAt)`, §5).
+`(teamId, assignedTo)`, `(isDeleted, ticketNumberSort DESC)` (the list's own order: its first page is read off the
+index in order, the id that breaks ties being part of every index), scoped composites
+(`(isDeleted, assignedTo | createdBy, createdAt)`, §5).
 
 **`OrganizationTallySerial`** (CRM-392, `opportunities/opportunity.tallySerials.ts`): an organization's Tally serials,
 stored from the line items of its Closed Won opportunities. `organizationId` → `Organization`, `serialNo`
@@ -2786,6 +2799,8 @@ no filtered index), so a record is with one deputy at a time. No foreign keys: u
   Text parameters of up to 4,000 characters reach SQL Server as `NVARCHAR(4000)` whatever their length, so a statement
   keeps one plan (CRM-757, [system design](system-design.md) §3.1 "Text parameters").
   `20270510090000_search_gram_compression` (CRM-758) page-compresses `SearchGram`'s two indexes (§4.60).
+  `20270511090000_ticket_number_sort` (CRM-761) stores the ticket number's sort value in `Ticket.ticketNumberSort`
+  with `(isDeleted, ticketNumberSort DESC)`, so the Tickets list no longer works it out per row (§4.7).
 
 ## 6. Data lifecycle
 

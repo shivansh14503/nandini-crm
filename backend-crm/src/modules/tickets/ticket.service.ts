@@ -199,10 +199,12 @@ export const ticketService = {
             }
         }
         const where: Prisma.TicketWhereInput = { AND: and };
+        // The number sorts by its digits as a number, as in the Tickets list (TKT-10000 after TKT-9999).
+        const orderBy: Prisma.TicketOrderByWithRelationInput = page.sortBy === 'ticketNumber' ? { ticketNumberSort: page.sortOrder } : page.orderBy;
 
         const [total, rows] = await Promise.all([
             prisma.ticket.count({ where }),
-            prisma.ticket.findMany({ where, orderBy: [page.orderBy, { id: 'asc' }], skip: page.skip, take: page.take, include: TICKET_READ_INCLUDE }),
+            prisma.ticket.findMany({ where, orderBy: [orderBy, { id: 'asc' }], skip: page.skip, take: page.take, include: TICKET_READ_INCLUDE }),
         ]);
         return { data: rows.map(toTicketDto), total, page: page.page, limit: page.limit };
     },
