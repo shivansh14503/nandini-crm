@@ -3,6 +3,7 @@ import { ENV } from '../../config/env.js';
 import { auditService, diffRecords } from '../../services/audit.service.js';
 import { cacheService } from '../../services/cache.service.js';
 import { chunkCounters, importMemo, type ChunkCounter } from '../../services/importScope.js';
+import { requestMemo } from '../../services/requestMemo.js';
 import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { runInTransaction } from '../shared/transactions.js';
@@ -528,11 +529,13 @@ export async function financialYearLabel(date: Date, db: Db = prisma): Promise<s
  * (original numbering), but those stay in the backend and are never displayed.
  */
 export async function shownNumberModules(db: Db = prisma): Promise<Set<SeriesModule>> {
-    // Read once per import (duplicate messages of many rows), every time elsewhere.
-    return importMemo('documentSeries:shown', async () => {
+    const load = async () => {
         const rows = await db.documentSeries.findMany({ select: { module: true } });
         return shownModulesOf(rows.map((row) => row.module));
-    });
+    };
+    // Read once per import (duplicate messages of many rows) and once per GET (the lists of a Related panel, a
+    // search's modules); every time elsewhere, and always inside a transaction.
+    return importMemo('documentSeries:shown', () => (db === prisma ? requestMemo('documentSeries:shown', load) : load()));
 }
 
 export const documentSeriesService = {

@@ -4,6 +4,7 @@ import { approvalStatusSql } from '../../approvals/approval.status.js';
 import { prisma } from '../../../config/prisma.js';
 import { ENV } from '../../../config/env.js';
 import { Prisma } from '../../../generated/prisma/client.js';
+import { requestMemo } from '../../../services/requestMemo.js';
 import type { AuthUser } from '../../../types/user.types.js';
 import { MAX_PAGE_SIZE, MAX_SEARCH_LENGTH } from '../../../utils/pagination.js';
 import { businessNow } from '../../../validators/notInPast.js';
@@ -105,9 +106,8 @@ export interface ListQueryContext extends CriteriaContext {
     countryNames: Map<string, string>;
 }
 
-/** Today / now on the business clock, plus the user and country spellings options filters expand to. */
-export async function loadListQueryContext(): Promise<ListQueryContext> {
-    const now = businessNow();
+/** The user and country spellings of the context, read from their two tables. */
+async function loadSpellings(): Promise<Pick<ListQueryContext, 'userAliases' | 'countryNames'>> {
     const [users, countries] = await Promise.all([
         prisma.user.findMany({ select: { username: true, fullName: true } }),
         prisma.country.findMany({ select: { iso2Code: true, countryName: true } }),
@@ -117,13 +117,17 @@ export async function loadListQueryContext(): Promise<ListQueryContext> {
         const names = [u.fullName, u.fullName ? `${u.fullName} (You)` : ''].filter(Boolean);
         userAliases.set(u.username.toLowerCase(), names);
     }
-    return {
-        today: now.slice(0, 10),
-        nowTime: now.slice(11, 16),
-        timeZone: ENV.BUSINESS_TIMEZONE,
-        userAliases,
-        countryNames: new Map(countries.map((c) => [c.iso2Code.toUpperCase(), c.countryName])),
-    };
+    return { userAliases, countryNames: new Map(countries.map((c) => [c.iso2Code.toUpperCase(), c.countryName])) };
+}
+
+/**
+ * Today / now on the business clock, plus the user and country spellings options filters expand to. A GET that
+ * builds several lists (a record's Related panel) reads the spellings once (`requestMemo`).
+ */
+export async function loadListQueryContext(): Promise<ListQueryContext> {
+    const now = businessNow();
+    const spellings = await requestMemo('listQuery:spellings', loadSpellings);
+    return { today: now.slice(0, 10), nowTime: now.slice(11, 16), timeZone: ENV.BUSINESS_TIMEZONE, ...spellings };
 }
 
 // ── Form fields as SQL fields ────────────────────────────────────────────────
