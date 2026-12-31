@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import { prisma } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -185,6 +185,47 @@ describe('search index migrations', () => {
             for (const column of columns) {
                 const size = new RegExp(`\\n\\s+${column}\\s+String\\??[^\\n]*@db\\.NVarChar\\((\\d+)\\)`).exec(model)?.[1];
                 assert.ok(size && Number(size) <= 400, `${table}.${column} must be NVARCHAR(400) or shorter to be indexed whole`);
+            }
+        }
+    });
+});
+
+describe('search index compression (CRM-758)', () => {
+    const COMPRESSION = '20270510090000_search_gram_compression';
+    const MIGRATIONS_DIR = new URL('../../../prisma/migrations/', import.meta.url);
+    /** Every migration from the compression one on, with the statements that build or rebuild an index of the table. */
+    const since = readdirSync(MIGRATIONS_DIR, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && entry.name >= COMPRESSION)
+        .map((entry) => ({
+            name: entry.name,
+            builds:
+                readFileSync(new URL(`${entry.name}/migration.sql`, MIGRATIONS_DIR), 'utf8').match(
+                    /(?:CREATE\s+(?:UNIQUE\s+)?(?:(?:NON)?CLUSTERED\s+)?INDEX\s+\[\w+\]\s+ON\s+\[dbo\]\.\[SearchGram\]|ALTER\s+INDEX\s+\[\w+\]\s+ON\s+\[dbo\]\.\[SearchGram\]\s+REBUILD|CONSTRAINT\s+\[SearchGram_pkey\]\s+PRIMARY\s+KEY)[^;]*;/g,
+                ) ?? [],
+        }));
+
+    it('page-compresses every index of the table', () => {
+        const model = /\nmodel SearchGram \{([\s\S]*?)\n\}/.exec(SCHEMA)?.[1] ?? '';
+        const indexes = [
+            'SearchGram_pkey',
+            ...[...model.matchAll(/@@index\(\[([^\]]+)\]\)/g)].map((match) => `SearchGram_${match[1].split(',').map((column) => column.trim()).join('_')}_idx`),
+        ];
+        assert.ok(indexes.length >= 2, 'the primary key and the (entity, gram) index');
+        const builds = since.flatMap((migration) => migration.builds);
+        for (const index of indexes) {
+            assert.ok(
+                builds.some((statement) => statement.includes(`[${index}]`) && /DATA_COMPRESSION\s*=\s*PAGE/.test(statement)),
+                `${index} is not page-compressed by any migration`,
+            );
+        }
+    });
+
+    it('stays compressed: a later migration that builds an index of the table says DATA_COMPRESSION = PAGE', () => {
+        for (const { name, builds } of since) {
+            for (const statement of builds) {
+                // A rebuild that names no compression keeps the one the index has.
+                if (/^ALTER\s+INDEX/.test(statement) && !/DATA_COMPRESSION/.test(statement)) continue;
+                assert.match(statement, /DATA_COMPRESSION\s*=\s*PAGE/, `${name}: ${statement.slice(0, 90)}`);
             }
         }
     });
