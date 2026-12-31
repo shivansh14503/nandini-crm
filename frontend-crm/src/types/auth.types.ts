@@ -86,9 +86,3 @@ export interface AcceptSetPasswordLinkPayload {
     token: string;
     newPassword: string;
 }
-
-export interface AuthState {
-    user: User | null;
-    loading: boolean;
-    isAuthenticated: boolean;
-}

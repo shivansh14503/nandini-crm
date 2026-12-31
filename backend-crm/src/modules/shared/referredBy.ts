@@ -86,6 +86,3 @@ export async function resolveReferredBy(
     if ('error' in decided) throw HttpError.badRequest(decided.error, [{ message: decided.error, path: [path] }]);
     return decided;
 }
-
-/** The fields whose change re-resolves Referred By on an edit. */
-export const REFERRED_BY_KEYS = ['referredBy', 'referredById'] as const;

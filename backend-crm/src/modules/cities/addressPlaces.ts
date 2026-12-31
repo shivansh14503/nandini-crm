@@ -105,11 +105,6 @@ function places(): Promise<PlaceIndex> {
     return index;
 }
 
-/** Forgets the loaded countries / subdivisions (tests, or after the seed changed them in this process). */
-export function resetPlaceIndex(): void {
-    index = null;
-}
-
 /** ISO2 code for an ISO2 / ISO3 code or a country name ('India' → 'IN', 'usa' → 'US'); null when unrecognised. */
 export async function resolveCountry(input?: string | null): Promise<PlaceCountry | null> {
     const raw = (input ?? '').trim();

@@ -31,7 +31,6 @@ export const VIDEO_PROVIDER_LABELS: Readonly<Record<VideoProvider, string>> = {
 
 /** `Activity.conferenceState`. */
 export const CONFERENCE_STATES = ['requested', 'ready', 'failed'] as const;
-export type ConferenceState = (typeof CONFERENCE_STATES)[number];
 
 /** Followup Type option meta that offers the Video meeting field for the type (missing = not offered). */
 export const VIDEO_MEETING_META_KEY = 'videoMeeting';

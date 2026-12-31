@@ -110,10 +110,7 @@ import { hasCategory, LINE_ITEM_CATEGORY_FIELD, lineProductIdsOf, orphanedCatego
  *   category too (CRM-173 / CRM-177, see ./lineItemCategories). Quotations follow theirs the same way (CRM-253).
  */
 
-export type CrmLineItem = LineItem;
 export type CrmLineItemsValues = LineItemsValues;
-// Backward compatibility alias
-export type CrmLineItemsData = CrmLineItemsValues;
 
 /** Messages of one line's fields (index-aligned with the lines). */
 export type LineItemErrors = (Partial<Record<keyof LineItem, string>> | undefined)[];
@@ -180,8 +177,6 @@ export interface CrmLineItemsSectionProps {
 
 /** Whose address decides the GST split in a form: quotations their own, opportunities their organization's. */
 export type GstCustomerSource = 'record' | 'organization';
-
-export { parseTaxRate } from '@/lib/line-items';
 
 export const DEFAULT_LINE_ITEMS_VALUES: CrmLineItemsValues = {
     lineItems: [],
@@ -1732,12 +1727,6 @@ function RhfLineItemsConnected({
     );
 }
 
-export function RhfLineItemsSection({ withCurrency = false }: { withCurrency?: boolean } = {}) {
-    const rhfContext = useFormContext<CrmLineItemsValues>();
-    if (!rhfContext) return null;
-    return <RhfLineItemsConnected withCurrency={withCurrency} />;
-}
-
 // ══════════════════════════════════════════════════════════════════════
 // SAFE HYBRID WRAPPER: CrmLineItemsSection
 // ══════════════════════════════════════════════════════════════════════
@@ -1779,5 +1768,3 @@ export function CrmLineItemsSection(props: CrmLineItemsSectionProps = {}) {
     // 4. Fallback safe editor if neither context nor props are supplied
     return <CrmLineItemsEditor value={DEFAULT_LINE_ITEMS_VALUES} onChange={() => {}} error={props.error} withCurrency={withCurrency} />;
 }
-
-export default CrmLineItemsSection;

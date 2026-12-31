@@ -24,7 +24,6 @@ export type UserEmailIssue = (typeof USER_EMAIL_ISSUES)[number];
 
 /** `?issue=` filters of the People list (`calendar_problem` = calendar sync in error). */
 export const PEOPLE_ISSUE_FILTERS = ['any', 'missing', 'duplicate', 'not_company', 'calendar_problem'] as const;
-export type PeopleIssueFilter = (typeof PEOPLE_ISSUE_FILTERS)[number];
 
 /** A calendar sync row: pending (enrolled, not checked yet) | ok | error (one person's problem) | stopped. */
 export const CONNECTION_STATUSES = ['pending', 'ok', 'error', 'stopped'] as const;
@@ -312,7 +311,6 @@ export const CONNECTOR_CATEGORY_LABELS: Readonly<Record<ConnectorCategory, strin
 };
 
 export const HUB_CONNECTORS = ['quickemailverification', 'indiamart'] as const;
-export type HubConnectorKey = (typeof HUB_CONNECTORS)[number];
 
 export type ConnectorAvailability = 'live' | 'coming_soon' | 'planned';
 export type ConnectorHealth = 'ok' | 'warning' | 'error' | 'off' | 'not_configured' | 'unavailable';

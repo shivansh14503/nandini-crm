@@ -7,14 +7,6 @@ import HighlightOffOutlinedIcon from '@mui/icons-material/HighlightOffOutlined';
 import type { StatusSummaryItem } from '../../common/StatusSummaryCards';
 import { getLeadStatusBucket, type LeadStatusBucket } from './types';
 
-/**
- * The Leads list's built-in cards (until an admin saves a scorecard): All, New, In Process, Converted and Lost,
- * each counting the leads whose status falls in that bucket. Also drawn by the List Scorecards preview.
- */
-export function leadStatusSummaryItems(leads: readonly { status?: string | null }[], allLabel = 'All Leads'): StatusSummaryItem<LeadStatusBucket>[] {
-    return leadStatusSummaryItemsFromCounts(leads.map((lead) => ({ value: lead.status ?? '', count: 1 })), allLabel);
-}
-
 /** The same cards from per-status counts (the Leads list's server summary, grouped by status). */
 export function leadStatusSummaryItemsFromCounts(
     statusCounts: readonly { value: string; count: number }[],

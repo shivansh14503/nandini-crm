@@ -60,11 +60,6 @@ const ruleSchema = z
 /** The stored shape (the fields it names are checked by `assertValidFieldRules`). */
 export const fieldRulesSchema: z.ZodType<FieldRule[]> = z.array(ruleSchema).max(MAX_FIELD_RULES) as z.ZodType<FieldRule[]>;
 
-/** A form's rules from the configuration (none when the setting was never saved). */
-export function moduleFieldRules(configs: Pick<FormConfigsPayload, 'moduleSettings'>, module: CrmModuleKey): FieldRule[] {
-    return storedFieldRules(configs.moduleSettings[module]?.[FIELD_RULES_SETTING_KEY]);
-}
-
 /**
  * 400 VALIDATION_ERROR listing every problem of the rules for the module's current fields, each with its path under
  * `value` (e.g. `['value', '0', 'actions', '1']`), so the Field Rules tab can mark the rule.

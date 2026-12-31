@@ -42,14 +42,6 @@ export const lookupQuerySchema = z.object({
     limit: z.coerce.number().int().min(1).max(200).catch(50).default(50),
 });
 
-/** Live GST Number / PAN duplicate check for the forms (see `findTaxIdHolders`). */
-export const taxIdHoldersQuerySchema = z.object({
-    owner: z.enum(['organization', 'lead']),
-    gstNumber: z.string().trim().max(15).optional(),
-    panNumber: z.string().trim().max(10).optional(),
-    excludeId: z.string().trim().max(64).optional(),
-});
-
 const withSearch =<T>(search: string | undefined, or: T[]) => (search ? { OR: or } : {});
 
 // ── Users (CrmUser) ──────────────────────────────────────────────────────────
@@ -262,10 +254,6 @@ export const opportunitiesLookupQuerySchema = lookupQuerySchema.extend({
 const scopeOf = (user: AuthUser, module: PermissionModule) => buildAccessScopeWhere(user, 'assignedTo', module, 'view');
 /** Whether the user sees every record of `module` (and so may share the cached unfiltered list). */
 const seesAll = (user: AuthUser, module: PermissionModule) => accessLevel(user, module, 'view') === 'all';
-export const addressMasterQuerySchema = z.object({
-    country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, { message: 'country must be an ISO 3166-1 alpha-2 code.' }).optional(),
-});
-
 export const citiesQuerySchema = z.object({
     country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, { message: 'country must be an ISO 3166-1 alpha-2 code.' }),
     /** ISO 3166-2 code ('IN-DL'); narrows to that state's cities. */
@@ -566,34 +554,6 @@ export const lookupService = {
                 orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
             }),
         );
-    },
-
-    /** ISO 3166 countries and subdivisions (`CountryMasterItem` / `StateRegionMasterItem`); `?country=IN` narrows subdivisions. */
-    async addressMaster(query: unknown) {
-        const { country } = addressMasterQuerySchema.parse(query ?? {});
-        const key = country ? `${CACHE_KEYS.addressMaster}:${country}` : CACHE_KEYS.addressMaster;
-        // Plain getOrSet: ISO countries and subdivisions are seeded reference data the CRM never writes (only cities
-        // are edited, under their own keys), so only the TTL expires these.
-        return cacheService.getOrSet(key, ADDRESS_MASTER_TTL_SECONDS, async () => {
-            const [countries, subdivisions] = await Promise.all([
-                prisma.country.findMany({ orderBy: { countryName: 'asc' } }),
-                prisma.subdivision.findMany({
-                    where: country ? { countryIso2: country } : {},
-                    include: { country: { select: { countryName: true } } },
-                    orderBy: [{ countryIso2: 'asc' }, { subdivisionName: 'asc' }],
-                }),
-            ]);
-            return {
-                countries: countries.map((c) => ({ countryName: c.countryName, iso2Code: c.iso2Code, iso3Code: c.iso3Code, numericCode: c.numericCode })),
-                subdivisions: subdivisions.map((s) => ({
-                    countryName: s.country.countryName,
-                    countryIso2: s.countryIso2,
-                    subdivisionCode: s.subdivisionCode,
-                    subdivisionName: s.subdivisionName,
-                    subdivisionType: s.subdivisionType,
-                })),
-            };
-        });
     },
 
     /**

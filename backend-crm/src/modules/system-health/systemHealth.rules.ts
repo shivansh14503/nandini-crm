@@ -287,7 +287,6 @@ export type RestoreDrillStepKey = (typeof RESTORE_DRILL_STEPS)[number]['key'];
 export const RESTORE_DRILL_STEP_KEYS = RESTORE_DRILL_STEPS.map((s) => s.key) as [RestoreDrillStepKey, ...RestoreDrillStepKey[]];
 
 export const RESTORE_DRILL_RESULTS = ['passed', 'failed'] as const;
-export type RestoreDrillResult = (typeof RESTORE_DRILL_RESULTS)[number];
 
 /** A drill is due again 90 days after the last one. */
 export const DRILL_OVERDUE_DAYS = 90;

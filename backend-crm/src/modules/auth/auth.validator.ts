@@ -37,7 +37,3 @@ export const forgotPasswordSchema = z.strictObject({
     identifier: z.string({ error: 'Enter your username.' }).trim().min(1, 'Enter your username.').max(120, 'That is too long.'),
 });
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
-
-export function validateLoginInput(input: unknown): LoginInput {
-    return loginSchema.parse(input);
-}

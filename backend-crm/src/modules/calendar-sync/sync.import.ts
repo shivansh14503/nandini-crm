@@ -530,7 +530,7 @@ export class MeetingImporter {
             } else {
                 baseJson = selfBaseJson(event.selfResponse ?? 'needsAction');
             }
-            const link = await tx.activityExternalLink.create({
+            await tx.activityExternalLink.create({
                 data: {
                     activityId: written.after.id,
                     connectionId: this.connection.id,

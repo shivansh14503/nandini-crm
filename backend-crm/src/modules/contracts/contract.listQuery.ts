@@ -19,7 +19,7 @@ const CT = 'ct';
 
 /** "Expired": a system Contract Status option (an admin can't remove it); Expiring in 30 Days leaves it out. */
 export const EXPIRED_STATUS = 'Expired';
-/** "Expiring in 30 Days": End Date from today up to this many days ahead (EXPIRING_SOON_DAYS in the frontend). */
+/** "Expiring in 30 Days": End Date from today up to this many days ahead. */
 export const EXPIRING_SOON_DAYS = 30;
 
 export const CONTRACT_SHAPE: ModuleTableShape = {
@@ -48,8 +48,7 @@ function pillSql(pill: string, user: AuthUser, parts: ContractParts): Prisma.Sql
             // One Contract Manager per contract: an exact match (the list compared `assignedTo === username`).
             return Prisma.sql`${col(CT, 'assignedTo')} = ${user.username}`;
         case 'expiring_soon': {
-            // As `isContractExpiringSoon`: an End Date from today to 30 days ahead, Expired left out (case-sensitive,
-            // as the browser compared it).
+            // An End Date from today to 30 days ahead, Expired left out (case-sensitive).
             const today = Prisma.sql`CAST(${parts.ctx.today} AS DATE)`;
             const end = col(CT, 'endDate');
             return Prisma.sql`(${end} IS NOT NULL AND ${col(CT, 'status')} COLLATE Latin1_General_CS_AS <> ${EXPIRED_STATUS} AND ${end} >= ${today} AND ${end} <= DATEADD(DAY, ${EXPIRING_SOON_DAYS}, ${today}))`;

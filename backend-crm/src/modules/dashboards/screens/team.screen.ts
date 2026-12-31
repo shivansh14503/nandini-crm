@@ -20,7 +20,7 @@ import { presentRows, withState } from './screen.rows.js';
 import { findRows, type RecordSet } from './screen.sets.js';
 import { partedSql, type Split } from './screen.tally.js';
 import { standingOf, type TicketTimes } from './screen.tickets.js';
-import type { CountAmountDto, DaysDto, FigureDto, GoalDto, GoalKey, PersonDto, TeamCellDto, TeamFlag, TeamRowDto, TeamScreenDto } from './screen.types.js';
+import type { CountAmountDto, FigureDto, GoalDto, GoalKey, PersonDto, TeamCellDto, TeamFlag, TeamRowDto, TeamScreenDto } from './screen.types.js';
 
 /**
  * The Team screen: who is ahead, and who needs help. One row per person with what they brought in over the period (deals

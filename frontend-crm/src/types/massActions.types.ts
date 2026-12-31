@@ -17,8 +17,6 @@ export const LEAVER_RUN_MODULE = 'leaver' as const;
 /** The module a run changed: a CRM form module, or `'leaver'` for a leaver transfer across modules. */
 export type MassRunModule = MassActionModule | typeof LEAVER_RUN_MODULE;
 
-export const isLeaverRun = (run: Pick<MassActionDto, 'module'>): boolean => run.module === LEAVER_RUN_MODULE;
-
 /** transfer = change owner (Assigned To), update = set a field, delete = soft delete. */
 export type MassActionKind = 'transfer' | 'update' | 'delete';
 /** What a run does: an action above, or `undo` (CRM-469: puts back what another run changed). */

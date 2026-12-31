@@ -2,12 +2,9 @@
 
 import React, { useMemo, useState } from 'react';
 import {
-    Alert,
-    Autocomplete,
     Box,
     Button,
     FormControlLabel,
-    Skeleton,
     Switch,
     Table,
     TableBody,
@@ -22,18 +19,15 @@ import {
 } from '@mui/material';
 import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded';
-import { EmptyState, PillTabs, errorMessage, inputSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
+import { EmptyState, PillTabs, inputSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
+import { HistoryFooter, HistoryLoading, HistoryUserFilter, historyTabsSx, useHistoryUsers } from '@/components/settings/HistoryPage';
 import { actionButtonSx, cellSx, formatWhen, headCellSx } from '@/components/settings/import-history/importHistoryUi';
 import { useExportHistory } from '@/hooks/queries/useExportHistory';
-import { useMasterData } from '@/hooks/queries/useMasterData';
 import type { ExportHistoryItem } from '@/services/exportHistory.service';
 import { CRM_MODULE_KEYS, moduleNavLabel } from '@/types/formConfig.types';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
-
-interface UserOption {
-    username: string;
-    name: string;
-}
 
 /** The lists that export (every CRM module, plus Documents), in navbar order. */
 const MODULE_TABS: { key: string; label: string }[] = [
@@ -88,20 +82,14 @@ export function ExportHistoryView() {
     useDisplayFormats();
     const theme = useTheme();
     const compact = useMediaQuery(theme.breakpoints.down('md'));
-    const { users } = useMasterData();
+    const { users, names } = useHistoryUsers();
     const [module, setModule] = useState('all');
     const [user, setUser] = useState<string | null>(null);
     const [from, setFrom] = useState('');
     const [to, setTo] = useState('');
     const [cutOnly, setCutOnly] = useState(false);
 
-    const userOptions = useMemo<UserOption[]>(
-        () => [...users].map((u) => ({ username: u.username, name: u.name || u.username })).sort((a, b) => a.name.localeCompare(b.name)),
-        [users]
-    );
-    const names = useMemo(() => new Map(userOptions.map((u) => [u.username.toLowerCase(), u.name])), [userOptions]);
     const nameOf = (username: string) => names.get(username.toLowerCase()) ?? username;
-    const selectedUser = user ? (userOptions.find((u) => u.username === user) ?? { username: user, name: user }) : null;
     const badRange = Boolean(from && to && from > to);
 
     const query = useExportHistory({ module: module === 'all' ? null : module, user, from: from || null, to: badRange ? null : to || null, truncated: cutOnly });
@@ -118,60 +106,21 @@ export function ExportHistoryView() {
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, pb: 2 }}>
-            <Box sx={{ ...surfaceSx, p: { xs: 2, md: 2.5 }, display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
-                <Box
-                    sx={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: '10px',
-                        flexShrink: 0,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        backgroundColor: 'var(--mui-palette-primary-soft)',
-                        border: '1px solid var(--mui-palette-primary-softBorder)',
-                        color: 'var(--crm-text-blue-600)',
-                    }}
-                >
-                    <FileDownloadOutlinedIcon />
-                </Box>
-                <Box sx={{ minWidth: 0 }}>
-                    <Typography component="h1" sx={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--crm-slate-900)' }}>
-                        Export History
-                    </Typography>
-                    <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25, lineHeight: 1.55 }}>
-                        Every export from a list: who exported how many rows of which module, and when. Who may export is each role’s Export permission, and
-                        how many rows one export may hold is its export limit, both in Admin › Roles.
-                    </Typography>
-                </Box>
-            </Box>
+            <AdminPageHeader
+                icon={<FileDownloadOutlinedIcon />}
+                title="Export History"
+                description="Every export from a list: who exported how many rows of which module, and when. Who may export is each role’s Export permission, and how many rows one export may hold is its export limit, both in Admin › Roles."
+            />
 
             <PillTabs
                 items={MODULE_TABS}
                 value={module}
                 onChange={setModule}
-                sx={{ p: 0.5, borderRadius: '10px', backgroundColor: 'var(--mui-palette-background-subtle)', border: '1px solid var(--mui-palette-border-main)' }}
+                sx={historyTabsSx}
             />
 
             <Box sx={{ display: 'flex', gap: 1.25, flexWrap: 'wrap', alignItems: 'center' }}>
-                <Autocomplete
-                    size="small"
-                    options={userOptions}
-                    value={selectedUser}
-                    onChange={(_, option) => setUser(option?.username ?? null)}
-                    getOptionLabel={(o) => o.name}
-                    isOptionEqualToValue={(a, b) => a.username === b.username}
-                    renderOption={({ key, ...props }, o) => (
-                        <Box component="li" key={key} {...props}>
-                            <Box sx={{ minWidth: 0 }}>
-                                <Typography sx={{ fontSize: '0.84rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>{o.name}</Typography>
-                                <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>{o.username}</Typography>
-                            </Box>
-                        </Box>
-                    )}
-                    renderInput={(p) => <TextField {...p} label="Exported by" placeholder="Anyone" />}
-                    sx={{ ...inputSx, width: { xs: '100%', sm: 240 }, minWidth: 0 }}
-                />
+                <HistoryUserFilter label="Exported by" users={users} value={user} onChange={setUser} />
                 <TextField
                     type="date"
                     size="small"
@@ -205,23 +154,9 @@ export function ExportHistoryView() {
             {badRange && <Typography sx={{ fontSize: '0.76rem', color: 'var(--mui-palette-error-main)', mt: -1 }}>The end date is before the start date.</Typography>}
 
             {query.isError && items.length === 0 ? (
-                <Alert
-                    severity="error"
-                    sx={{ borderRadius: '10px', alignItems: 'center' }}
-                    action={
-                        <Button size="small" variant="outlined" sx={actionButtonSx} onClick={() => void query.refetch()} disabled={query.isFetching}>
-                            Try again
-                        </Button>
-                    }
-                >
-                    {errorMessage(query.error, 'Could not load the export history.')}
-                </Alert>
+                <LoadErrorAlert error={query.error} fallback="Could not load the export history." onRetry={() => void query.refetch()} retrying={query.isFetching} />
             ) : query.isPending ? (
-                <Box aria-busy="true" sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                    {[0, 1, 2, 3].map((i) => (
-                        <Skeleton key={i} variant="rounded" height={44} sx={{ borderRadius: '8px' }} />
-                    ))}
-                </Box>
+                <HistoryLoading rowHeight={44} />
             ) : items.length === 0 ? (
                 <Box sx={surfaceSx}>
                     <EmptyState
@@ -281,15 +216,7 @@ export function ExportHistoryView() {
                 </TableContainer>
             )}
 
-            {query.isError && items.length > 0 && <Alert severity="warning">{errorMessage(query.error, 'Could not refresh the export history.')}</Alert>}
-
-            {query.hasNextPage && (
-                <Box sx={{ display: 'flex', justifyContent: 'center' }}>
-                    <Button variant="outlined" onClick={() => void query.fetchNextPage()} disabled={query.isFetchingNextPage} sx={actionButtonSx}>
-                        {query.isFetchingNextPage ? 'Loading…' : 'Load more'}
-                    </Button>
-                </Box>
-            )}
+            <HistoryFooter query={query} refreshFallback="Could not refresh the export history." hasRows={items.length > 0} />
         </Box>
     );
 }

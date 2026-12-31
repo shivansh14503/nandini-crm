@@ -12,6 +12,4 @@ export { STARTER_TEMPLATES, type StarterTemplate } from './starters.js';
 
 export const SYSTEM_TEMPLATES: readonly SystemTemplate[] = [classicTemplate, modernTemplate, compactTemplate, contractTemplate, ...RECORD_TEMPLATES];
 
-export const systemTemplatesFor = (module: PdfModule): SystemTemplate[] => SYSTEM_TEMPLATES.filter((t) => t.module === module);
-
 export const startersFor = (module: PdfModule): StarterTemplate[] => STARTER_TEMPLATES.filter((t) => t.module === module);

@@ -155,9 +155,6 @@ export function totalsOf(lineItems: readonly LineItem[], options: LineItemTotals
     return lineItemTotals(lineItems, options);
 }
 
-/** The editable Summary Breakdown values every record with line items starts with. */
-export const DEFAULT_LINE_ITEM_SUMMARY: Pick<LineItemsValues, 'lumpSumDiscount' | 'roundOff'> = { lumpSumDiscount: 0, roundOff: true };
-
 /** One row of a read-only Summary Breakdown (view page, drawers). */
 export interface LineItemSummaryLine {
     key: string;

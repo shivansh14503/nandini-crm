@@ -8,12 +8,6 @@
 export const ASSIGN_TO_OPTIONS = ['anyone', 'myGroups', 'myReports'] as const;
 export type AssignTo = (typeof ASSIGN_TO_OPTIONS)[number];
 
-export const ASSIGN_TO_LABELS: Readonly<Record<AssignTo, string>> = {
-    anyone: 'Anyone',
-    myGroups: 'People in their security groups',
-    myReports: 'The people who report to them',
-};
-
 /** The company setting `security.assignmentRules`. */
 export interface AssignmentPolicy {
     assignTo: AssignTo;

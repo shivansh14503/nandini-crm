@@ -5,16 +5,8 @@
 
 import type { DateFormat, NumberGrouping, TimeFormat } from '@/lib/display-formats/displayFormats';
 
-export {
-    CRM_CURRENCY,
-    DATE_FORMATS,
-    DEFAULT_DISPLAY_FORMATS,
-    NUMBER_GROUPINGS,
-    NUMBER_GROUPING_LABELS,
-    TIME_FORMATS,
-    TIME_FORMAT_LABELS,
-} from '@/lib/display-formats/displayFormats';
-export type { DateFormat, DatePattern, DisplayFormats, NumberGrouping, TimeFormat, TimePattern } from '@/lib/display-formats/displayFormats';
+export { CRM_CURRENCY, DATE_FORMATS, NUMBER_GROUPINGS, NUMBER_GROUPING_LABELS, TIME_FORMATS, TIME_FORMAT_LABELS } from '@/lib/display-formats/displayFormats';
+export type { DateFormat, NumberGrouping, TimeFormat } from '@/lib/display-formats/displayFormats';
 
 export interface CompanyFormatsDto {
     dateFormat: DateFormat;

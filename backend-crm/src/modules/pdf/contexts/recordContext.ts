@@ -34,7 +34,6 @@ export const dateValue = (value: Date | string | null): RecordValue => ({ kind: 
 export const amountValue = (value: number | null): RecordValue => ({ kind: 'amount', value });
 export const listValue = (value: readonly string[]): RecordValue => ({ kind: 'list', value });
 export const yesNoValue = (value: boolean): RecordValue => ({ kind: 'yesNo', value });
-export const numberValue = (value: number | null): RecordValue => ({ kind: 'number', value });
 
 /** A local date and its optional time (`10:30`) as one value; a time it can't read prints after the date. */
 export function wallClockValue(day: Date | string | null, time = ''): RecordValue {

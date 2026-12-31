@@ -11,7 +11,6 @@ import {
     buildNumber,
     calendarDayOf,
     counterKey,
-    dayKey,
     DEFAULT_SETTINGS,
     financialYearOf,
     formatInForce,

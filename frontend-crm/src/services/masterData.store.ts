@@ -61,11 +61,6 @@ export function formatCrmUserDisplay(value: string | undefined): string {
     return findCrmUser(value)?.name || value || '';
 }
 
-/** Active, non-group usernames: autocomplete suggestions for assignee fields. */
-export function getAssignableUsernames(): string[] {
-    return masters.users.filter((x) => x.status === 'Active' && !x.isGroupUser && isAssignableUser(x)).map((x) => x.username);
-}
-
 const userKey = (value: string | undefined) => (value || '').replace(/\s*\(You\)\s*$/i, '').trim().toLowerCase();
 const isUserNamed = (user: CrmUser, key: string) => user.username.toLowerCase() === key || user.name.toLowerCase() === key;
 

@@ -15,12 +15,6 @@ export type WidgetSize = 'small' | 'medium' | 'wide' | 'large';
 /** `screen`: a built-in tab, whose id is its key. */
 export type DashboardScope = 'personal' | 'role' | 'starter' | 'screen';
 
-export const WIDGET_VIEWS: { value: WidgetView; label: string }[] = [
-    { value: 'number', label: 'Number' },
-    { value: 'chart', label: 'Chart' },
-    { value: 'list', label: 'List' },
-];
-
 export const WIDGET_SIZES: { value: WidgetSize; label: string }[] = [
     { value: 'small', label: 'A third of the row' },
     { value: 'medium', label: 'Half the row' },

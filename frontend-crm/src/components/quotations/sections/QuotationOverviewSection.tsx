@@ -261,5 +261,3 @@ export function QuotationOverviewSection({ isNew = false, lockProductCategory = 
         </Box>
     );
 }
-
-export default QuotationOverviewSection;

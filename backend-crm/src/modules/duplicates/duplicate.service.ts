@@ -3,7 +3,7 @@ import type { AuthUser } from '../../types/user.types.js';
 import { HttpError } from '../../utils/httpError.js';
 import { assertRecordAccess, canDo, permissionDeniedMessage } from '../shared/accessControl.js';
 import type { ModuleFieldCatalog, ValueType } from './core/catalog.js';
-import { validateModuleRules, withFieldSpecs, type DuplicateRule, type DupModule } from './core/rules.js';
+import { validateModuleRules, withFieldSpecs, type DuplicateRule } from './core/rules.js';
 import { issueAck } from './duplicateAck.js';
 import { findDuplicates, MAX_HITS_PER_RULE } from './duplicate.engine.js';
 import { listMatches, matchContext } from './duplicate.errors.js';

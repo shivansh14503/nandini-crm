@@ -1,5 +1,3 @@
-import { authService } from './auth.service';
-
 export * from './apiClient';
 export * from './base.service';
 export * from './auth.service';
@@ -19,7 +17,6 @@ export * from './referral.service';
 export * from './crmSync';
 export * from './import.service';
 
-export const authApi = authService;
 export * from './formConfig.service';
 export * from './recordFile.service';
 export * from './document.service';

@@ -119,8 +119,6 @@ export interface ExportFieldSetOption {
     isDefault: boolean;
 }
 
-/** Most rows one server-built export file holds (backend MAX_FILE_EXPORT_ROWS). */
-export const MAX_FILE_EXPORT_ROWS = 100_000;
 /** Large files take a while to build. */
 const EXPORT_FILE_TIMEOUT_MS = 5 * 60_000;
 

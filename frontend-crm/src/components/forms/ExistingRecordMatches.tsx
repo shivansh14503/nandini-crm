@@ -8,7 +8,6 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import type { DupAction } from '@/lib/duplicates/rules';
-import type { ExistingRecordMatch } from '@/services/lead.service';
 import type { DuplicateMatch } from '@/types/duplicates.types';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { getModuleColor } from '@/theme/moduleColors';
@@ -24,8 +23,8 @@ import {
 } from './duplicateMatchDisplay';
 
 export interface ExistingRecordMatchesProps {
-    /** Duplicate-rules matches (DAT-01), or the legacy lookup's shape. */
-    matches: readonly (DuplicateMatch | ExistingRecordMatch)[];
+    /** Duplicate-rules matches (DAT-01). */
+    matches: readonly DuplicateMatch[];
     /** Header line, e.g. "Mobile already in CRM". Matches that are only hints (Allow) read "Similar:". */
     title?: React.ReactNode;
     /** Show "Matched on …" under each record (the admin test panel). */

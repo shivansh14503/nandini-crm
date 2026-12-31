@@ -13,7 +13,6 @@ import { normalizeFormattedText } from '../modules/pdf/document/formattedText.js
 
 /** ITU-T E.164: +, non-zero country code digit, 7-15 digits total. */
 export const E164_REGEX = /^\+[1-9]\d{6,14}$/;
-export const PHONE_REGEX = E164_REGEX;
 export const PIN_CODE_REGEX = /^\d{6}$/;
 export const INTL_POSTAL_CODE_REGEX = /^[A-Za-z0-9\s-]{2,12}$/;
 const POSTAL_CODE_CHARS_REGEX = /^[A-Za-z0-9\s-]*$/;

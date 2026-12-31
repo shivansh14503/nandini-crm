@@ -30,8 +30,6 @@ export type FieldType =
     | 'lookup'
     | 'composite';
 
-export const FIELD_SIZES: readonly FieldSize[] = ['xs', 'sm', 'md', 'lg', 'full'];
-
 export const FIELD_SIZE_WIDTH: Readonly<Record<FieldSize, string>> = {
     /** PIN code, percentage, Yes/No, counts, units, currency code. */
     xs: '140px',

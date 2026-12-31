@@ -51,7 +51,7 @@ import { sealed, unsealed } from './dashboard.sealed.js';
 import { pickedOwners, ROLE_DASHBOARD_AREA, runNarrowed, widgetNarrowing, type PageFilters, type ResolvedSource, type WidgetFiltersDto } from './dashboard.run.js';
 import { loadRecords } from './screens/screen.records.js';
 import { FIRST_SCREEN, isScreenKey, loadScreen, screensFor } from './screens/screen.registry.js';
-import type { AttentionDto, RecordsDto, ScreenBase, ScreenDto, ScreenKey } from './screens/screen.types.js';
+import type { AttentionDto, RecordsDto, ScreenBase, ScreenDto } from './screens/screen.types.js';
 import { unchangedSince } from '../shared/unchangedSince.js';
 
 /**

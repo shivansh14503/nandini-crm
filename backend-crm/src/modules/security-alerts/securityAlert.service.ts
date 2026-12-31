@@ -432,8 +432,3 @@ export const securityAlertService = createSecurityAlertService({
     appUrl: () => ENV.MAIL.APP_PUBLIC_URL,
     now: () => new Date(),
 });
-
-/** Fire-and-forget raise for call sites (never throws, never delays the caller's answer). */
-export function raiseSecurityAlert(input: RaiseAlertInput): void {
-    void securityAlertService.raise(input);
-}

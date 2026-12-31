@@ -23,8 +23,6 @@ export const renewalReminderSettingSchema = z
     })
     .strict();
 
-export type RenewalReminderSetting = z.infer<typeof renewalReminderSettingSchema>;
-
 /** The days a stored setting gives; the default for none or an unreadable one. */
 export function renewalDaysBeforeFrom(valueJson: string | null | undefined): number {
     if (!valueJson) return DEFAULT_RENEWAL_DAYS_BEFORE;

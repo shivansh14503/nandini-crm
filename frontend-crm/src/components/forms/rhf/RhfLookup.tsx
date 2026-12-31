@@ -164,7 +164,7 @@ export function RhfLookup<T extends FieldValues, K extends LookupKind = LookupKi
         if (!serverNames) return undefined;
         const excluded = new Set(excludeKey ? excludeKey.split('\u0000') : []);
         return excluded.size ? serverNames.filter((n) => !excluded.has(n.trim().toLowerCase())).slice(0, 50) : serverNames;
-        // `users` is the re-render trigger for user suggestions; getAssignableUsernames reads the same directory.
+        // `users` is the re-render trigger for user suggestions; the user name lists read the same directory.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [options, kind, users, serverNames, excludeKey, userPool]);
     const serverMatched = Boolean(serverNames);

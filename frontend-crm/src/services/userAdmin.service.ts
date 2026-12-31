@@ -2,7 +2,6 @@
 import type { ApiResponse } from '../types/api.types';
 import type { User } from '../types/auth.types';
 import type {
-    AdminUserDto,
     AdminUserListParams,
     AdminUserListResponse,
     AdminUsersMeta,
@@ -48,9 +47,6 @@ export const userAdminService = {
     },
     async meta(): Promise<AdminUsersMeta> {
         return (await apiClient.get<ApiResponse<AdminUsersMeta>>(`${BASE}/meta`)).data;
-    },
-    async get(id: number): Promise<AdminUserDto> {
-        return (await apiClient.get<ApiResponse<AdminUserDto>>(`${BASE}/${enc(id)}`)).data;
     },
     async create(payload: CreateAdminUserPayload): Promise<CreateAdminUserResult> {
         const res = await apiClient.post<ApiResponse<CreateAdminUserResult>>(BASE, payload);

@@ -3,7 +3,7 @@ import type { Document, DocumentCreateInput, DocumentInput } from '../types/docu
 import type { RecordFile } from '../types/recordFile.types';
 import { apiClient } from './apiClient';
 import { bulkDelete, createCrudService } from './base.service';
-import { createListQueryApi, type ListQuery, type ListSummary, type ListSummaryQuery, type ListView } from './listQuery.service';
+import { createListQueryApi, type ListQuery, type ListSummaryQuery, type ListView } from './listQuery.service';
 
 /** Quick view pill of the Documents list (`'all'` = none). */
 export type DocumentListPill = 'my_documents' | 'recent';
@@ -12,7 +12,6 @@ export type DocumentListBucket = never;
 export type DocumentListQuery = ListQuery<DocumentListPill, DocumentListBucket>;
 export type DocumentListView = ListView<DocumentListPill, DocumentListBucket>;
 export type DocumentListSummaryQuery = ListSummaryQuery<DocumentListPill>;
-export type DocumentListSummary = ListSummary<DocumentListPill>;
 
 const baseDocumentService = createCrudService<Document, DocumentCreateInput, DocumentInput>('/api/documents');
 

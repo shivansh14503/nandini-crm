@@ -4,7 +4,7 @@ import type { DuplicateMatch } from '../types/duplicates.types';
 import { createCrudService } from './base.service';
 import { apiClient } from './apiClient';
 import { notifyCrmUpdate } from './crmSync';
-import { createListQueryApi, createResolveApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
+import { createListQueryApi, createResolveApi, type ListQuery, type ListSummaryQuery } from './listQuery.service';
 import type { OrgNameMatchField, OrgNameMatchKind } from '../utils/organizationName';
 
 /** Quick view pill of the Organizations list (`'all'` = none). */
@@ -13,7 +13,6 @@ export type OrganizationListPill = 'recent' | 'my' | 'distributor' | 'enduser';
 export type OrganizationListBucket = never;
 export type OrganizationListQuery = ListQuery<OrganizationListPill, OrganizationListBucket>;
 export type OrganizationListSummaryQuery = ListSummaryQuery<OrganizationListPill>;
-export type OrganizationListSummary = ListSummary<OrganizationListPill>;
 
 const baseOrganizationService = createCrudService<
     ExtendedOrganization,

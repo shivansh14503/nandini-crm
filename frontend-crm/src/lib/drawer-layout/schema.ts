@@ -201,7 +201,6 @@ export const headerSchema = z.object({
     hotAvatar: z.boolean(),
     badges: z.array(badgeSchema).max(LIMITS.badges),
 });
-export type DrawerHeader = z.infer<typeof headerSchema>;
 
 // ─── Blocks ─────────────────────────────────────────────────────────────────────
 
@@ -239,7 +238,6 @@ export const blockSchema = z.discriminatedUnion('type', [
 ]);
 export type DrawerBlock = z.infer<typeof blockSchema>;
 export type DrawerFieldBlock = z.infer<typeof fieldBlockSchema>;
-export type DrawerBlockOf<T extends BlockType> = Extract<DrawerBlock, { type: T }>;
 
 // ─── Sections & document ────────────────────────────────────────────────────────
 

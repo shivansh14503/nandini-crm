@@ -12,13 +12,3 @@ export const typeOfPill = (tab: ProductFilterTab): string | null => (tab.startsW
 
 /** The Status value a pill filters by, or `null` for the other views. */
 export const statusOfPill = (tab: ProductFilterTab): string | null => (tab.startsWith('status:') ? tab.slice('status:'.length) : null);
-
-export type ProductSortField =
-    | 'productName'
-    | 'productCategory'
-    | 'manufacturer'
-    | 'hsnCode'
-    | 'mrp'
-    | 'taxRate'
-    | 'type'
-    | 'createdAt';

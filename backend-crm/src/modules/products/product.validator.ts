@@ -13,10 +13,6 @@ import {
 } from '../../validators/common.js';
 import { FOLLOW_DISCOUNT_POLICY, MAX_DISCOUNT_OPTIONS } from '../shared/discountBenefit.js';
 
-// Option lists from frontend-crm/src/types/product.types.ts (Product Category is open-ended there).
-export const PRODUCT_TYPES = ['Product', 'Software', 'Service', 'Bundle', 'Subscription', 'License', 'Other'] as const;
-export const TAX_RATES = ['0%', '5%', '12%', '18%', '28%'] as const;
-
 /** The fixed `product_status` options. Only Admins change a product's Status; only Active products go on new line items. */
 export const PRODUCT_STATUSES = ['Active', 'Inactive'] as const;
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number];

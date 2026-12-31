@@ -2907,7 +2907,10 @@ no filtered index), so a record is with one deputy at a time. No foreign keys: u
   row answered 409 `STALE_WRITE` every time. The check no longer depends on it (system design §3.5).
 - `npm run seed` is idempotent: admin user, Nature of Call master, address master, city master, address→city
   links; demo data (`seed-data/demo/*.json`) only into an empty CRM and only outside production unless
-  `SEED_DEMO_DATA=true`.
+  `SEED_DEMO_DATA=true`. Demo rows are saved through the same services as the forms, so a row that breaks a rule is
+  skipped and named in the seed's output. When a rule is added or tightened (GST check digit, phone format, a
+  dropdown's values, Referred By naming a Referral), fix the demo rows with it: all of them must be created on an empty
+  database (CRM-763: 30 organizations, 3 contacts, 9 leads, 8 opportunities, 1 quotation, 18 tickets).
 - `npm run align:backend-names` is a one-off dry-run-by-default script that renames builder-created keys/values to
   match their UI labels on other databases.
 

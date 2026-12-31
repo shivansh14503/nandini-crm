@@ -125,8 +125,8 @@ function postOnce(url: URL, body: string, headers: Record<string, string>, metho
 }
 
 /** Headers of a signed call (CRM-635): the unix time it was signed at and `sha256=<hex HMAC of "<timestamp>.<body>">`. */
-export const SIGNATURE_HEADER = 'X-CRM-Signature';
-export const TIMESTAMP_HEADER = 'X-CRM-Timestamp';
+const SIGNATURE_HEADER = 'X-CRM-Signature';
+const TIMESTAMP_HEADER = 'X-CRM-Timestamp';
 
 /**
  * A signed webhook's secret, derived from the server's webhook key (secretBox, by key id) and the action's random

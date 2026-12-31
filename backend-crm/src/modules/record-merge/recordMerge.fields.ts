@@ -159,10 +159,6 @@ export const PHONE_SLOTS: Record<MergeModule, readonly PhoneSlotDef[]> = {
 /** The DTO key of a module's email list. */
 export const EMAIL_KEY: Record<MergeModule, string> = { leads: 'emailAddress', contacts: 'emailAddress', organizations: 'corporateEmails' };
 
-/** The name a module's record is labelled with (the survivor's final label is written on moved rows). */
-export const LABEL_KEY: Record<MergeModule, string> = { leads: 'name', contacts: 'name', organizations: 'organizationName' };
-export const CODE_KEY: Record<MergeModule, string> = { leads: 'leadCode', contacts: 'contactCode', organizations: 'accountCode' };
-
 // ── Values ───────────────────────────────────────────────────────────────────
 
 /** Blank: undefined, null, '', an empty list or object, or false (a switch that is off holds nothing). */
@@ -202,11 +198,6 @@ function groupBlank(group: FieldGroup, dto: Dto): boolean {
 }
 
 const customValue = (dto: Dto, key: string): unknown => ((dto.customFields ?? {}) as Record<string, unknown>)[key];
-
-/** A pickable key's value on a record (`customFields.<key>` included). */
-export function valueOf(dto: Dto, key: string): unknown {
-    return key.startsWith(CUSTOM_PREFIX) ? customValue(dto, key.slice(CUSTOM_PREFIX.length)) : dto[key];
-}
 
 // ── Fields ───────────────────────────────────────────────────────────────────
 

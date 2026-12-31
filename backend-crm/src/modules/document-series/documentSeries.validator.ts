@@ -93,5 +93,3 @@ export function saveDocumentSeriesSchema({ fyStartMonth, companyCode, today }: S
             });
         });
 }
-
-export type SaveDocumentSeriesInput = z.infer<ReturnType<typeof saveDocumentSeriesSchema>>;

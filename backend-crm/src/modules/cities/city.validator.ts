@@ -54,5 +54,3 @@ export const cityDeleteSchema = z
         targetCityId: z.coerce.number().int().positive().optional(),
     })
     .refine((v) => v.action !== 'move' || v.targetCityId, { message: 'Pick the city to move the records to.', path: ['targetCityId'] });
-
-export type CityListQuery = z.infer<typeof cityListQuerySchema>;

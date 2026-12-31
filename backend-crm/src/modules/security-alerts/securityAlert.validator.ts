@@ -11,7 +11,6 @@ export const alertListQuerySchema = z.object({
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
-export type AlertListQuery = z.infer<typeof alertListQuerySchema>;
 
 export const alertIdParamSchema = z.object({
     id: z.coerce.number({ error: 'id must be an alert id.' }).int('id must be an alert id.').positive('id must be an alert id.'),

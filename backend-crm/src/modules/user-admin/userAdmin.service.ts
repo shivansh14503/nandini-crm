@@ -40,21 +40,18 @@ import {
 } from './userAdmin.dto.js';
 import {
     ADMIN_GUARD_MESSAGES,
-    adminAreasNotHeldIssue,
     adminGuardIssue,
     fullNameLengthIssue,
     losesAdminAccess,
     MANAGER_MESSAGES,
     managerIssue,
-    SUPER_ADMIN_ONLY_MESSAGE,
-    superAdminOnly,
 } from './userAdmin.rules.js';
 import type { CreateUserInput, ListUsersQuery, UpdateUserInput } from './userAdmin.validator.js';
 import { canonicalRoleName, roleOptionsFrom, type RoleOption } from './roles.js';
-import { adminAreaNotHeldMessage, NO_ADMIN_AREAS, type AdminAreaGrant } from '../roles/adminAreas.js';
+import { NO_ADMIN_AREAS, type AdminAreaGrant } from '../roles/adminAreas.js';
 import { noteAdminGrants } from '../security-alerts/securityAlert.signals.js';
 import { normalizePermissions } from '../roles/permissions.js';
-import { ADMIN_ROSTER_LOCK, grantIn, roleGrantsIn } from '../roles/role.service.js';
+import { ADMIN_ROSTER_LOCK, grantIn } from '../roles/role.service.js';
 import { GRANT_COLUMNS } from '../roles/roleGrants.js';
 import { assertMayManageUser, userLockKey, type RoleGrants } from './manageGuard.js';
 

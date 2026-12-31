@@ -1,4 +1,3 @@
-import { ENV } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { prisma } from '../../config/prisma.js';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -95,6 +94,3 @@ export async function purgeMailboxCopies(username: string): Promise<{ copies: nu
     // Emails still owned by this person but held by colleagues stay (their copies); the owner name stays as history.
     return { copies, emails };
 }
-
-/** Whether the server lets email logging run at all (EMAIL_LOG_ENABLED). */
-export const emailLogServerEnabled = (): boolean => ENV.INTEGRATIONS.EMAIL_LOG_ENABLED;

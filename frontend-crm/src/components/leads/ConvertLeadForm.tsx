@@ -350,5 +350,3 @@ export function ConvertLeadForm({ leadId, breadcrumbItems }: ConvertLeadFormProp
         </FormProvider>
     );
 }
-
-export default ConvertLeadForm;

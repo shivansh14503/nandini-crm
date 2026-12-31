@@ -81,6 +81,4 @@ export const saveScorecardSchema = z.object({
     version: z.number().int().min(1).nullable(),
 });
 
-export type SaveScorecardInput = z.infer<typeof saveScorecardSchema>;
-
 export const scorecardModuleParamSchema = z.object({ module: moduleSchema });

@@ -16,7 +16,6 @@ export interface CountryMasterItem {
 }
 
 export const DEFAULT_COUNTRY_CODE = 'IN';
-export const DEFAULT_COUNTRY_NAME = 'India';
 
 // ── Generated data ────────────────────────────────────────────────────────────
 
@@ -302,11 +301,6 @@ export function normalizeSearchText(text?: string | null): string {
         .replace(/&/g, ' and ')
         .replace(/[^a-z0-9]+/g, ' ')
         .trim();
-}
-
-/** Strips diacritics but keeps case and punctuation: 'Île-de-France' → 'Ile-de-France'. */
-export function toPlainName(text: string): string {
-    return text.normalize('NFD').replace(/[̀-ͯ]/g, '');
 }
 
 /** True when `option` contains `query`, ignoring case and diacritics. */

@@ -15,7 +15,7 @@ import { resolveScorecard, type ResolvedScorecard } from './scorecardUtils';
 
 // Kept here too for the screens that already import them from this file.
 export { SCORECARD_ALL_ID } from './scorecardItems';
-export type { DefaultScorecard, ScorecardAmount, ScorecardCounts } from './scorecardItems';
+export type { ScorecardCounts } from './scorecardItems';
 
 export interface UseModuleScorecardOptions<T> {
     module: CrmModuleKey;

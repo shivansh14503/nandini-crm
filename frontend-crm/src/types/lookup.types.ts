@@ -60,9 +60,6 @@ export interface LookupRecordMap {
 
 export type LookupKind = keyof LookupRecordMap;
 
-/** `custom` means the caller supplies its own `onLookupClick` handler. */
-export type LookupType = LookupKind | 'custom';
-
 /** Props shared by every entity-specific lookup modal (UserLookupModal, etc). */
 export interface EntityLookupModalProps<T> {
     open: boolean;

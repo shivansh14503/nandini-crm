@@ -69,5 +69,3 @@ export const contractFormSchema = z
         customFields: customFieldsSchema,
     });
 // The End Date not before the Start Date comes from the form's Field Rules (CRM-607).
-
-export type ContractFormSchemaType = z.infer<typeof contractFormSchema>;

@@ -28,5 +28,3 @@ export const referralFormSchema = z.object({
     /** Admin-defined custom field values (validated against the form configuration by useRhfForm). */
     customFields: customFieldsSchema,
 });
-
-export type ReferralFormSchemaType = z.infer<typeof referralFormSchema>;

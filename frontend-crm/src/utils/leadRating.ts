@@ -109,11 +109,6 @@ export function describeLimits(limits: RatingLimits, unit: 'days' | 'calls'): st
     return `${hot}, Warm up to ${limits.warm} ${unit}, then Cold`;
 }
 
-export function describeRatingRule(rule: RatingRule): string {
-    if (rule.rule === 'always') return `Always ${rule.rating}`;
-    return `${RULE_LABELS[rule.rule]}: ${describeLimits(rule, unitOf(rule.rule))}`;
-}
-
 /** Colors of a Rating chip (Hot red, Warm amber, Cold neutral slate). */
 export function ratingChipColors(rating: string | null | undefined): { color: string; backgroundColor: string; borderColor: string } {
     if (rating === 'Hot') return { color: 'var(--crm-red-700)', backgroundColor: 'var(--crm-red-100)', borderColor: 'var(--crm-red-300)' };

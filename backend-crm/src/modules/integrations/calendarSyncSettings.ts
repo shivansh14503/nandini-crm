@@ -88,7 +88,6 @@ export const calendarSyncSettingsPatchSchema = z
     })
     .strict()
     .refine((body) => Object.keys(body).length > 0, { message: 'Nothing to update.' });
-export type CalendarSyncSettingsPatch = z.infer<typeof calendarSyncSettingsPatchSchema>;
 
 /**
  * The stored JSON as settings: each field that is missing or invalid takes its default (an older or hand-edited row

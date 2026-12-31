@@ -10,7 +10,5 @@ export const saveCompanySettingsSchema = z.object({
         .max(12, { message: 'Pick the month the financial year starts.' }),
 });
 
-export type SaveCompanySettingsInput = z.infer<typeof saveCompanySettingsSchema>;
-
 /** PUT /api/company-settings/logo: an image as base64 (a data: URI is accepted), PNG / JPEG / WebP, at most 1 MB. */
 export const companyLogoUploadSchema = assetUploadSchema.omit({ key: true });

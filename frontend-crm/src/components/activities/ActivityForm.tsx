@@ -33,8 +33,6 @@ export const ACTIVITY_FORM_TABS: (FormTabDefinition & { id: 'overview' })[] = [
     },
 ];
 
-export { DEFAULT_ACTIVITY_FORM } from './ActivityFormFields';
-
 export interface ActivityFormProps {
     mode?: 'create' | 'edit' | 'view';
     activityId?: string;

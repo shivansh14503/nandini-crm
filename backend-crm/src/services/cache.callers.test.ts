@@ -123,19 +123,15 @@ describe('cached reads', () => {
         );
     });
 
-    it('leaves keys no CRM write changes on plain getOrSet (nature of calls, countries and states, DNS)', async () => {
-        const reads = watchReads((key) => (key.startsWith('cache:email-domain:') ? 'mx' : key.startsWith(CACHE_KEYS.addressMaster) ? { countries: [], subdivisions: [] } : []));
+    it('leaves keys no CRM write changes on plain getOrSet (nature of calls, DNS)', async () => {
+        const reads = watchReads((key) => (key.startsWith('cache:email-domain:') ? 'mx' : []));
         await lookupService.natureOfCalls();
-        await lookupService.addressMaster({});
-        await lookupService.addressMaster({ country: 'in' });
         assert.equal(await domainMailStatus('example.com'), 'mx');
 
         assert.deepEqual(
             reads.map((read) => [read.method, read.key]),
             [
                 ['getOrSet', 'cache:lookups:nature-of-calls'],
-                ['getOrSet', 'cache:address-master'],
-                ['getOrSet', 'cache:address-master:IN'],
                 ['getOrSet', 'cache:email-domain:example.com'],
             ],
         );

@@ -92,24 +92,6 @@ export interface DevelopmentProject extends DevelopmentProjectFormData, Record<C
     updatedBy?: string;
 }
 
-/** Dropdown category of the project status (cards and chips read its options). */
-export const DEV_PROJECT_STATUS_CATEGORY = 'dev_project_status';
-
-/** Project statuses in flow order (fallback for when the dropdowns haven't loaded). */
-export const DEV_PROJECT_STATUSES = [
-    'Project Created',
-    'Requirement Verification',
-    'Development Started',
-    'Testing In Progress',
-    'Rework In Progress',
-    'Final Testing',
-    'Ready for Deployment',
-    'Deployed',
-    'Project Closed',
-    'On Hold',
-    'Cancelled',
-] as const;
-
 /** Statuses that end a project: read only, not running. */
 export const DEV_PROJECT_ENDED_STATUSES: readonly string[] = ['Project Closed', 'Cancelled'];
 /** Waiting on Support to test a version ("Pending Testing"). */

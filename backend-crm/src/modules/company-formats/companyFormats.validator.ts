@@ -10,5 +10,3 @@ export const saveCompanyFormatsSchema = z.strictObject({
     timeFormat: z.enum(TIME_FORMATS, { error: 'Pick 12-hour or 24-hour time.' }),
     numberGrouping: z.enum(NUMBER_GROUPINGS, { error: 'Pick Indian or International number grouping.' }),
 });
-
-export type SaveCompanyFormatsPayload = z.infer<typeof saveCompanyFormatsSchema>;

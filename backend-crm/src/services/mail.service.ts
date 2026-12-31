@@ -34,7 +34,6 @@ import { secretBox } from './secretBox.js';
  */
 
 export const EMAIL_STATUSES = ['queued', 'sending', 'sent', 'failed', 'skipped'] as const;
-export type EmailStatus = (typeof EMAIL_STATUSES)[number];
 /** A failed send is retried (in the background, or by a job's own retry) while its attempts are below this. */
 export const MAX_SEND_ATTEMPTS = 5;
 /** Wait after attempt n (index n − 1) before the next one. */
@@ -51,17 +50,6 @@ const MESSAGE_ID_MAX = 250;
 
 /** True when outgoing mail can be sent now (from this process's settings snapshot, refreshed every 30 s). */
 export const isMailConfigured = (): boolean => readinessOf(currentMailConfig()).ready;
-
-/** The same, read fresh. */
-export async function isMailReady(): Promise<boolean> {
-    return readinessOf(await getMailConfig()).ready;
-}
-
-/** Why mail is off, for messages (the snapshot's reason). */
-export const mailDisabledReason = (): string => {
-    const readiness = readinessOf(currentMailConfig());
-    return readiness.ready ? '' : readiness.reason;
-};
 
 export const MAIL_DISABLED_MESSAGE = 'Outgoing email is not set up yet, so nothing can be sent. An admin can set it up on Admin › Email › Outbound Email.';
 

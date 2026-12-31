@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { TransactionClient } from '../../config/prisma.js';
 import { Prisma } from '../../generated/prisma/client.js';
-import { HttpError } from '../../utils/httpError.js';
 import { lockRecords, type LockedEntity } from '../shared/transactions.js';
 import type { CrmModuleKey } from './formConfig.defaults.js';
 import { renameFieldInRules } from '../conditions/core/fieldRules.js';

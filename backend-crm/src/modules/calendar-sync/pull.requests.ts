@@ -23,7 +23,7 @@ import { enqueuePull } from './sync.wake.js';
  * No provider text or error code reaches the employee: the answer is a fixed status.
  */
 
-export { PULL_REQUEST_STATUSES, type PullRequestStatus } from './sync.constants.js';
+export type { PullRequestStatus } from './sync.constants.js';
 
 export interface PullRequestResult {
     status: PullRequestStatus;

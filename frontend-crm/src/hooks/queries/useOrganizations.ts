@@ -10,9 +10,6 @@ export const organizationDetailQuery = organizationHooks.detailQuery;
 
 export const usePaginatedOrganizations = organizationHooks.usePaginatedList;
 export const useOrganization = organizationHooks.useDetail;
-export const useCreateOrganization = organizationHooks.useCreate;
-export const useUpdateOrganization = organizationHooks.useUpdate;
-export const useDeleteOrganization = organizationHooks.useDelete;
 export const useBulkDeleteOrganizations = organizationHooks.useBulkDelete;
 
 /**

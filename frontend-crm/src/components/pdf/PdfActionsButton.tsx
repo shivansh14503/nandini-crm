@@ -211,5 +211,3 @@ export function PdfActionsButton({ module, recordId, variant = 'split', disabled
         </>
     );
 }
-
-export default PdfActionsButton;

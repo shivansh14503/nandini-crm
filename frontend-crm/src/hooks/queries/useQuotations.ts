@@ -7,8 +7,6 @@ const quotationHooks = createEntityHooks(queryKeys.quotations, quotationService)
 
 export const usePaginatedQuotations = quotationHooks.usePaginatedList;
 export const useQuotation = quotationHooks.useDetail;
-export const useCreateQuotation = quotationHooks.useCreate;
-export const useUpdateQuotation = quotationHooks.useUpdate;
 export const useDeleteQuotation = quotationHooks.useDelete;
 export const useBulkDeleteQuotations = quotationHooks.useBulkDelete;
 

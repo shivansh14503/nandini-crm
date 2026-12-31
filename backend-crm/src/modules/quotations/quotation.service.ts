@@ -28,7 +28,7 @@ import {
 } from '../shared/lineItems.js';
 import { quotationGstType } from '../shared/lineItemGst.js';
 import { applyQuotationCurrency, quotationLinePricing } from './quotation.currency.js';
-import { asPayload, checkModulePayload, loadModuleFieldConfig, validateModulePayload } from '../form-configs/customFieldValidator.js';
+import { asPayload, checkModulePayload, loadModuleFieldConfig } from '../form-configs/customFieldValidator.js';
 import { assertAssigneeValid, assertRecordAccess, buildAccessScopeWhere, canAccessRecord, normalizeAssignee } from '../shared/accessControl.js';
 import type { PrefetchedLookups } from '../shared/prefetch.js';
 import { assertReference } from '../shared/references.js';

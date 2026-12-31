@@ -200,20 +200,6 @@ export interface ExtendedOrganization extends Organization {
     isMyAccount?: boolean;
 }
 
-export interface CreateOrganizationResponse {
-    success: boolean;
-    data: Organization;
-    message: string;
-}
-
-export interface OrganizationListResponse {
-    success: boolean;
-    data: Organization[];
-    total: number;
-    page: number;
-    limit: number;
-}
-
 /** Nature of Partner options of a partner organization (Customer Type Partner); the admin's partner_nature list. */
 export const NATURE_OF_PARTNER_OPTIONS = [
     'ISODA',

@@ -41,8 +41,6 @@ export type ListEngineModule = keyof typeof LIST_ENGINE;
 type ApiOf<M extends ListEngineModule> = (typeof LIST_ENGINE)[M]['api'];
 /** The list row of a module (what `/query`, `/rows` and `/export` return, derived fields included). */
 export type ListEngineRow<M extends ListEngineModule> = Awaited<ReturnType<ApiOf<M>['rows']>>[number];
-/** The quick view pill type of a module's list. */
-export type ListEnginePill<M extends ListEngineModule> = Parameters<ApiOf<M>['summary']>[0] extends { pill?: infer P } ? Exclude<P, undefined> : string;
 
 /** The module's list API (typed by module). */
 export function listEngineApi<M extends ListEngineModule>(module: M): ListQueryApi<ListEngineRow<M>, string, string> {
@@ -52,9 +50,4 @@ export function listEngineApi<M extends ListEngineModule>(module: M): ListQueryA
 /** The module's `lists()` key: queries under it refresh whenever the module's records are written. */
 export function listEngineListsKey(module: ListEngineModule): readonly string[] {
     return LIST_ENGINE[module].keys.lists();
-}
-
-/** Whether a Filter dialog scope (or any string) is a module on the list engine. */
-export function isListEngineModule(module: string): module is ListEngineModule {
-    return Object.prototype.hasOwnProperty.call(LIST_ENGINE, module);
 }

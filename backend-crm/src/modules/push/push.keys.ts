@@ -98,8 +98,3 @@ export async function pushKeys(): Promise<{ keys: PushKeys | null; reason: PushO
         });
     return loading;
 }
-
-/** Tests: forget the cached pair. */
-export function forgetPushKeysForTests(): void {
-    cached = null;
-}

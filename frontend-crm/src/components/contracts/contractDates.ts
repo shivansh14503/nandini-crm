@@ -1,5 +1,5 @@
-import { contractPeriodMonths, type Contract, type ContractFormData } from '@/types/contract.types';
-import { businessNow, businessToday } from '@/utils/businessClock';
+import { contractPeriodMonths, type ContractFormData } from '@/types/contract.types';
+import { businessNow } from '@/utils/businessClock';
 import { fmtDay } from '@/utils/formats';
 import { isDay } from '@/utils/zonedTime';
 import { DEFAULT_RENEWAL_DAYS_BEFORE } from '@/utils/contractRenewal';
@@ -15,8 +15,6 @@ export const DEFAULT_CONTRACT_MONTHS = 12;
 export const RENEWAL_REMINDER_DAYS_BEFORE = DEFAULT_RENEWAL_DAYS_BEFORE;
 /** …at this time of day. */
 export const RENEWAL_REMINDER_TIME = '11:00';
-/** "Expiring in 30 Days" pill: End Date from today up to this many days ahead. */
-export const EXPIRING_SOON_DAYS = 30;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -95,12 +93,6 @@ export function autoFilledTerm(term: ContractTerm, now = businessNow()): AutoFil
         endDate: filledEnd ? endDate : null,
         renewalReminderDate: renewalReminderDate === renewalReminderFor(endDate, now) ? renewalReminderDate : null,
     };
-}
-
-/** Active contract whose End Date falls between today and 30 days from now (Expired ones are left out). */
-export function isContractExpiringSoon(contract: Pick<Contract, 'endDate' | 'status'>, today = businessToday()): boolean {
-    if (!contract.endDate || contract.status === 'Expired') return false;
-    return contract.endDate >= today && contract.endDate <= addDaysToDate(today, EXPIRING_SOON_DAYS);
 }
 
 /**

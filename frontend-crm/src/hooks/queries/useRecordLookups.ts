@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react';
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import type { FilterCriteria } from '@/components/common/TableFilter/types';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { keepPreviousWithinScope } from './keepPreviousWithinScope';
@@ -216,7 +216,7 @@ const RESOLVERS: { [K in ResolveLookupKind]: { key: readonly string[]; resolve: 
 };
 
 export interface ResolveLookupOptions {
-    /** Only records these criteria keep (e.g. a picker's locked filters: `lookupCriteria(preset.serverSpec, locked)`). */
+    /** Only records these criteria keep (e.g. a picker's locked filters). */
     criteria?: Pick<FilterCriteria, 'conditions'> | null;
     /** Records these criteria keep come first (e.g. `{ conditions: { organizationName: { op: 'contains', value: org } } }`). */
     prefer?: Pick<FilterCriteria, 'conditions'> | null;
@@ -263,23 +263,6 @@ export async function resolveLookupRecord<K extends ResolveLookupKind>(
 ): Promise<ResolveLookupRecordMap[K] | null> {
     if (!value.trim()) return null;
     return (await resolveLookupRecords(queryClient, kind, value, { ...opts, limit: 1 }))[0] ?? null;
-}
-
-/**
- * `resolveLookupRecord` bound to the app's query client, for event handlers (a typed field value → its record, e.g.
- * RhfLookup's exact-match `onSelectRecord`).
- *
- * ```ts
- * const resolve = useResolveLookupRecord('contact');
- * const contact = await resolve(typed, { prefer: { conditions: { organizationName: { op: 'contains', value: org } } } });
- * ```
- */
-export function useResolveLookupRecord<K extends ResolveLookupKind>(kind: K) {
-    const queryClient = useQueryClient();
-    return useCallback(
-        (value: string, opts?: Omit<ResolveLookupOptions, 'limit'>) => resolveLookupRecord(queryClient, kind, value, opts),
-        [queryClient, kind]
-    );
 }
 
 /**

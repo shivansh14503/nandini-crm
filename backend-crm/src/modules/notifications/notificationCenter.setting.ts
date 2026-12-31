@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { logger } from '../../config/logger.js';
 import { defineSetting } from '../settings/settings.registry.js';
 import { settingsService } from '../settings/settings.service.js';
-import { NOTIFICATION_TYPES, notificationTypeOf } from './notification.catalog.js';
+import { notificationTypeOf } from './notification.catalog.js';
 import { NOTIFICATION_KINDS, type NotificationKind } from './notification.kinds.js';
 
 /**
@@ -97,6 +97,3 @@ export async function loadNotificationCenter(): Promise<NotificationCenterSettin
         return defaultNotificationCenter();
     }
 }
-
-/** Types in catalog order (for screens and the audit diff). */
-export const NOTIFICATION_TYPE_KINDS: readonly NotificationKind[] = NOTIFICATION_TYPES.map((type) => type.kind);

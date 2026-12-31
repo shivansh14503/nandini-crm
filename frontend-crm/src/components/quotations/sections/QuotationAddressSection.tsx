@@ -298,5 +298,3 @@ export function QuotationAddressSection() {
         </Box>
     );
 }
-
-export default QuotationAddressSection;

@@ -2,7 +2,7 @@ import type { ApiResponse } from '../types/api.types';
 import type { ManufacturerSuggestion, Product, ProductFormData } from '../types/product.types';
 import { apiClient } from './apiClient';
 import { createCrudService } from './base.service';
-import { createListQueryApi, createResolveApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
+import { createListQueryApi, createResolveApi, type ListQuery, type ListSummaryQuery } from './listQuery.service';
 
 /**
  * Quick view pill of the Products list (`'all'` = none): Recently Added, plus one `status:<value>` pill per Status
@@ -13,7 +13,6 @@ export type ProductListPill = 'recently_added' | `type:${string}` | `status:${st
 export type ProductListBucket = never;
 export type ProductListQuery = ListQuery<ProductListPill, ProductListBucket>;
 export type ProductListSummaryQuery = ListSummaryQuery<ProductListPill>;
-export type ProductListSummary = ListSummary<ProductListPill>;
 
 const baseProductService = createCrudService<Product, ProductFormData, Partial<ProductFormData>>('/api/products');
 

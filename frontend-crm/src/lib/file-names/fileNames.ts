@@ -177,8 +177,6 @@ export function defaultFileNameSettings(): FileNameSettings {
     return Object.fromEntries(FILE_NAME_DOCUMENTS.map((d) => [d, defaultFileNameFormat(d)])) as FileNameSettings;
 }
 
-export const isFileNameDocument = (value: string): value is FileNameDocument => (FILE_NAME_DOCUMENTS as readonly string[]).includes(value);
-
 // ─── Patterns ───────────────────────────────────────────────────────────────────
 
 export const FILE_NAME_PATTERN_MAX = 200;

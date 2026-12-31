@@ -63,7 +63,6 @@ export const FOREIGN_CURRENCY_CODES: readonly string[] = CURRENCY_CODES.filter((
 const BY_CODE = new Map(CURRENCY_CATALOG.map((c) => [c.code, c]));
 
 export const findCurrency = (code: string | null | undefined): CurrencyDef | undefined => (code ? BY_CODE.get(code) : undefined);
-export const isCurrencyCode = (value: unknown): value is string => typeof value === 'string' && BY_CODE.has(value);
 
 /**
  * Labels quotations stored before CRM-291 (`Indian Rupee: ₹`, `US Dollar: $`, `Euro: €`, `GBP: £`, `AED: د.إ`) and

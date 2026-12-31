@@ -117,7 +117,6 @@ export const CONNECTOR_KEYS = CONNECTOR_CATALOG.map((c) => c.key);
 /** Connectors whose secrets live in the Connector table (set up on the All integrations tab). */
 export const HUB_CONNECTORS = ['quickemailverification', 'indiamart'] as const;
 export type HubConnectorKey = (typeof HUB_CONNECTORS)[number];
-export const isHubConnector = (value: unknown): value is HubConnectorKey => typeof value === 'string' && (HUB_CONNECTORS as readonly string[]).includes(value);
 
 /** Days of usage the All integrations tab sums. */
 export const USAGE_DAYS = 30;

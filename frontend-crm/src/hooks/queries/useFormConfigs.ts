@@ -168,14 +168,6 @@ export function resolveConfiguredFieldProps(
     };
 }
 
-/** Admin overrides for one built-in field of a module (label, required, hint, placeholder, size, visibility, options). */
-export function useConfiguredFieldProps(module: CrmModuleKey, fieldKey: string, defaults: ConfiguredFieldDefaults): ConfiguredFieldProps {
-    const configs = useFormConfigs();
-    // Raw list (deleted built-in fields included), so a deleted field resolves to `hidden` instead of "no config".
-    const field = configs?.fieldsByModule[module]?.find((f) => f.fieldKey === fieldKey && f.isSystem);
-    return resolveConfiguredFieldProps(configs, field, defaults);
-}
-
 /** A module's configured fields, grouped by tab and section, plus helpers. */
 export function useModuleFormConfig(module: CrmModuleKey) {
     const configs = useFormConfigs();

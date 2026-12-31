@@ -8,9 +8,6 @@
 export const INTEGRATION_PROVIDERS = ['google', 'microsoft', 'zoom'] as const;
 export type IntegrationProviderKey = (typeof INTEGRATION_PROVIDERS)[number];
 
-export const isIntegrationProvider = (value: unknown): value is IntegrationProviderKey =>
-    typeof value === 'string' && (INTEGRATION_PROVIDERS as readonly string[]).includes(value);
-
 export const PROVIDER_LABELS: Readonly<Record<IntegrationProviderKey, string>> = {
     google: 'Google Workspace',
     microsoft: 'Microsoft 365',
@@ -54,7 +51,6 @@ export const microsoftAuthorityUrl = (tenantId: string) => `https://login.micros
 export const GRAPH_API = 'https://graph.microsoft.com/v1.0';
 /** Client-credentials scope: every application permission (or RBAC for Applications role) the app holds. */
 export const GRAPH_DEFAULT_SCOPE = 'https://graph.microsoft.com/.default';
-export const ZOOM_TOKEN_URL = 'https://zoom.us/oauth/token';
 
 /** A Microsoft tenant: a directory GUID or a verified domain (e.g. nandiniinfosys.onmicrosoft.com). */
 export const MICROSOFT_TENANT_PATTERN = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?=.{3,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)$/i;

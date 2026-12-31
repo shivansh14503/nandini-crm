@@ -6,8 +6,7 @@ import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import { ROUTES } from '@/config/constants';
 import { MODULE_NOUNS, targetFieldLabel } from '@/lib/duplicates/catalog';
-import type { DupAction, DupModule } from '@/lib/duplicates/rules';
-import type { ExistingRecordMatch } from '@/services/lead.service';
+import type { DupAction } from '@/lib/duplicates/rules';
 import type { SeriesModule } from '@/types/documentSeries.types';
 import type { DuplicateMatch, MatchedModule } from '@/types/duplicates.types';
 
@@ -66,15 +65,9 @@ export interface RecordMatchView {
     name?: string;
     organizationName?: string | null;
     ownerName?: string | null;
-    /** "Mobile: +919811234567 (Office phone)", when known. */
-    matchedOn?: string;
-    /** The full match, when it came from the duplicate rules (not the legacy lookup). */
-    match?: DuplicateMatch;
+    /** "Mobile: +919811234567 (Office phone)". */
+    matchedOn: string;
 }
-
-const LEGACY_MODULE: Record<ExistingRecordMatch['entityType'], DupModule> = { Lead: 'leads', Contact: 'contacts', Organization: 'organizations' };
-
-const isDuplicateMatch = (m: DuplicateMatch | ExistingRecordMatch): m is DuplicateMatch => 'ruleId' in m;
 
 /** The matched record's column, when it isn't the user's own field ("Office phone" for a Mobile); '' otherwise. */
 export function otherMatchedColumn(match: DuplicateMatch): string {
@@ -90,11 +83,8 @@ export function matchedOnText(match: DuplicateMatch): string {
     return `${match.fieldLabel}: ${match.value}${suffix}`;
 }
 
-/** A duplicate-rules match, or the legacy `ExistingRecordMatch` shape (always a visible warn), as a list row. */
-export function toRecordMatchView(m: DuplicateMatch | ExistingRecordMatch): RecordMatchView {
-    if (!isDuplicateMatch(m)) {
-        return { key: `${m.entityType}:${m.id}`, module: LEGACY_MODULE[m.entityType], action: 'warn', visible: true, id: m.id, code: m.code, name: m.name, organizationName: m.organizationName };
-    }
+/** A duplicate-rules match as a list row. */
+export function toRecordMatchView(m: DuplicateMatch): RecordMatchView {
     return {
         key: m.ref,
         module: m.module,
@@ -106,7 +96,6 @@ export function toRecordMatchView(m: DuplicateMatch | ExistingRecordMatch): Reco
         organizationName: m.organizationName,
         ownerName: m.ownerName,
         matchedOn: matchedOnText(m),
-        match: m,
     };
 }
 

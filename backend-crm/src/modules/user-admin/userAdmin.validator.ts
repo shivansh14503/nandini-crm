@@ -24,7 +24,6 @@ export const MAX_USER_IMPORT_ROWS = 200;
  */
 export const MAX_USER_IMPORT_COMMIT_ROWS = 10;
 export const ADMIN_USER_STATUSES = ['active', 'inactive', 'all'] as const;
-export type AdminUserStatus = (typeof ADMIN_USER_STATUSES)[number];
 
 /** Trimmed with inner runs of spaces collapsed ("Sales   Manager" → "Sales Manager"). */
 const tidy = (value: unknown) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : value);

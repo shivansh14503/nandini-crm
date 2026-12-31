@@ -37,5 +37,3 @@ export const restoreDrillBodySchema = (today: string) =>
             note: optionalLongText(),
         })
         .strict();
-
-export type RestoreDrillBody = z.infer<ReturnType<typeof restoreDrillBodySchema>>;

@@ -94,5 +94,3 @@ export function exchangeRateIssue(rate: number | null | undefined, code: string)
     if (roundRate(rate) !== rate) return `Exchange Rate can have at most ${rateDecimals(rate)} decimals.`;
     return null;
 }
-
-export type QuotationFormSchemaType = z.infer<typeof quotationFormSchema>;

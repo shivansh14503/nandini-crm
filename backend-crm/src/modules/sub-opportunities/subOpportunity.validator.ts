@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { FIELD_MAX_LENGTH as L } from '../../config/fieldLimits.js';
-import { optionalDate, optionalLongText, optionalText, requiredLongText } from '../../validators/common.js';
+import { optionalDate, optionalLongText, optionalText } from '../../validators/common.js';
 import { SUB_OPPORTUNITY_STATUSES } from './subOpportunity.billing.js';
 
 const MAX_LINES = 200;
@@ -64,7 +64,3 @@ export const subOpportunityListQuerySchema = z.object({
     status: z.preprocess(csv, z.array(z.enum(SUB_OPPORTUNITY_STATUSES)).optional()),
     opportunityId: z.string().trim().max(50).optional(),
 });
-
-export type SubOpportunityCreateInput = z.infer<typeof subOpportunityCreateSchema>;
-export type SubOpportunityPreviewInput = z.infer<typeof subOpportunityPreviewSchema>;
-export type SubOpportunityUpdateInput = z.infer<typeof subOpportunityUpdateSchema>;

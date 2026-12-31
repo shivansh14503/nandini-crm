@@ -10,9 +10,6 @@ export const leadDetailQuery = leadHooks.detailQuery;
 
 export const usePaginatedLeads = leadHooks.usePaginatedList;
 export const useLead = leadHooks.useDetail;
-export const useCreateLead = leadHooks.useCreate;
-export const useUpdateLead = leadHooks.useUpdate;
-export const useDeleteLead = leadHooks.useDelete;
 export const useBulkDeleteLeads = leadHooks.useBulkDelete;
 
 /**

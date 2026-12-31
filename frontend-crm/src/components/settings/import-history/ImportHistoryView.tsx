@@ -5,12 +5,10 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
     Alert,
-    Autocomplete,
     Box,
     Button,
     LinearProgress,
     MenuItem,
-    Skeleton,
     Table,
     TableBody,
     TableCell,
@@ -28,9 +26,11 @@ import ManageSearchRoundedIcon from '@mui/icons-material/ManageSearchRounded';
 import UndoRoundedIcon from '@mui/icons-material/UndoRounded';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
-import { EmptyState, PillTabs, errorMessage, inputSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
+import { EmptyState, PillTabs, inputSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
+import { HistoryFooter, HistoryLoading, HistoryUserFilter, historyTabsSx, useHistoryUsers } from '@/components/settings/HistoryPage';
 import { useImportHistory } from '@/hooks/queries/useImportHistory';
-import { useMasterData } from '@/hooks/queries/useMasterData';
 import { isImportUndoActive, type ImportRunDetailsDto, type ImportRunDto, type ImportRunEntity, type ImportRunStatus } from '@/types/importHistory.types';
 import { hasAdminArea } from '@/utils/adminRoles';
 import { fmtCount, useDisplayFormats } from '@/utils/formats';
@@ -56,12 +56,6 @@ import {
 
 type ModuleTab = 'all' | ImportRunEntity;
 
-/** A user of the "Imported by" filter. */
-interface UserOption {
-    username: string;
-    name: string;
-}
-
 const linkActionSx = { ...actionButtonSx, textDecoration: 'none' } as const;
 
 /** The Audit Log filtered to everything one import wrote (its id is the entries' request id). */
@@ -83,7 +77,7 @@ export function ImportHistoryView() {
     const compact = useMediaQuery(theme.breakpoints.down('md'));
     const router = useRouter();
     const { user } = useAuth();
-    const { users } = useMasterData();
+    const { users, names } = useHistoryUsers();
     const canSeeUsers = hasAdminArea(user, 'users');
     const canOpenAuditLog = hasAdminArea(user, 'monitoring');
 
@@ -117,13 +111,6 @@ export function ImportHistoryView() {
         [canSeeUsers]
     );
 
-    const userOptions = useMemo<UserOption[]>(
-        () => [...users].map((u) => ({ username: u.username, name: u.name || u.username })).sort((a, b) => a.name.localeCompare(b.name)),
-        [users]
-    );
-    const userNames = useMemo(() => new Map(userOptions.map((u) => [u.username.toLowerCase(), u.name])), [userOptions]);
-    const selectedUser = requestedBy ? (userOptions.find((u) => u.username === requestedBy) ?? { username: requestedBy, name: requestedBy }) : null;
-
     const query = useImportHistory({ entity: moduleTab === 'all' ? null : moduleTab, requestedBy, status: status || null });
     const items = useMemo(() => (query.data?.pages ?? []).flatMap((p) => p.items), [query.data]);
     const filtered = moduleTab !== 'all' || Boolean(requestedBy) || Boolean(status);
@@ -145,61 +132,21 @@ export function ImportHistoryView() {
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, pb: 2 }}>
-            <Box sx={{ ...surfaceSx, p: { xs: 2, md: 2.5 }, display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
-                <Box
-                    sx={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: '10px',
-                        flexShrink: 0,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        backgroundColor: 'var(--mui-palette-primary-soft)',
-                        border: '1px solid var(--mui-palette-primary-softBorder)',
-                        color: 'var(--crm-text-blue-600)',
-                    }}
-                >
-                    <FileUploadOutlinedIcon />
-                </Box>
-                <Box sx={{ minWidth: 0 }}>
-                    <Typography component="h1" sx={{ fontWeight: 700, fontSize: '1.1rem', color: 'var(--crm-slate-900)' }}>
-                        Import History
-                    </Typography>
-                    <Typography sx={{ fontSize: '0.8rem', color: 'var(--mui-palette-text-secondary)', mt: 0.25, lineHeight: 1.55 }}>
-                        Every bulk import from a spreadsheet: who imported which file into which module, what it added, skipped or failed, and why. Open
-                        Details for the column mapping and the rows that were not imported, or the Audit Log for every change an import made. An import can be
-                        undone for 30 days.
-                    </Typography>
-                </Box>
-            </Box>
+            <AdminPageHeader
+                icon={<FileUploadOutlinedIcon />}
+                title="Import History"
+                description="Every bulk import from a spreadsheet: who imported which file into which module, what it added, skipped or failed, and why. Open Details for the column mapping and the rows that were not imported, or the Audit Log for every change an import made. An import can be undone for 30 days."
+            />
 
             <PillTabs
                 items={tabs}
                 value={moduleTab}
                 onChange={setModuleTab}
-                sx={{ p: 0.5, borderRadius: '10px', backgroundColor: 'var(--mui-palette-background-subtle)', border: '1px solid var(--mui-palette-border-main)' }}
+                sx={historyTabsSx}
             />
 
             <Box sx={{ display: 'flex', gap: 1.25, flexWrap: 'wrap', alignItems: 'center' }}>
-                <Autocomplete
-                    size="small"
-                    options={userOptions}
-                    value={selectedUser}
-                    onChange={(_, option) => setRequestedBy(option?.username ?? null)}
-                    getOptionLabel={(o) => o.name}
-                    isOptionEqualToValue={(a, b) => a.username === b.username}
-                    renderOption={({ key, ...props }, o) => (
-                        <Box component="li" key={key} {...props}>
-                            <Box sx={{ minWidth: 0 }}>
-                                <Typography sx={{ fontSize: '0.84rem', color: 'var(--crm-slate-900)', overflowWrap: 'anywhere' }}>{o.name}</Typography>
-                                <Typography sx={{ fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', overflowWrap: 'anywhere' }}>{o.username}</Typography>
-                            </Box>
-                        </Box>
-                    )}
-                    renderInput={(p) => <TextField {...p} label="Imported by" placeholder="Anyone" />}
-                    sx={{ ...inputSx, width: { xs: '100%', sm: 260 }, minWidth: 0 }}
-                />
+                <HistoryUserFilter label="Imported by" users={users} value={requestedBy} onChange={setRequestedBy} />
                 <TextField
                     select
                     size="small"
@@ -252,23 +199,9 @@ export function ImportHistoryView() {
             ))}
 
             {query.isError && items.length === 0 ? (
-                <Alert
-                    severity="error"
-                    sx={{ borderRadius: '10px', alignItems: 'center' }}
-                    action={
-                        <Button size="small" variant="outlined" sx={actionButtonSx} onClick={() => void query.refetch()} disabled={query.isFetching}>
-                            Try again
-                        </Button>
-                    }
-                >
-                    {errorMessage(query.error, 'Could not load the import history.')}
-                </Alert>
+                <LoadErrorAlert error={query.error} fallback="Could not load the import history." onRetry={() => void query.refetch()} retrying={query.isFetching} />
             ) : query.isPending ? (
-                <Box aria-busy="true" sx={{ display: 'flex', flexDirection: 'column', gap: 0.75 }}>
-                    {[0, 1, 2, 3].map((i) => (
-                        <Skeleton key={i} variant="rounded" height={48} sx={{ borderRadius: '8px' }} />
-                    ))}
-                </Box>
+                <HistoryLoading rowHeight={48} />
             ) : items.length === 0 ? (
                 <Box sx={surfaceSx}>
                     <EmptyState
@@ -287,7 +220,7 @@ export function ImportHistoryView() {
                         <RunCard
                             key={run.id}
                             run={run}
-                            byName={runByName(run, userNames)}
+                            byName={runByName(run, names)}
                             canOpenAuditLog={canOpenAuditLog}
                             onDetails={() => setDetailsId(run.id)}
                             onUndo={() => setUndoId(run.id)}
@@ -314,7 +247,7 @@ export function ImportHistoryView() {
                                 <RunRow
                                     key={run.id}
                                     run={run}
-                                    byName={runByName(run, userNames)}
+                                    byName={runByName(run, names)}
                                     canOpenAuditLog={canOpenAuditLog}
                                     onDetails={() => setDetailsId(run.id)}
                                     onUndo={() => setUndoId(run.id)}
@@ -325,15 +258,7 @@ export function ImportHistoryView() {
                 </TableContainer>
             )}
 
-            {query.isError && items.length > 0 && <Alert severity="warning">{errorMessage(query.error, 'Could not refresh the import history.')}</Alert>}
-
-            {query.hasNextPage && (
-                <Box sx={{ display: 'flex', justifyContent: 'center' }}>
-                    <Button variant="outlined" onClick={() => void query.fetchNextPage()} disabled={query.isFetchingNextPage} sx={actionButtonSx}>
-                        {query.isFetchingNextPage ? 'Loading…' : 'Load more'}
-                    </Button>
-                </Box>
-            )}
+            <HistoryFooter query={query} refreshFallback="Could not refresh the import history." hasRows={items.length > 0} />
 
             {detailsId && (
                 <ImportRunDetailsDialog

@@ -70,8 +70,6 @@ export const developmentProjectFormSchema = z
 // Advance Amount (shown, required and emptied by Advance Received Yes, within the Project Amount) comes from the form's
 // Field Rules (CRM-607).
 
-export type DevelopmentProjectFormSchemaType = z.infer<typeof developmentProjectFormSchema>;
-
 // ── The version loop (backend devProject.loop.validator.ts) ──────────────────
 
 /** Uploaded files of a dialog field (the API's file objects; no default: each dialog sets its own start). */

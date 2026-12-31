@@ -64,6 +64,11 @@ opportunity's serial and invoice, a city's state) **goes away when the pick is c
 the user edited it: fill through the shared `usePickerAutofill` (or the `PickerAutofill` class outside React Hook
 Form), never per-form clear code: see [.claude/rules/picker-autofill.md](.claude/rules/picker-autofill.md).
 
+A new screen is never a copy of another screen's code: a quick create dialog is built with `QuickCreateDialog` /
+`QuickCreateFrame` (`@/components/common/QuickCreateDialog`), a rule's run log with `RunLogPanel` / `RunLogRow`, a failed
+read on an admin page with `LoadErrorAlert` / `RefreshWarningAlert`, and the editor of one company setting with the
+`SettingEditor` pieces (all in `@/components/settings/`): see `docs/system-design.md` §8.70.
+
 ---
 
 ## 1. Core Brand Identity: Light Mode = Blue, Dark Mode = Green

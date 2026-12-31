@@ -25,19 +25,6 @@ import {
 } from '../../validators/common.js';
 import { corporateEmailListSchema } from '../shared/entityEmails.js';
 
-/** LEAD_STATUSES from frontend-crm/src/types/lead.types.ts. */
-export const LEAD_STATUSES = [
-    'New',
-    'In Process',
-    'Contacted',
-    'In Discussion',
-    'Demo Scheduled',
-    'Proposal Sent',
-    'Qualified',
-    'Negotiation',
-    'Converted',
-    'Unqualified / Lost',
-] as const;
 export const CONVERTED_STATUS = 'Converted';
 /** A new lead's status (the `lead_status` default). */
 export const NEW_STATUS = 'New';
@@ -201,8 +188,6 @@ export const convertPreviewSchema = convertLeadSchema.pick({ existingOrganizatio
         }),
 });
 
-export type ConvertPreviewInput = z.infer<typeof convertPreviewSchema>;
-
 export const leadListQuerySchema = z.object({
     status: csvQuery,
     /** e.g. `excludeStatus=Converted` to hide converted leads. */
@@ -234,13 +219,3 @@ export const LEAD_SORT_FIELDS = [
     'nextFollowupDate',
     'assignedTo',
 ] as const;
-
-/** GET /api/leads/check-duplicates: informational "already in the CRM" lookup for the lead / contact forms. */
-export const checkLeadDuplicatesQuerySchema = z.object({
-    mobile: z.string().trim().max(30).optional(),
-    emails: csvQuery,
-    /** The record being edited, so its own mobile / emails aren't reported. */
-    excludeId: z.string().trim().max(64).optional(),
-    /** Which kind of record `excludeId` is (defaults to a lead). */
-    excludeType: z.enum(['lead', 'contact', 'organization']).optional(),
-});

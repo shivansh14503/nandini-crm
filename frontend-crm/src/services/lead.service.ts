@@ -1,19 +1,6 @@
 import type { Lead, LeadFormData } from '../types/lead.types';
 import { createCrudService } from './base.service';
-import { createListQueryApi, type ListQuery, type ListSummary, type ListSummaryQuery } from './listQuery.service';
-
-/**
- * The legacy "already in CRM" match shape (GET /api/leads/check-duplicates, deprecated by the duplicate rules, DAT-01).
- * `ExistingRecordMatches` still accepts it; new code uses `DuplicateMatch` (types/duplicates.types.ts).
- */
-export interface ExistingRecordMatch {
-    entityType: 'Lead' | 'Contact' | 'Organization';
-    id: string;
-    /** Lead / contact / account code. */
-    code: string;
-    name: string;
-    organizationName?: string;
-}
+import { createListQueryApi, type ListQuery, type ListSummaryQuery } from './listQuery.service';
 
 /** Quick view pill of the Leads list (`'all'` = none). */
 export type LeadListPill = 'hot' | 'followup_today' | 'overdue' | 'my_leads';
@@ -21,7 +8,6 @@ export type LeadListPill = 'hot' | 'followup_today' | 'overdue' | 'my_leads';
 export type LeadListStatusBucket = 'new' | 'in_process' | 'converted' | 'lost';
 export type LeadListQuery = ListQuery<LeadListPill, LeadListStatusBucket>;
 export type LeadListSummaryQuery = ListSummaryQuery<LeadListPill>;
-export type LeadListSummary = ListSummary<LeadListPill>;
 
 const baseLeadService = createCrudService<Lead, LeadFormData, Partial<LeadFormData>>('/api/leads');
 

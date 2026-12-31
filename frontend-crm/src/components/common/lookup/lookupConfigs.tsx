@@ -70,13 +70,6 @@ function criteriaOf(build: (add: { contains: (key: string, value?: string) => vo
     return { conditions };
 }
 
-/** A picker's filter values (its locked ones applied) as list criteria (null when none applies), e.g. for `POST /resolve` or a count. */
-export function lookupCriteria(spec: LookupServerSpec | undefined, filters: LookupFilterValues | undefined): Pick<FilterCriteria, 'conditions'> | null {
-    if (!spec || !filters) return null;
-    const criteria = spec.toCriteria(filters);
-    return Object.keys(criteria.conditions).length ? criteria : null;
-}
-
 /** A preset with a field's own wording (see LookupCopy) applied; unchanged without one. */
 export function applyLookupCopy<T>(preset: LookupPreset<T>, copy?: LookupCopy): LookupPreset<T> {
     if (!copy) return preset;
@@ -94,36 +87,6 @@ export function applyLookupCopy<T>(preset: LookupPreset<T>, copy?: LookupCopy): 
 }
 
 // ─── Shared cell renderers ────────────────────────────────────────────────────
-
-export function StatusChip({ status }: { status: string }) {
-    const isActive = status === 'Active';
-    const isInactive = status === 'Inactive';
-    const bg = isActive ? 'var(--mui-palette-success-soft)' : isInactive ? 'var(--mui-palette-error-soft)' : 'var(--mui-palette-background-hover)';
-    const color = isActive ? 'var(--crm-emerald-600)' : isInactive ? 'var(--mui-palette-error-main)' : 'var(--mui-palette-text-secondary)';
-    const border = isActive ? 'var(--mui-palette-success-softBorder)' : isInactive ? 'var(--mui-palette-error-softBorder)' : 'var(--mui-palette-border-main)';
-    const dot = isActive ? 'var(--crm-emerald-500)' : isInactive ? 'var(--crm-red-500)' : 'var(--mui-palette-text-muted)';
-    return (
-        <Box
-            component="span"
-            sx={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 0.6,
-                px: 0.9,
-                py: 0.2,
-                borderRadius: '12px',
-                fontSize: '0.72rem',
-                fontWeight: 700,
-                backgroundColor: bg,
-                color,
-                border: `1px solid ${border}`,
-            }}
-        >
-            <Box component="span" sx={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: dot }} />
-            {status || '-'}
-        </Box>
-    );
-}
 
 const PrimaryText = ({ children }: { children: React.ReactNode }) => (
     <Typography sx={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--crm-blue-700)', '&:hover': { textDecoration: 'underline' } }}>

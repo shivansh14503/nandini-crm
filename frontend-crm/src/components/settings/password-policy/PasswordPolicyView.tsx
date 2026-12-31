@@ -6,10 +6,6 @@ import {
     Box,
     Button,
     Checkbox,
-    Dialog,
-    DialogActions,
-    DialogContent,
-    DialogTitle,
     FormControlLabel,
     InputAdornment,
     Skeleton,
@@ -21,19 +17,17 @@ import { useQueryClient } from '@tanstack/react-query';
 import { AppToast } from '@/components/common/AppToast';
 import { PasswordRulesChecklist } from '@/components/common/PasswordRulesChecklist';
 import { PasswordInput } from '@/components/profile/ChangePasswordCard';
-import { phoneDialogPaperSx } from '@/components/profile/profileUi';
-import { errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, inputSx, panelHeaderSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useLeaveGuard } from '@/components/settings/useLeaveGuard';
 import { useAdminSetting } from '@/hooks/queries/useAdminSetting';
-import { useMasterData } from '@/hooks/queries/useMasterData';
 import { PASSWORD_POLICY_QUERY_KEY } from '@/hooks/queries/usePasswordPolicy';
 import { ApiClientError } from '@/services/apiClient';
-import { findCrmUser } from '@/services/masterData.store';
 import type { AdminSettingDto } from '@/types/adminSettings.types';
-import { fmtInstant } from '@/utils/formats';
 import { PASSWORD_POLICY_LIMITS as L, publicPasswordPolicy, type PasswordPolicy } from '@/utils/passwordPolicy';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
+import { LoadErrorAlert, RefreshWarningAlert } from '@/components/settings/LoadErrorAlert';
+import { ResetSettingDialog, ResetSettingRow, SettingLastChanged, useSettingDraft } from '@/components/settings/SettingEditor';
 import { SaveActions } from '@/components/common/SaveActions';
 
 /** The company setting this page edits (backend auth/passwordPolicy.ts). */
@@ -78,6 +72,8 @@ const draftFrom = (p: PasswordPolicy): Draft => ({
     'lockout.windowMinutes': String(p.lockout.windowMinutes),
     'lockout.lockMinutes': String(p.lockout.lockMinutes),
 });
+
+const draftOfSetting = (setting: AdminSettingDto<PasswordPolicy>): Draft => draftFrom(setting.value);
 
 const sameDraft = (a: Draft, b: Draft) => (Object.keys(a) as (keyof Draft)[]).every((k) => a[k] === b[k]);
 
@@ -128,23 +124,8 @@ function fieldErrorsOf(err: unknown): FieldErrors {
 
 const isConflict = (err: unknown) => err instanceof ApiClientError && (err.status === 409 || err.details?.code === 'SETTING_VERSION_CONFLICT');
 
-const buttonSize = { minHeight: 40 } as const;
 const hintSx = { fontSize: '0.72rem', color: 'var(--mui-palette-text-secondary)', lineHeight: 1.45 } as const;
 const checkLabelSx = { m: 0, minHeight: 40, '& .MuiFormControlLabel-label': { fontSize: '0.85rem', color: 'var(--crm-slate-900)' } } as const;
-
-const resetButtonSx = {
-    ...secondaryButtonSx,
-    ...buttonSize,
-    '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)', borderColor: 'var(--mui-palette-error-softBorder)' },
-} as const;
-
-const dangerButtonSx = {
-    ...primaryButtonSx,
-    ...buttonSize,
-    color: '#ffffff',
-    background: 'var(--crm-fill-red-700)',
-    '&:hover': { background: 'var(--crm-fill-red-800)', boxShadow: 'none' },
-} as const;
 
 function Section({ id, title, subtitle, children }: { id: string; title: string; subtitle: string; children: React.ReactNode }) {
     return (
@@ -204,30 +185,6 @@ function NumberInput({
     );
 }
 
-function ResetDialog({ open, pending, onClose, onConfirm }: { open: boolean; pending: boolean; onClose: () => void; onConfirm: () => void }) {
-    return (
-        <Dialog open={open} onClose={pending ? undefined : onClose} fullWidth maxWidth="xs" aria-labelledby="password-policy-reset-title" slotProps={{ paper: { sx: phoneDialogPaperSx } }}>
-            <DialogTitle id="password-policy-reset-title" sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)' }}>
-                Go back to the built-in rules?
-            </DialogTitle>
-            <DialogContent>
-                <Typography sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-700)', lineHeight: 1.55 }}>
-                    New passwords need 8 characters with a letter and a number, and can&apos;t be the username. Passwords stop expiring, old ones
-                    aren&apos;t checked, and 5 wrong passwords in 15 minutes lock an account for 15 minutes.
-                </Typography>
-            </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2, gap: 1, flexWrap: 'wrap' }}>
-                <Button variant="outlined" onClick={onClose} disabled={pending} sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }}>
-                    Cancel
-                </Button>
-                <Button variant="contained" onClick={onConfirm} disabled={pending} sx={{ ...dangerButtonSx, flex: { xs: 1, sm: 'none' } }}>
-                    {pending ? 'Resetting…' : 'Reset'}
-                </Button>
-            </DialogActions>
-        </Dialog>
-    );
-}
-
 function LoadingState() {
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }} aria-busy="true">
@@ -248,25 +205,13 @@ function LoadingState() {
 export function PasswordPolicyView() {
     const queryClient = useQueryClient();
     const { query, save, reset } = useAdminSetting<PasswordPolicy>(SETTING_KEY);
-    useMasterData();
-    const [draft, setDraft] = useState<Draft | null>(null);
-    const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-    const [conflict, setConflict] = useState(false);
+    const { draft, setDraft, saved, dirty, fieldErrors, setFieldErrors, discard } = useSettingDraft<AdminSettingDto<PasswordPolicy>, Draft, NumberField>(query.data, draftOfSetting, sameDraft);
+    // The server copy another admin's change was found against: the warning goes once a newer copy is loaded.
+    const [conflictWith, setConflictWith] = useState<AdminSettingDto<PasswordPolicy> | null>(null);
+    const conflict = Boolean(query.data) && conflictWith === query.data;
     const [confirmReset, setConfirmReset] = useState(false);
     const [sample, setSample] = useState('');
     const [toast, setToast] = useState<{ open: boolean; message: string; severity: 'success' | 'error' }>({ open: false, message: '', severity: 'success' });
-
-    // Take the server copy on first load and after every save / reset ("adjust state while rendering").
-    const [syncedFrom, setSyncedFrom] = useState<AdminSettingDto<PasswordPolicy> | undefined>(undefined);
-    if (query.data && query.data !== syncedFrom) {
-        setSyncedFrom(query.data);
-        setDraft(draftFrom(query.data.value));
-        setFieldErrors({});
-        setConflict(false);
-    }
-
-    const saved = query.data ? draftFrom(query.data.value) : null;
-    const dirty = Boolean(draft && saved && !sameDraft(draft, saved));
     const pending = save.isPending || reset.isPending;
     useLeaveGuard(dirty, LEAVE_MESSAGE);
 
@@ -286,27 +231,13 @@ export function PasswordPolicyView() {
 
     if (query.isPending || (!draft && !query.isError)) return <LoadingState />;
     if (!draft || !query.data) {
-        return (
-            <Alert
-                severity="error"
-                sx={{ borderRadius: '10px', alignItems: 'center' }}
-                action={
-                    <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize }} onClick={() => void query.refetch()} disabled={query.isFetching}>
-                        Try again
-                    </Button>
-                }
-            >
-                {errorMessage(query.error, 'Could not load the password policy.')}
-            </Alert>
-        );
+        return <LoadErrorAlert error={query.error} fallback="Could not load the password policy." onRetry={() => void query.refetch()} retrying={query.isFetching} />;
     }
 
     const setting = query.data;
     const localIssues = draftIssues(draft);
     const valid = Object.keys(localIssues).length === 0;
     const canSave = dirty && valid && !pending;
-    const changedBy = setting.updatedBy ? findCrmUser(setting.updatedBy)?.name || setting.updatedBy : null;
-    const changedAt = fmtInstant(setting.updatedAt);
     // The preview follows the draft; an out-of-range length previews as the nearest allowed one.
     const previewLength = Math.min(L.minLength.max, Math.max(L.minLength.min, Math.trunc(Number(draft.minLength)) || L.minLength.min));
     const previewPolicy = publicPasswordPolicy({
@@ -333,7 +264,7 @@ export function PasswordPolicyView() {
             await save.mutateAsync(policyFrom(draft));
             afterWrite('Password policy saved. It applies to the next password set and the next sign-in.');
         } catch (err) {
-            if (isConflict(err)) setConflict(true);
+            if (isConflict(err)) setConflictWith(setting);
             setFieldErrors(fieldErrorsOf(err));
             setToast({ open: true, message: errorMessage(err, 'Could not save the password policy.'), severity: 'error' });
         }
@@ -346,7 +277,7 @@ export function PasswordPolicyView() {
             afterWrite('Back to the built-in password rules.');
         } catch (err) {
             setConfirmReset(false);
-            if (isConflict(err)) setConflict(true);
+            if (isConflict(err)) setConflictWith(setting);
             setToast({ open: true, message: errorMessage(err, 'Could not reset the password policy.'), severity: 'error' });
         }
     };
@@ -367,10 +298,7 @@ export function PasswordPolicyView() {
                 }
                 actions={
                     <SaveActions
-                        onCancel={() => {
-                            if (saved) setDraft(saved);
-                            setFieldErrors({});
-                        }}
+                        onCancel={discard}
                         cancelDisabled={!dirty || pending}
                         onSave={onSave}
                         saving={save.isPending}
@@ -384,7 +312,7 @@ export function PasswordPolicyView() {
                     severity="warning"
                     sx={{ borderRadius: '10px', fontSize: '0.8rem', alignItems: 'center' }}
                     action={
-                        <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize }} onClick={() => void query.refetch()} disabled={query.isFetching}>
+                        <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, minHeight: 40 }} onClick={() => void query.refetch()} disabled={query.isFetching}>
                             Reload
                         </Button>
                     }
@@ -394,9 +322,9 @@ export function PasswordPolicyView() {
             )}
 
             {query.isError && (
-                <Alert severity="warning" sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>
+                <RefreshWarningAlert onRetry={() => void query.refetch()} retrying={query.isFetching}>
                     Could not refresh the password policy. Showing the last loaded one.
-                </Alert>
+                </RefreshWarningAlert>
             )}
 
             {setting.isDefault ? (
@@ -404,10 +332,7 @@ export function PasswordPolicyView() {
                     Using the CRM&apos;s built-in rules. Change anything below and save to set your company&apos;s own.
                 </Alert>
             ) : (
-                <Alert severity="success" sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>
-                    Last changed{changedBy ? ` by ${changedBy}` : ''}
-                    {changedAt ? ` on ${changedAt}` : ''}.
-                </Alert>
+                <SettingLastChanged updatedBy={setting.updatedBy} updatedAt={setting.updatedAt} />
             )}
 
             <Box sx={{ display: 'grid', gap: 2, alignItems: 'start', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 340px)' } }}>
@@ -478,14 +403,13 @@ export function PasswordPolicyView() {
                     </Section>
 
                     {!setting.isDefault && (
-                        <Box sx={{ ...surfaceSx, px: 2, py: 1.5, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
-                            <Typography sx={{ flex: 1, minWidth: 200, fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>
-                                Go back to the rules the CRM had before a policy was saved.
-                            </Typography>
-                            <Button variant="outlined" sx={resetButtonSx} disabled={pending} onClick={() => setConfirmReset(true)}>
-                                Reset to built-in rules
-                            </Button>
-                        </Box>
+                        <ResetSettingRow
+                            hint="Go back to the rules the CRM had before a policy was saved."
+                            label="Reset to built-in rules"
+                            disabled={pending}
+                            onReset={() => setConfirmReset(true)}
+                            sx={surfaceSx}
+                        />
                     )}
                 </Box>
 
@@ -505,7 +429,17 @@ export function PasswordPolicyView() {
                 </Box>
             </Box>
 
-            <ResetDialog open={confirmReset} pending={reset.isPending} onClose={() => setConfirmReset(false)} onConfirm={onReset} />
+            <ResetSettingDialog
+                open={confirmReset}
+                pending={reset.isPending}
+                titleId="password-policy-reset-title"
+                title="Go back to the built-in rules?"
+                onClose={() => setConfirmReset(false)}
+                onConfirm={onReset}
+            >
+                New passwords need 8 characters with a letter and a number, and can&apos;t be the username. Passwords stop expiring, old ones aren&apos;t
+                checked, and 5 wrong passwords in 15 minutes lock an account for 15 minutes.
+            </ResetSettingDialog>
             <AppToast open={toast.open} message={toast.message} severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))} />
         </Box>
     );

@@ -53,4 +53,3 @@ export const submitBodySchema = z.object({
         .partial()
         .default({}),
 });
-export type SubmitBody = z.infer<typeof submitBodySchema>;

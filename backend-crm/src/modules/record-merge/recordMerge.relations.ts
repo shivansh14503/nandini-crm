@@ -11,8 +11,6 @@ import type { MergeModule } from './recordMerge.modules.js';
  * value in `oldName` / `oldCode`), because the name sync skips deleted rows.
  */
 
-export type MoveKind = 'repoint' | 'deleted' | 'field' | 'json' | 'text';
-
 export interface RelationSpec {
     /** `<Table>.<column>`: the key of the merge's counts. */
     key: string;
@@ -457,11 +455,6 @@ export function seriesBackSql(values: { mergeId: string; now: Date }, opts: { to
         `FROM [dbo].[ActivitySeries] t JOIN [dbo].[RecordMergeMove] m ON m.[rowId] = t.[id] AND m.[mergeId] = @P1 AND m.[kind] = N'json' AND m.[tableName] = N'ActivitySeries'\n` +
         `WHERE t.[templateJson] = m.[newValue]`;
     return { sql, params: [values.mergeId, values.now] };
-}
-
-/** Every relation of a module whose rows a merge may have logged (`repoint`), EntityEmail aside. */
-export function relationOf(module: MergeModule, tableName: string, columnName: string): RelationSpec | undefined {
-    return RELATIONS[module].find((spec) => spec.table === tableName && spec.column === columnName);
 }
 
 /** The text-link specs by `Table.column`. */

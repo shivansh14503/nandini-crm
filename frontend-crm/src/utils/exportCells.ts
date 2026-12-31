@@ -39,12 +39,6 @@ export function exportUser(value: string | null | undefined): string {
     return findCrmUser(value)?.name || value;
 }
 
-/** Several CRM users (an array or a comma-separated string) by display name, joined with `; `. */
-export function exportUsers(values: readonly (string | null | undefined)[] | string | null | undefined): string {
-    const list = typeof values === 'string' ? values.split(',') : (values ?? []);
-    return exportList(list.map((v) => exportUser(v?.trim())));
-}
-
 /**
  * A number as plain digits (`1234567.5`): no grouping, no currency symbol, so spreadsheets read it as a number.
  * Numeric strings are accepted; empty, non-numeric or non-finite → ''. `decimals` rounds to a fixed count.

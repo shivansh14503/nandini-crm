@@ -105,7 +105,7 @@ export interface RecordFileUpload {
     truncated: boolean;
 }
 
-export { RECORD_FILE_SELECT, toRecordFileDto, type RecordFileDto } from './recordFile.dto.js';
+export { toRecordFileDto, type RecordFileDto } from './recordFile.dto.js';
 import { RECORD_FILE_SELECT, toRecordFileDto, type RecordFileDto } from './recordFile.dto.js';
 
 const startsWith = (data: Buffer, bytes: number[]) => data.length >= bytes.length && bytes.every((b, i) => data[i] === b);

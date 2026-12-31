@@ -7,7 +7,7 @@ import { isValidE164, normalizePhone } from '../../validators/common.js';
 /**
  * Phone backfill (DAT-01 PR B, `npm run phones:normalize`): rewrites the stored phone numbers that aren't in E.164 form
  * yet (`9811234567`, `+91 98112 34567`, `09811234567` → `+919811234567`), so the duplicate rules' phone groups
- * (`scanDuplicateGroups`, DAT-02) compare like with like. An operator runs it by hand; it is never a start-up job.
+ * (`scanRuleGroups`, DAT-02) compare like with like. An operator runs it by hand; it is never a start-up job.
  *
  *  • Only values `normalizePhone` turns into a valid E.164 number different from the stored one are rewritten.
  *    Unparseable values are listed and never touched; blank and already-E.164 values are left alone.

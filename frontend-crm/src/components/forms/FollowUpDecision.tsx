@@ -25,7 +25,7 @@ import type { ConfigValidationIssue } from '@/utils/formConfig';
  * leads for the Rating rules (`useLeadRatingConfig`), opportunities for the Sales Stages each option fits
  * (`useOpportunityResponseConfig`).
  */
-export { activityResponseCategory, CUSTOMER_RESPONSE_CATEGORIES } from '@/utils/formConfig';
+export { activityResponseCategory } from '@/utils/formConfig';
 
 /** Fallback options while the admin configuration loads (same defaults as the backend seed). */
 export const CUSTOMER_RESPONSES: string[] = [

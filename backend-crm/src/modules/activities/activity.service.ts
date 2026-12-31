@@ -643,14 +643,6 @@ export async function softDeleteActivityRow(
     return { before: existing, after };
 }
 
-/**
- * Inserts an activity inside the caller's transaction; cache invalidation and notifications are the caller's job.
- * Activities are unnumbered (no document series).
- */
-export async function createActivityRecord(tx: TransactionClient, input: ActivityInput, schedule: Schedule, user: AuthUser, now = new Date()): Promise<ActivityView> {
-    return toActivityView(await insertActivityRow(tx, input, schedule, crmWriter(user), now), user);
-}
-
 function listWhere(filters: ReturnType<typeof activityListQuerySchema.parse>, search: string | undefined, user: AuthUser, now: Date): Prisma.ActivityWhereInput {
     const and: Prisma.ActivityWhereInput[] = [{ isDeleted: false }, activityScopeWhere(user)];
     if (filters.followupType?.length) and.push({ followupType: { in: filters.followupType } });

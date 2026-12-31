@@ -1,4 +1,4 @@
-import type { AdminAreaKey, AdminSettingDto } from '../types/adminSettings.types';
+import type { AdminSettingDto } from '../types/adminSettings.types';
 import type { ApiResponse } from '../types/api.types';
 import { apiClient } from './apiClient';
 
@@ -10,10 +10,6 @@ const path = (key: string) => `${BASE}/${encodeURIComponent(key)}`;
  * screen showed (`clientVersion`); a newer saved version answers 409 SETTING_VERSION_CONFLICT.
  */
 export const adminSettingsService = {
-    async list(area?: AdminAreaKey): Promise<AdminSettingDto[]> {
-        const res = await apiClient.get<ApiResponse<AdminSettingDto[]>>(area ? `${BASE}?area=${encodeURIComponent(area)}` : BASE);
-        return res.data;
-    },
     async get<T>(key: string): Promise<AdminSettingDto<T>> {
         const res = await apiClient.get<ApiResponse<AdminSettingDto<T>>>(path(key));
         return res.data;

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
  *
  * Rewrites stored phone numbers that aren't in E.164 form yet (Lead mobile / other phone, Contact mobile / office
  * phone / phone 3-5, Referral mobile) when they read as a valid number; unparseable values are listed and never
- * touched. Afterwards the duplicate rules' phone groups (`scanDuplicateGroups`) are right. Safe to run again (a second
+ * touched. Afterwards the duplicate rules' phone groups (`scanRuleGroups`) are right. Safe to run again (a second
  * run changes nothing) and next to users' saves (a row changed meanwhile is skipped). Not a start-up job: run it from
  * backend-crm with the production .env (DATABASE_URL), after a dry run.
  */

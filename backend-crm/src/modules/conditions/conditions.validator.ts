@@ -4,7 +4,6 @@ import { HttpError } from '../../utils/httpError.js';
 import { businessNow } from '../../validators/notInPast.js';
 import {
     CONDITION_OPERATORS,
-    MAX_DEPTH,
     MAX_RULES,
     validateConditions,
     type ConditionContext,
@@ -51,4 +50,4 @@ export function businessConditionContext(getValue: ConditionContext['getValue'],
     return { today: businessNow().slice(0, 10), timeZone: ENV.BUSINESS_TIMEZONE, getValue, previous };
 }
 
-export { MAX_DEPTH, MAX_RULES };
+export { MAX_RULES };

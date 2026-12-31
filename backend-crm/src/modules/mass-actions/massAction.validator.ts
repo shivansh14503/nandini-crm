@@ -29,7 +29,6 @@ export const massStartBodySchema = z.object({
     /** delete: the number of records the admin typed (must match the matches now). */
     confirmCount: z.coerce.number().int().min(0).optional(),
 });
-export type MassStartBody = z.infer<typeof massStartBodySchema>;
 
 export const massHistoryQuerySchema = z.object({
     limit: z.coerce.number().int().min(1).max(MAX_HISTORY).catch(20).default(20),

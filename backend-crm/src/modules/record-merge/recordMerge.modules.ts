@@ -5,5 +5,3 @@
  */
 export const MERGE_MODULES = ['leads', 'contacts', 'organizations'] as const;
 export type MergeModule = (typeof MERGE_MODULES)[number];
-
-export const isMergeModule = (value: unknown): value is MergeModule => typeof value === 'string' && (MERGE_MODULES as readonly string[]).includes(value);
