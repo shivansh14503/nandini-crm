@@ -6,7 +6,7 @@ import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlin
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
-import { SectionCard } from '@/components/forms';
+import { SectionCard } from '@/components/forms/SectionCard';
 import { DragHandle, inputSx, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { useDragReorder } from '@/components/settings/form-customization/useDragReorder';
 import { ACCOUNT_TYPES } from '@/config/constants';

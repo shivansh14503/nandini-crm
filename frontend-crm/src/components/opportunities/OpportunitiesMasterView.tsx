@@ -19,7 +19,7 @@ import { buildExtendedSearchConfig } from '../common/buildExtendedSearchConfig';
 import { AppToast } from '../common/AppToast';
 import { RecordDrawerLink } from '@/components/common/RecordDrawerLink';
 import { useSaveFlash } from '@/utils/saveFlash';
-import { DataImportModal } from '../common/import';
+import { DataImportModal } from '../common/import/DataImportModal';
 import { type DataTableFilterItem } from '../common/DataTable';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
@@ -38,13 +38,16 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import type { OpportunityFilterTab, OpportunitySortField } from './master';
-import { OpportunityDetailDrawer } from './OpportunityDetailDrawer';
 import { useSearchScope } from '../search/SearchScope';
 import { opportunityProductNames, opportunityQuoteCreated, opportunityQuoteSent, useOpportunityColumns } from './opportunityColumns';
 import { useOpportunitiesSearchResults } from './master/useOpportunitiesSearchResults';
 import type { CsvColumn } from '@/utils/csvExport';
 import { exportDate, exportDateTime, exportList, exportMoney, exportUser } from '@/utils/exportCells';
 import { ProductLinkFilter } from './master/ProductLinkFilter';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// Fetched when a row is first opened (or once the page is idle), not with the list: see lazyOnOpen.
+const OpportunityDetailDrawer = lazyOnOpen(() => import('./OpportunityDetailDrawer').then((m) => m.OpportunityDetailDrawer));
 
 /** Stable empty list while the first page loads (keeps memoized filters from recomputing). */
 const NO_RECORDS: Opportunity[] = [];
@@ -471,6 +474,7 @@ export function OpportunitiesMasterView() {
             }}
             drawer={
                 <OpportunityDetailDrawer
+                    preloadWhenIdle
                     opportunity={selectedDrawerOpp}
                     open={Boolean(selectedDrawerOpp)}
                     onClose={closeDrawer}

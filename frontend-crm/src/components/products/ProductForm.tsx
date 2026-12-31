@@ -4,12 +4,10 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { FormProvider, useWatch, type Path } from 'react-hook-form';
-import InventoryOutlinedIcon from '@mui/icons-material/InventoryOutlined';
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
-import { type FormTabDefinition } from '../common/Drawer';
 import { ROUTES } from '@/config/constants';
 
 import { useRecordReturn } from '@/hooks/useRecordReturn';
@@ -46,6 +44,7 @@ import { ProductStatusSection, type SavedProductStatus } from './ProductStatusSe
 import { LINE_ITEM_TAX_RATE_CATEGORY, LINE_ITEM_TAX_RATES } from '@/lib/line-items';
 import { serverFieldErrorType } from '@/components/forms/FieldNotice';
 import { DuplicateNoticesProvider } from '@/components/forms/DuplicateNotices';
+import { PRODUCT_FORM_TABS } from './productFormTabs';
 
 // ─── Option Lists ──────────────────────────────────────────────────────────────
 // Fallbacks only: inside the FormConfigProvider every dropdown offers the admin's options. Product Category is the
@@ -92,15 +91,6 @@ const DEFAULT_FORM: ProductFormData = {
     status: ACTIVE_PRODUCT_STATUS,
     inactivityReason: '',
 };
-
-// ─── Single Source of Truth for Product Form Tabs ─────────────────────────────
-export const PRODUCT_FORM_TABS: FormTabDefinition[] = [
-    {
-        id: 'overview',
-        label: 'Overview',
-        icon: <InventoryOutlinedIcon sx={{ fontSize: 18, color: 'var(--crm-text-blue-600)' }} />,
-    },
-];
 
 // ─── Props ─────────────────────────────────────────────────────────────────────
 export interface ProductFormProps {
@@ -292,7 +282,6 @@ export default function ProductForm({
                             </FormGrid>
                         </FormSection>
 
-
                         {/* ════════════════════════════════════════════════
                             Section 2: Pricing & Tax
                            ════════════════════════════════════════════════ */}
@@ -393,7 +382,6 @@ export default function ProductForm({
                                 />
                             </FormGrid>
                         </FormSection>
-
 
                         {/* ════════════════════════════════════════════════
                             Section 3: Description & Terms

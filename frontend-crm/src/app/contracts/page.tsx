@@ -9,7 +9,7 @@ import { useFreshOnReturn } from '@/hooks/useFreshOnReturn';
 import { Navbar } from '@/components/layout/Navbar';
 import { PendingPage } from '@/components/layout/PendingPage';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
-import { ContractsMasterView } from '@/components/contracts';
+import { ContractsMasterView } from '@/components/contracts/ContractsMasterView';
 
 function ContractsContent() {
     const searchParams = useSearchParams();

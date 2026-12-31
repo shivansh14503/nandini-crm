@@ -16,7 +16,7 @@ import { buildExtendedSearchConfig } from '../../common/buildExtendedSearchConfi
 import { AppToast } from '../../common/AppToast';
 import { RecordDrawerLink } from '@/components/common/RecordDrawerLink';
 import { useSaveFlash } from '@/utils/saveFlash';
-import { DataImportModal } from '../../common/import';
+import { DataImportModal } from '../../common/import/DataImportModal';
 import { type DataTableFilterItem } from '../../common/DataTable';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
@@ -25,7 +25,6 @@ import { contactService, type ContactListQuery } from '@/services/contact.servic
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import type { Contact } from '@/types/contact.types';
 import type { ContactFilterTab } from './types';
-import { ContactDetailDrawer } from '../ContactDetailDrawer';
 import { useSearchScope } from '../../search/SearchScope';
 import { useContactsSearchResults } from './useContactsSearchResults';
 import { contactLocation, contactPhoneText, contactPrimaryEmail, useContactColumns } from './contactColumns';
@@ -35,6 +34,10 @@ import { exportDateTime, exportList, exportUser, exportYesNo } from '@/utils/exp
 import { scorecardCountsFromSummary } from '../../common/scorecard/scorecardItems';
 import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../../common/scorecard/useModuleScorecard';
 import { useMergedRecordRedirect } from '@/hooks/useMergedRecordRedirect';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// Fetched when a row is first opened (or once the page is idle), not with the list: see lazyOnOpen.
+const ContactDetailDrawer = lazyOnOpen(() => import('../ContactDetailDrawer').then((m) => m.ContactDetailDrawer));
 
 /** Stable empty list while the first page loads (keeps memoized filters from recomputing). */
 const NO_RECORDS: Contact[] = [];
@@ -414,6 +417,7 @@ export function ContactsMasterView() {
             }}
             drawer={
                 <ContactDetailDrawer
+                    preloadWhenIdle
                     contact={selectedDrawerContact}
                     open={Boolean(selectedDrawerContact)}
                     onClose={closeDrawer}

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useAuth } from '@/context/AuthContext';
+import { whenIdle } from '@/utils/whenIdle';
 
 const loadDialog = () => import('./SessionExpiredDialog').then((m) => m.SessionExpiredDialog);
 
@@ -26,13 +27,7 @@ export function SessionExpiredGate() {
     const signedIn = Boolean(user);
     useEffect(() => {
         if (!signedIn) return;
-        const preload = () => void loadDialog().catch(() => undefined);
-        if (typeof window.requestIdleCallback === 'function') {
-            const id = window.requestIdleCallback(preload, { timeout: 10_000 });
-            return () => window.cancelIdleCallback(id);
-        }
-        const id = window.setTimeout(preload, 3_000);
-        return () => window.clearTimeout(id);
+        return whenIdle(() => void loadDialog().catch(() => undefined));
     }, [signedIn]);
 
     return needed ? <SessionExpiredDialog /> : null;

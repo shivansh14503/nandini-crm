@@ -5,8 +5,13 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { documentService } from '@/services/document.service';
 import type { Document } from '@/types/document.types';
 import type { OwnedRecord } from '@/utils/permissions';
-import { DocumentFormDialog } from './DocumentFormDialog';
+import type { DocumentFormDialogProps } from './DocumentFormDialog';
 import { documentTitle } from './documentDisplay';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// The New / Edit document form (lookup, file upload, duplicate check) is fetched when it is first opened, not with
+// the list, the drawer and the document's page: see lazyOnOpen. It is mounted only while open, so `open` is always on.
+const DocumentFormDialog = lazyOnOpen<DocumentFormDialogProps & { open: boolean }>(() => import('./DocumentFormDialog').then((m) => m.DocumentFormDialog));
 
 /** Whose a document is for Group / Own rights: its opportunity's owner and creator, not whoever added it. */
 export const documentOwner = (d: Pick<Document, 'assignedTo' | 'opportunityCreatedBy'>): OwnedRecord => ({ assignedTo: d.assignedTo, createdBy: d.opportunityCreatedBy });
@@ -52,6 +57,7 @@ export function useDocumentActions(notify: (message: string, severity: 'success'
         dialog:
             editing === undefined ? null : (
                 <DocumentFormDialog
+                    open
                     document={editing}
                     onClose={() => setEditing(undefined)}
                     onSaved={(_saved, message) => {

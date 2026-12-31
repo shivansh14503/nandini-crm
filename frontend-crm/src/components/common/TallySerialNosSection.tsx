@@ -2,7 +2,7 @@
 
 import { Box, Chip, Typography } from '@mui/material';
 import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
-import { SectionCard } from '@/components/forms';
+import { SectionCard } from '@/components/forms/SectionCard';
 import { splitSerials } from '@/utils/tallySerial';
 
 /** One serial the section lists. */

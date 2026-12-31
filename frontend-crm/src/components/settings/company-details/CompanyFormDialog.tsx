@@ -12,7 +12,7 @@ import { phoneIssue } from '@/utils/phone';
 import { gstNumberProblem } from '@/validations/common';
 import { MAX_COMPANY_CODE } from '@/lib/numbering/numbering';
 import type { Company, CompanyKind, SaveCompanyPayload } from '@/types/companySettings.types';
-import { SectionCard } from '@/components/forms';
+import { SectionCard } from '@/components/forms/SectionCard';
 import { ImageUploadField } from '@/components/pdf/builder/panel/ImageUploadField';
 import { companySettingsService } from '@/services/companySettings.service';
 import { CompanyBankAccounts, draftToPayload, type BankAccountDraft } from './CompanyBankAccounts';

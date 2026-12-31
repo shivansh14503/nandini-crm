@@ -5,11 +5,15 @@ import { BULK_ACTION_FORMS, isBulkActionId, orderedBulkActions, type BulkActionI
 import { useFormConfigs } from '@/hooks/queries/useFormConfigs';
 import type { CrmModuleKey } from '@/types/formConfig.types';
 import type { DataTableBulkActionItem } from '../DataTable/types';
-import { BulkUpdateDialog } from './BulkUpdateDialog';
 import { useAuth } from '@/context/AuthContext';
 import { hasAdminArea } from '@/utils/adminRoles';
-import { RunWorkflowDialog } from '@/components/settings/workflows/RunWorkflowDialog';
-import { isWorkflowModule } from '@/components/settings/workflows/RunWorkflowButton';
+import { isWorkflowModule } from '@/types/workflow.types';
+import { lazyOnOpen } from '../lazyOnOpen';
+
+// The two dialogs (every field's input for Bulk update, the workflow run and its result) are fetched when the menu
+// item is first picked, not with every list: see lazyOnOpen.
+const BulkUpdateDialog = lazyOnOpen(() => import('./BulkUpdateDialog').then((m) => m.BulkUpdateDialog));
+const RunWorkflowDialog = lazyOnOpen(() => import('@/components/settings/workflows/RunWorkflowDialog').then((m) => m.RunWorkflowDialog));
 
 export interface ListBulkActionsOptions {
     /** The list's form (Form Builder module); undefined: a list without a form (Documents, Sub-opportunities) keeps its own items, in its order. */

@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import NextLink from 'next/link';
 import { Alert, Autocomplete, Box, Chip, Link, Skeleton, TextField, Typography } from '@mui/material';
-import { SectionCard } from '@/components/forms';
+import { SectionCard } from '@/components/forms/SectionCard';
 import { errorMessage, inputSx, LabeledSwitch } from '@/components/settings/form-customization/builderUi';
 import { ROUTES } from '@/config/constants';
 import { useAdminSetting } from '@/hooks/queries/useAdminSetting';

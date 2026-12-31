@@ -12,7 +12,7 @@ import type { Quotation } from '@/types/quotation.types';
 import { useQuotation } from '@/hooks/queries';
 import { EntityDetailDrawer } from '@/components/common/Drawer';
 import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
-import { QUOTATION_FORM_TABS } from './CreateQuoteForm';
+import { QUOTATION_FORM_TABS } from './quotationFormTabs';
 import { ViewOpportunityButton } from '@/components/opportunities/ViewOpportunityButton';
 import { PdfActionsButton } from '@/components/pdf/PdfActionsButton';
 import { QuotationVersionsLine, useQuotationRevisionRules } from './quotationRevisions';

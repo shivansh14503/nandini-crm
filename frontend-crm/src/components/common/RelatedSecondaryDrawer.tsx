@@ -11,20 +11,10 @@ import type { Opportunity } from '@/types/opportunity.types';
 import type { Quotation } from '@/types/quotation.types';
 import type { Product } from '@/types/product.types';
 import type { ExtendedOrganization } from '@/types/organization.types';
-import { ContactDetailDrawer } from '@/components/contacts/ContactDetailDrawer';
-import { LeadDetailDrawer } from '@/components/leads/LeadDetailDrawer';
-import { OpportunityDetailDrawer } from '@/components/opportunities/OpportunityDetailDrawer';
-import { QuotationDetailDrawer } from '@/components/quotations/QuotationDetailDrawer';
-import { ProductDetailDrawer } from '@/components/products/ProductDetailDrawer';
-import { OrganizationDetailDrawer } from '@/components/organizations/OrganizationDetailDrawer';
-import { TicketDetailDrawer } from '@/components/tickets/TicketDetailDrawer';
 import type { Ticket } from '@/types/ticket.types';
-import { ContractDetailDrawer } from '@/components/contracts/ContractDetailDrawer';
-import { SubOpportunityDetailDrawer } from '@/components/sub-opportunities/SubOpportunityDetailDrawer';
 import type { SubOpportunityListRow } from '@/types/subOpportunity.types';
 import type { Contract } from '@/types/contract.types';
 import type { Activity } from '@/types/activity.types';
-import { ActivityDetailDrawer } from '@/components/activities/ActivityDetailDrawer';
 import {
     EntityDetailDrawer,
     DrawerSectionCard,
@@ -36,6 +26,19 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { isPermissionModule } from '@/utils/permissions';
 import { recordHref } from '@/components/settings/audit-log/auditLogUi';
 import { withDashboardOrigin, withListOrigin } from '@/utils/listOrigin';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// Each drawer's code is fetched the first time a record of its module is opened here: see lazyOnOpen.
+const ContactDetailDrawer = lazyOnOpen(() => import('@/components/contacts/ContactDetailDrawer').then((m) => m.ContactDetailDrawer));
+const LeadDetailDrawer = lazyOnOpen(() => import('@/components/leads/LeadDetailDrawer').then((m) => m.LeadDetailDrawer));
+const OpportunityDetailDrawer = lazyOnOpen(() => import('@/components/opportunities/OpportunityDetailDrawer').then((m) => m.OpportunityDetailDrawer));
+const QuotationDetailDrawer = lazyOnOpen(() => import('@/components/quotations/QuotationDetailDrawer').then((m) => m.QuotationDetailDrawer));
+const ProductDetailDrawer = lazyOnOpen(() => import('@/components/products/ProductDetailDrawer').then((m) => m.ProductDetailDrawer));
+const OrganizationDetailDrawer = lazyOnOpen(() => import('@/components/organizations/OrganizationDetailDrawer').then((m) => m.OrganizationDetailDrawer));
+const TicketDetailDrawer = lazyOnOpen(() => import('@/components/tickets/TicketDetailDrawer').then((m) => m.TicketDetailDrawer));
+const ContractDetailDrawer = lazyOnOpen(() => import('@/components/contracts/ContractDetailDrawer').then((m) => m.ContractDetailDrawer));
+const SubOpportunityDetailDrawer = lazyOnOpen(() => import('@/components/sub-opportunities/SubOpportunityDetailDrawer').then((m) => m.SubOpportunityDetailDrawer));
+const ActivityDetailDrawer = lazyOnOpen(() => import('@/components/activities/ActivityDetailDrawer').then((m) => m.ActivityDetailDrawer));
 
 export interface SecondaryDrawerEntity {
     type: string;

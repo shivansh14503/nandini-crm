@@ -13,7 +13,7 @@ import { AssignmentWhy } from '@/components/common/AssignmentWhy';
 import { TicketSlaCard } from '@/components/sla/slaUi';
 import { EntityDetailDrawer, copyToClipboard } from '@/components/common/Drawer';
 import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
-import { TICKET_FORM_TABS } from './TicketForm';
+import { TICKET_FORM_TABS } from './ticketFormTabs';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 
 export interface TicketDetailDrawerProps {

@@ -12,7 +12,7 @@ import { CommonMasterView } from '../../common/CommonMasterView';
 import { useListPageSize } from '@/components/common/DataTable/useAutoPageSize';
 import { useTableFilter } from '../../common/TableFilter';
 import { MasterHeaderActions, type MasterExportConfig } from '../../common/MasterHeaderActions';
-import { DataImportModal } from '../../common/import';
+import { DataImportModal } from '../../common/import/DataImportModal';
 import { buildExtendedSearchConfig } from '../../common/buildExtendedSearchConfig';
 import { AppToast } from '../../common/AppToast';
 import { RecordDrawerLink } from '@/components/common/RecordDrawerLink';
@@ -24,7 +24,6 @@ import { useBulkDeleteReferrals, useMasterData, useReferral, useReferralListPage
 import { referralService, type ReferralListQuery } from '@/services/referral.service';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { ACTIVE_REFERRAL_STATUS, type Referral } from '@/types/referral.types';
-import { ReferralDetailDrawer } from '../ReferralDetailDrawer';
 import { useSearchScope } from '../../search/SearchScope';
 import { REFERRAL_CSV_COLUMNS, useReferralColumns } from './referralColumns';
 import { useReferralsSearchResults } from './useReferralsSearchResults';
@@ -36,6 +35,10 @@ import {
     useScorecardResolution,
     type ScorecardCounts,
 } from '../../common/scorecard/useModuleScorecard';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// Fetched when a row is first opened (or once the page is idle), not with the list: see lazyOnOpen.
+const ReferralDetailDrawer = lazyOnOpen(() => import('../ReferralDetailDrawer').then((m) => m.ReferralDetailDrawer));
 
 export type ReferralFilterTab = 'all' | 'active' | 'inactive' | 'my_referrals';
 
@@ -356,7 +359,7 @@ export function ReferralsMasterView() {
                 },
                 hideWhenEmpty: true,
             }}
-            drawer={<ReferralDetailDrawer referral={selectedDrawerReferral} open={Boolean(selectedDrawerReferral)} onClose={closeDrawer} />}
+            drawer={<ReferralDetailDrawer preloadWhenIdle referral={selectedDrawerReferral} open={Boolean(selectedDrawerReferral)} onClose={closeDrawer} />}
             isDrawerOpen={Boolean(selectedDrawerReferral)}
             toast={
                 <AppToast

@@ -2,11 +2,14 @@
 
 import React, { useEffect } from 'react';
 import { useContact, useLead, useOrganization } from '@/hooks/queries';
-import { LeadDetailDrawer } from '@/components/leads/LeadDetailDrawer';
-import { ContactDetailDrawer } from '@/components/contacts/ContactDetailDrawer';
-import { OrganizationDetailDrawer } from '@/components/organizations/OrganizationDetailDrawer';
 import { isRecordMerged } from '@/services/recordMerge.service';
 import type { FinderModule } from '@/types/duplicates.types';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// Each drawer's code is fetched the first time a record of its module is opened here: see lazyOnOpen.
+const LeadDetailDrawer = lazyOnOpen(() => import('@/components/leads/LeadDetailDrawer').then((m) => m.LeadDetailDrawer));
+const ContactDetailDrawer = lazyOnOpen(() => import('@/components/contacts/ContactDetailDrawer').then((m) => m.ContactDetailDrawer));
+const OrganizationDetailDrawer = lazyOnOpen(() => import('@/components/organizations/OrganizationDetailDrawer').then((m) => m.OrganizationDetailDrawer));
 
 /** Called once when the record can't be shown: `gone` = it no longer exists (deleted or merged), else the load failed. */
 type OnUnavailable = (gone: boolean) => void;

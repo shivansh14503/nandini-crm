@@ -7,7 +7,7 @@ import { useFreshOnReturn } from '@/hooks/useFreshOnReturn';
 import { Navbar } from '@/components/layout/Navbar';
 import { PendingPage } from '@/components/layout/PendingPage';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
-import { DocumentsMasterView } from '@/components/documents';
+import { DocumentsMasterView } from '@/components/documents/DocumentsMasterView';
 
 export default function DocumentsPage() {
     const { user, loading, error, clearError } = useAuth();

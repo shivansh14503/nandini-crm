@@ -12,9 +12,7 @@ import { focusFormField } from '@/utils/formFocus';
 import { Box, Alert, Button } from '@mui/material';
 
 // Icons
-import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
-import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { AppToast } from '../common/AppToast';
@@ -22,7 +20,6 @@ import { useSaveFlash } from '@/utils/saveFlash';
 import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { CommonFormLayout } from '../common/CommonFormLayout';
 import { BreadcrumbsSkeleton, FormCardSkeleton, RecordDetailSkeleton } from '../common/skeletons';
-import { type FormTabDefinition } from '../common/Drawer';
 import { KEEP_USER_EDITS, keepEditedLists, recordSaveGate, useRecordFormSync, useRhfForm, withDefaultAssignee, withDropdownDefaults } from '@/components/forms';
 import { LineItemsPending } from '@/components/forms/LineItemsPending';
 import { useQueryClient } from '@tanstack/react-query';
@@ -60,6 +57,7 @@ import { useQuotationRevisionRules } from './quotationRevisions';
 import { buildQuotationDefaultsFromOpportunity, currentCustomerValues, validUntilFor } from './quoteDefaults';
 import { useQuotationPdfTemplates } from '@/hooks/queries/useCompanySettings';
 import { ReviseQuotationButton, RevisionBanner } from './ReviseQuotationButton';
+import { QUOTATION_FORM_TABS, type QuotationTabKey } from './quotationFormTabs';
 
 export interface CreateQuoteFormProps {
     /** `revise`: a new version of quotation `quotationId` (Jira CRM-235), saved as `<original>-R<n>`. */
@@ -69,26 +67,6 @@ export interface CreateQuoteFormProps {
     initialData?: Partial<QuotationFormData>;
     breadcrumbItems?: BreadcrumbItem[];
 }
-
-export type QuotationTabKey = 'overview' | 'line_items' | 'address';
-
-export const QUOTATION_FORM_TABS: (FormTabDefinition & { id: QuotationTabKey })[] = [
-    {
-        id: 'overview',
-        label: 'Overview',
-        icon: <ArticleOutlinedIcon sx={{ fontSize: 18 }} />,
-    },
-    {
-        id: 'line_items',
-        label: 'Line Items',
-        icon: <ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />,
-    },
-    {
-        id: 'address',
-        label: 'Address Information',
-        icon: <PlaceOutlinedIcon sx={{ fontSize: 18 }} />,
-    },
-];
 
 const OVERVIEW_FIELD_KEYS = [
     'quoteStage',
@@ -409,7 +387,6 @@ export function CreateQuoteForm({
             showToast(quotationLoadError instanceof Error ? quotationLoadError.message : 'Failed to load quotation details.', 'error');
         }
     }, [quotationMissing, quotationLoadError, recordReturn, showToast]);
-
 
     useEffect(() => {
         if (isEdit) return;

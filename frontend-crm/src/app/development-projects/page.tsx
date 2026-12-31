@@ -9,7 +9,7 @@ import { useFreshOnReturn } from '@/hooks/useFreshOnReturn';
 import { Navbar } from '@/components/layout/Navbar';
 import { PendingPage } from '@/components/layout/PendingPage';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
-import { DevelopmentProjectsMasterView } from '@/components/development-projects';
+import { DevelopmentProjectsMasterView } from '@/components/development-projects/DevelopmentProjectsMasterView';
 
 function DevelopmentProjectsContent() {
     const searchParams = useSearchParams();

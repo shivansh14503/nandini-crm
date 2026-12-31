@@ -7,7 +7,7 @@ import { useFreshOnReturn } from '@/hooks/useFreshOnReturn';
 import { Navbar } from '@/components/layout/Navbar';
 import { PendingPage } from '@/components/layout/PendingPage';
 import { ErrorAlert } from '@/components/common/ErrorAlert';
-import { ReferralsMasterView } from '@/components/referrals';
+import { ReferralsMasterView } from '@/components/referrals/master/ReferralsMasterView';
 
 export default function ReferralsPage() {
     const { user, loading, error, clearError } = useAuth();

@@ -22,7 +22,7 @@ import { buildExtendedSearchConfig } from '../../common/buildExtendedSearchConfi
 import { AppToast } from '../../common/AppToast';
 import { RecordDrawerLink } from '@/components/common/RecordDrawerLink';
 import { useSaveFlash } from '@/utils/saveFlash';
-import { DataImportModal } from '../../common/import';
+import { DataImportModal } from '../../common/import/DataImportModal';
 import { type DataTableFilterItem } from '../../common/DataTable';
 import { ROUTES } from '@/config/constants';
 import { useAuth } from '@/context/AuthContext';
@@ -38,11 +38,14 @@ import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import type { TicketFilterTab } from './types';
 import { useHelpdeskTeamOptions } from '@/hooks/queries/useHelpdeskTeams';
 import { ticketInTab, useTicketsSearchResults } from './useTicketsSearchResults';
-import { TicketDetailDrawer } from '../TicketDetailDrawer';
 import { useSearchScope } from '../../search/SearchScope';
 import { scorecardCountsFromSummary } from '../../common/scorecard/scorecardItems';
 import { useTicketColumns } from './ticketColumns';
 import { ModuleScorecardSummary, SCORECARD_ALL_ID, useModuleScorecard, useScorecardResolution, type ScorecardCounts } from '../../common/scorecard/useModuleScorecard';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// Fetched when a row is first opened (or once the page is idle), not with the list: see lazyOnOpen.
+const TicketDetailDrawer = lazyOnOpen(() => import('../TicketDetailDrawer').then((m) => m.TicketDetailDrawer));
 
 /**
  * Due date export cell: a `YYYY-MM-DDTHH:mm` wall clock is written as it is (it is already business-clock time, so it
@@ -418,6 +421,7 @@ export function TicketsMasterView() {
             }}
             drawer={
                 <TicketDetailDrawer
+                    preloadWhenIdle
                     ticket={selectedDrawerTicket}
                     open={Boolean(selectedDrawerTicket)}
                     onClose={closeDrawer}

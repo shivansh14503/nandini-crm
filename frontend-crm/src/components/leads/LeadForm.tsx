@@ -8,14 +8,11 @@ import { useLeadRatingConfig } from '@/utils/leadRating';
 import { useFollowUpActivitiesOn, withFollowUpActivityFlash } from '@/utils/followUpActivities';
 import { useRouter } from 'next/navigation';
 import { FormProvider, useWatch, type Path } from 'react-hook-form';
-import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
-import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { AppToast } from '../common/AppToast';
 import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { CommonFormLayout } from '../common/CommonFormLayout';
-import { type FormTabDefinition } from '../common/Drawer';
 import { KEEP_USER_EDITS, recordSaveGate, useRecordFormSync, useRhfForm, useDuplicateFieldCheck } from '../forms/rhf';
 import { useDuplicateConfirm } from '../forms/useDuplicateConfirm';
 import { ROUTES } from '@/config/constants';
@@ -43,22 +40,7 @@ import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { NOT_REQUIRED_ON_CREATE } from '@/utils/formConfig';
 import { serverFieldErrorType } from '@/components/forms/FieldNotice';
 import { DuplicateNoticesProvider } from '@/components/forms/DuplicateNotices';
-
-export type LeadTabKey = 'overview' | 'address';
-
-// ─── Single Source of Truth for Lead Form Tabs ────────────────────────────────
-export const LEAD_FORM_TABS: (FormTabDefinition & { id: LeadTabKey })[] = [
-    {
-        id: 'overview',
-        label: 'Overview',
-        icon: <ArticleOutlinedIcon sx={{ fontSize: 18 }} />,
-    },
-    {
-        id: 'address',
-        label: 'Address Information',
-        icon: <PlaceOutlinedIcon sx={{ fontSize: 18 }} />,
-    },
-];
+import { LEAD_FORM_TABS, type LeadTabKey } from './leadFormTabs';
 
 export interface LeadFormProps {
     mode?: 'create' | 'edit' | 'view';

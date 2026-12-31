@@ -8,7 +8,7 @@ import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
 
 import { sameOption } from '@/components/common/filterPills/useDropdownPillOptions';
 import { RecordLink } from '@/components/common/RecordLink';
-import { SectionCard } from '@/components/forms';
+import { SectionCard } from '@/components/forms/SectionCard';
 import { ROUTES } from '@/config/constants';
 import { useOpportunityBilling } from '@/hooks/queries/useSubOpportunities';
 import { usePermissions } from '@/hooks/usePermissions';
@@ -16,7 +16,10 @@ import { SUB_OPPORTUNITY_SALES_STAGES, type OpportunityBilling, type SubOpportun
 import { fmtDayOrRaw, fmtNumber } from '@/utils/formats';
 import type { Opportunity } from '@/types/opportunity.types';
 import { AmountTile, BillingStatusChip, money, SubOpportunityStatusChip } from './subOpportunityUi';
-import { SubOpportunityDetailDrawer } from './SubOpportunityDetailDrawer';
+import { lazyOnOpen } from '@/components/common/lazyOnOpen';
+
+// Each drawer's code is fetched the first time a record of its module is opened here: see lazyOnOpen.
+const SubOpportunityDetailDrawer = lazyOnOpen(() => import('./SubOpportunityDetailDrawer').then((m) => m.SubOpportunityDetailDrawer));
 
 /** What the Create Sub-opportunity button reads of the opportunity: its stage and whose it is. */
 type BillableOpportunity = Pick<Opportunity, 'id' | 'salesStage' | 'assignedTo' | 'createdBy'>;

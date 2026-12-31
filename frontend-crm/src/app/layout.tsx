@@ -20,6 +20,7 @@ import { RecordPageSaveFlash } from "@/components/common/RecordPageSaveFlash";
 import { LocationTracker } from "@/components/pulse/location/tracker/LocationTracker";
 import { PulseTracker } from "@/components/pulse/tracker/PulseTracker";
 import { AppFreshness } from "@/components/common/AppFreshness";
+import { CodeLoadNotice } from "@/components/common/CodeLoadNotice";
 import { APP_CONFIG } from "@/config/constants";
 import InitColorSchemeScript from "@mui/material/InitColorSchemeScript";
 import { COLOR_SCHEME_DEFAULT_MODE, COLOR_SCHEME_STORAGE_KEY } from "@/theme/colorScheme";
@@ -88,6 +89,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <ImpersonationBanner />
               {/* After a deploy: "Update available · Refresh"; and Form Builder / settings saves reach open tabs (CRM-554). */}
               <AppFreshness />
+              {/* A drawer or dialog whose code is fetched when first opened couldn't be fetched (CRM-760). */}
+              <CodeLoadNotice />
               {/* Imports left running after their wizard closed: live progress, then the list refreshes (cards load on demand). */}
               <BackgroundImports />
             </AuthProvider>

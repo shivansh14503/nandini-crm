@@ -9,7 +9,7 @@ import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import FilterAltOutlinedIcon from '@mui/icons-material/FilterAltOutlined';
 import KeyOutlinedIcon from '@mui/icons-material/KeyOutlined';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
-import { SectionCard } from '@/components/forms';
+import { SectionCard } from '@/components/forms/SectionCard';
 import { errorMessage, inputSx, primaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { formatBytes } from '@/components/settings/system-health/systemHealthUi';
 import { fileExportService, generateZipPassword, type FileExportFilter, type FileExportModule } from '@/services/fileExport.service';

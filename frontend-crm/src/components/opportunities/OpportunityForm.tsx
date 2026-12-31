@@ -16,8 +16,6 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { CreateSubOpportunityButton, OpportunityBillingSection } from '@/components/sub-opportunities/OpportunityBilling';
 
 // Icons
-import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
-import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 
 import { type BreadcrumbItem } from '../common/AppBreadcrumbs';
 import { AppToast } from '../common/AppToast';
@@ -26,7 +24,6 @@ import { useRecordReturn } from '@/hooks/useRecordReturn';
 import { SendForApprovalDialog } from '@/components/approvals/SendForApprovalDialog';
 import { useFollowUpActivitiesOn, withFollowUpActivityFlash } from '@/utils/followUpActivities';
 import { CommonFormLayout } from '../common/CommonFormLayout';
-import { type FormTabDefinition } from '../common/Drawer';
 import { KEEP_USER_EDITS, keepEditedLists, recordSaveGate, useRecordFormSync, useRhfForm } from '../forms/rhf';
 import { LineItemsPending } from '../forms/LineItemsPending';
 import { removedCategoriesMessage } from '../forms/rhf/lineItemCategories';
@@ -50,22 +47,7 @@ import { DynamicModuleCustomFields } from '@/components/forms/DynamicModuleCusto
 import { lineItemSerials, TallySerialNosSection } from '@/components/common/TallySerialNosSection';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
 import { NOT_REQUIRED_ON_CREATE } from '@/utils/formConfig';
-
-export type OpportunityTabKey = 'basic' | 'line_items';
-
-// ─── Single Source of Truth for Opportunity Form Tabs ─────────────────────────
-export const OPPORTUNITY_FORM_TABS: (FormTabDefinition & { id: OpportunityTabKey })[] = [
-    {
-        id: 'basic',
-        label: 'BASIC',
-        icon: <ArticleOutlinedIcon sx={{ fontSize: 18 }} />,
-    },
-    {
-        id: 'line_items',
-        label: 'Line Items',
-        icon: <ReceiptLongOutlinedIcon sx={{ fontSize: 18 }} />,
-    },
-];
+import { OPPORTUNITY_FORM_TABS, type OpportunityTabKey } from './opportunityFormTabs';
 
 export interface OpportunityFormProps {
     mode?: 'create' | 'edit' | 'view';

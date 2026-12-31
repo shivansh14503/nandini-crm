@@ -7,7 +7,9 @@ import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 
 import { CommonRecordDetailView } from '@/components/common/CommonRecordDetailView';
 import { AppToast } from '@/components/common/AppToast';
-import { FormGrid, ReadOnlyField, SectionCard } from '@/components/forms';
+import { FormGrid } from '@/components/forms/FormGrid';
+import { ReadOnlyField } from '@/components/forms/ReadOnlyField';
+import { SectionCard } from '@/components/forms/SectionCard';
 import { CrmLineItemsReadOnly } from '@/components/forms/rhf/CrmLineItemsReadOnly';
 import { ViewOpportunityButton } from '@/components/opportunities/ViewOpportunityButton';
 import { ROUTES } from '@/config/constants';

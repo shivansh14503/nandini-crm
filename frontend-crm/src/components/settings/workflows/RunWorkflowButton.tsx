@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { IconButton, Tooltip } from '@mui/material';
 import PlayCircleOutlineRoundedIcon from '@mui/icons-material/PlayCircleOutlineRounded';
 import { useAuth } from '@/context/AuthContext';
-import { WORKFLOW_MODULES, type WorkflowModule } from '@/types/workflow.types';
+import { isWorkflowModule } from '@/types/workflow.types';
 import { hasAdminArea } from '@/utils/adminRoles';
 import { RunWorkflowDialog } from './RunWorkflowDialog';
 
@@ -19,8 +19,6 @@ const headerIconSx = {
     transition: 'all 0.15s ease',
     '&:hover': { color: 'var(--crm-text-blue-700)', backgroundColor: 'rgb(var(--crm-accent-rgb) / 0.16)', borderColor: 'var(--crm-blue-300)' },
 } as const;
-
-export const isWorkflowModule = (module: string): module is WorkflowModule => (WORKFLOW_MODULES as readonly string[]).includes(module);
 
 /**
  * The record drawer's Run workflow button (CRM-637): for people with the Automation admin area, on the workflow

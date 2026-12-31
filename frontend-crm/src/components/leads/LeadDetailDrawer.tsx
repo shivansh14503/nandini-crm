@@ -15,7 +15,7 @@ import { EntityDetailDrawer } from '@/components/common/Drawer';
 import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
 import { AppToast } from '@/components/common/AppToast';
 import { AssignmentWhy } from '@/components/common/AssignmentWhy';
-import { LEAD_FORM_TABS } from './LeadForm';
+import { LEAD_FORM_TABS } from './leadFormTabs';
 import { useLeadConvertAction } from './LeadConvertAction';
 
 export interface LeadDetailDrawerProps {

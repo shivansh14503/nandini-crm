@@ -13,7 +13,7 @@ import { useContract } from '@/hooks/queries';
 import { EntityDetailDrawer, copyToClipboard } from '@/components/common/Drawer';
 import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
 import { useShowRecordNumber } from '@/hooks/queries/useDocumentSeries';
-import { CONTRACT_FORM_TABS } from './ContractForm';
+import { CONTRACT_FORM_TABS } from './contractFormTabs';
 
 export interface ContractDetailDrawerProps {
     contract: Contract | null;

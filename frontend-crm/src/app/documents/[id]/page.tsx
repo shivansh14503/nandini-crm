@@ -9,7 +9,7 @@ import { ROUTES } from '@/config/constants';
 import { useListOrigin } from '@/utils/listOrigin';
 import { Navbar } from '@/components/layout/Navbar';
 import { PendingPage } from '@/components/layout/PendingPage';
-import { DocumentDetailView } from '@/components/documents';
+import { DocumentDetailView } from '@/components/documents/DocumentDetailView';
 
 function DocumentDetailContent() {
     const params = useParams();

@@ -8,7 +8,7 @@ import { ROUTES } from '@/config/constants';
 import { AppToast } from '@/components/common/AppToast';
 import { EntityDetailDrawer } from '@/components/common/Drawer';
 import { useLayoutDrawerProps } from '@/components/common/Drawer/layout';
-import { OPPORTUNITY_FORM_TABS } from '@/components/opportunities/OpportunityForm';
+import { OPPORTUNITY_FORM_TABS } from '@/components/opportunities/opportunityFormTabs';
 import { ViewOpportunityButton } from '@/components/opportunities/ViewOpportunityButton';
 import { useSubOpportunity } from '@/hooks/queries/useSubOpportunities';
 import { usePermissions } from '@/hooks/usePermissions';
