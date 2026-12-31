@@ -19,7 +19,7 @@ import { handedByOwner } from './employee360.giveBack.js';
 import { everyEmployee, isAway, lower, sameTeam, seesEmployees, type Employee } from './employee360.people.js';
 import { goalsOf, refOf, seesFigures } from './employee360.service.js';
 import type { EmployeeRow, EmployeesDto, Goal, LoadReason, Product, Topic } from './employee360.types.js';
-import { aheadDay, countsOf, dueWithin, everyItem, itemsByOwner, openNow, passesOn } from './employee360.work.js';
+import { aheadDay, byOwner, countsOf, dueWithin, everyCount, openNow, passesOn, sizeOf } from './employee360.work.js';
 
 /**
  * Home › Employees (CRM-746): everybody whose page the viewer may open, who needs help first, who has room, and who is away
@@ -62,8 +62,8 @@ export async function employees(query: unknown, viewer: AuthUser, now = new Date
     const awayOf = ({ away }: Employee) => (away && away.from <= aheadDay(today) ? away : null);
     const until = people.reduce((last, one) => [last, awayOf(one)?.to ?? last].sort()[1], aheadDay(today));
     const month = goalMonth(today);
-    const [items, months, work, health, products, tickets, held, handed] = await Promise.all([
-        everyItem(clock, configs, until).then(itemsByOwner),
+    const [counts, months, work, health, products, tickets, held, handed] = await Promise.all([
+        everyCount(clock, configs, until).then(byOwner),
         everyMonth(clock),
         everyDueDay(everybody.map(({ username }) => username), clock),
         canDo(viewer, 'organizations', 'view') ? everyHealth(clock, configs) : [],
@@ -72,7 +72,7 @@ export async function employees(query: unknown, viewer: AuthUser, now = new Date
         goalsHeld(people.map(({ id }) => id), month, viewer),
         handedByOwner(),
     ]);
-    const openOf = (username: string) => openNow(items.get(lower(username)) ?? [], today);
+    const openOf = (username: string) => openNow(counts.get(lower(username)) ?? [], today);
     const opened = health.filter(({ facts }) => canAccessRecord(viewer, facts, 'organizations'));
     const [productLabel, topicLabel, topicsFrom] = [labelsOf(configs, 'opportunities', 'productCategory'), labelsOf(configs, 'tickets', 'natureOfCall'), addDays(today, -TOPIC_DAYS)];
 
@@ -82,7 +82,7 @@ export async function employees(query: unknown, viewer: AuthUser, now = new Date
         const open = openOf(username);
         const { late } = countsOf(open, today);
         const due = work.get(lower(username));
-        const load = loadOf(person, everybody, (who) => openOf(who).length, today, hadWork(due));
+        const load = loadOf(person, everybody, (who) => sizeOf(openOf(who)), today, hadWork(due));
         const onTime = onTimeOf(due, today);
         const theirs = opened.filter(({ facts }) => isOwnedBy(facts, username));
         const count = (...levels: string[]) => theirs.filter(({ health: { level } }) => levels.includes(level)).length;
@@ -100,7 +100,7 @@ export async function employees(query: unknown, viewer: AuthUser, now = new Date
             goals: reachedOf(goals),
             onTime: onTime.now,
             onLeave,
-            away: away && { ...away, due: dueWithin(items.get(lower(username)) ?? [], away, today).filter(passesOn).length, handed: handed.get(lower(username)) ?? 0 },
+            away: away && { ...away, due: sizeOf(dueWithin(counts.get(lower(username)) ?? [], away, today).filter(passesOn)), handed: handed.get(lower(username)) ?? 0 },
             goodAt: goodAtOf(sees('opportunities') ? productsOf(products, username, others, productLabel) : [], sees('tickets') ? topicsOf(tickets.solved, username, others, topicLabel, topicsFrom) : []),
         };
         return { row, person, open, goals, won: sees('opportunities') ? inMonth(months.get(lower(username)), month.key, 'won') : null };
@@ -112,7 +112,7 @@ export async function employees(query: unknown, viewer: AuthUser, now = new Date
     const goal = sum(judged.flatMap(({ goals }) => goals.filter(({ key }) => key === 'won')), (one) => one.goal);
     const seen = judged.filter(({ won }) => won !== null);
     const { now: onTimeNow, before: onTimeBefore } = onTimeTogether(people.map(({ username }) => work.get(lower(username))), today);
-    const late = judged.flatMap(({ open }) => open.filter((item) => item.late));
+    const late = judged.flatMap(({ open }) => open.filter((line) => line.late));
     return {
         asOf: now.toISOString(),
         day: today,
@@ -122,12 +122,12 @@ export async function employees(query: unknown, viewer: AuthUser, now = new Date
         totals: {
             away: people.filter((person) => isAway(person, today)).length,
             open: sum(rows, ({ load }) => load.open),
-            late: late.length,
+            late: sizeOf(late),
             won: seen.length ? { now: sum(seen, ({ won }) => won!), goal: goal || null } : null,
             onTime: { now: onTimeNow, before: onTimeBefore },
             customers: owners.length ? { need: sum(owners, ({ need }) => need), total: sum(owners, ({ total }) => total) } : null,
         },
-        lateKinds: [...Map.groupBy(late, ({ kind }) => kind)].map(([kind, its]) => ({ kind, count: its.length })).sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind)),
+        lateKinds: [...Map.groupBy(late, ({ kind }) => kind)].map(([kind, its]) => ({ kind, count: sizeOf(its) })).sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind)),
         can: { setGoals: setsGoals(viewer), export: mayExport(viewer) },
     };
 }

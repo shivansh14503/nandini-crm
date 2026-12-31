@@ -71,8 +71,8 @@ const NAMED_OWNERS = 10;
 const ownedSql = (column: Prisma.Sql, names: readonly string[]): Prisma.Sql =>
     names.length > NAMED_OWNERS ? Prisma.sql`1 = 1` : Prisma.sql`(${column} IN (${Prisma.join([...names])}) OR ${column} LIKE '%,%')`;
 
-/** The day an activity is due: the one it ends on. One that ends at midnight was due the day before. */
-const activityDay = (clock: Clock): Prisma.Sql => businessDaySql(Prisma.sql`(CASE WHEN [a].[endAt] > [a].[startAt] THEN DATEADD(MILLISECOND, -1, [a].[endAt]) ELSE [a].[startAt] END)`, clock.timeZone);
+/** The day an activity `[a]` is due: the one it ends on. One that ends at midnight was due the day before. */
+export const activityDay = (clock: Clock): Prisma.Sql => businessDaySql(Prisma.sql`(CASE WHEN [a].[endAt] > [a].[startAt] THEN DATEADD(MILLISECOND, -1, [a].[endAt]) ELSE [a].[startAt] END)`, clock.timeZone);
 
 /** Open work of `names` due up to `to`, tickets aside: `module, id, owner, day, at, type`. */
 async function openRows(names: readonly string[], to: string, clock: Clock): Promise<Prisma.Sql> {

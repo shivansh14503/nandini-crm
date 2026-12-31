@@ -8,7 +8,7 @@ import { formatDay } from '../notifications/notification.format.js';
 import { remindersOf, sendReminder, type RemindDto } from '../pulse/pulse.remind.js';
 import { wordsFor } from './employee360.names.js';
 import { everyEmployee, lower, openEmployee } from './employee360.people.js';
-import { everyItem } from './employee360.work.js';
+import { itemsOf } from './employee360.work.js';
 
 /**
  * The Remind button of somebody's page: a notification to them about one of their late things. At most one in two hours for each
@@ -27,7 +27,7 @@ export async function remindEmployee(username: string, body: unknown, viewer: Au
     const [everybody, configs] = await Promise.all([everyEmployee(clock), loadConfigs()]);
     const employee = openEmployee(everybody, username, viewer);
     if (employee.id === viewer.id) throw HttpError.badRequest('You can’t remind yourself.');
-    const item = (await everyItem(clock, configs)).find((one) => one.module === module && one.id === id && one.late && one.owners.includes(lower(username)));
+    const item = (await itemsOf([username], clock, configs)).get(lower(username))?.find((one) => one.module === module && one.id === id && one.late);
     if (!item) throw HttpError.badRequest('This is done or moved by now. Refresh the page.');
     const before = (await remindersOf([item], now)).get(`${module}:${id}`);
     if (before) return { remindedAt: before.toISOString() };

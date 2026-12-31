@@ -811,6 +811,9 @@ model Referral {
 
 // â”€â”€ Leads â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+/// Hand-written index in migration 20270512090000_open_work_count_indexes (Prisma can't model INCLUDE columns; keep it out
+/// of this file and expect it in `prisma migrate diff` output): everybody's follow-ups due are counted from it alone (CRM-762):
+///   IX_Lead_nextFollowupDate (isDeleted, nextFollowupDate) INCLUDE (assignedTo, status, followupType)
 model Lead {
   id       String @id @default(uuid()) @db.NVarChar(50)
   leadCode String @unique @db.NVarChar(50)
@@ -1004,6 +1007,9 @@ model Product {
 
 // â”€â”€ Opportunities â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+/// Hand-written index in migration 20270512090000_open_work_count_indexes (Prisma can't model INCLUDE columns; keep it out
+/// of this file and expect it in `prisma migrate diff` output): everybody's follow-ups due are counted from it alone (CRM-762):
+///   IX_Opportunity_nextFollowupDate (isDeleted, nextFollowupDate) INCLUDE (assignedTo, salesStage, followupType)
 model Opportunity {
   id              String @id @default(uuid()) @db.NVarChar(50)
   opportunityCode String @unique @db.NVarChar(50)
@@ -1701,9 +1707,10 @@ model DevelopmentProjectComment {
 /// filtered indexes; keep it out of this file and re-check `prisma migrate diff` output after future migrations):
 ///   UX_Activity_syncKey (syncKey) WHERE syncKey IS NOT NULL   (soft-deleted rows included)
 /// Also hand-written, in migration 20270429090000_activity_status_start_index (Prisma can't model INCLUDE columns; keep
-/// it out of this file and expect it in `prisma migrate diff` output): Pulse counts everybody's activities from it alone:
+/// it out of this file and expect it in `prisma migrate diff` output): Pulse and Employee 360 count everybody's
+/// activities from it alone (`seriesId` since 20270512090000_open_work_count_indexes, CRM-762):
 ///   IX_Activity_status_startAt (isDeleted, status, startAt) INCLUDE (assignedTo, endAt, completedAt, completedBy,
-///   followupType, allDay, origin, relatedModule)
+///   followupType, allDay, origin, relatedModule, seriesId)
 model Activity {
   id String @id @default(uuid()) @db.NVarChar(50)
 
