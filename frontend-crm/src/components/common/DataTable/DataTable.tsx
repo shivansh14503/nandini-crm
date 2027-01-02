@@ -369,7 +369,6 @@ function BodyRowInner<T>({ row, index, rowId, selected, active, href, viewHref, 
                         key={col.id}
                         className={cellRowHref ? linkedClassName : className}
                         style={style}
-                        // Double-clicking a cell selects and copies its value (e.g. a GST number).
                         onDoubleClick={shared.copyCell}
                     >
                         {cellRowHref && (
@@ -532,7 +531,7 @@ export function DataTable<T>({
         [cancelPendingRowClick]
     );
 
-    // Only a cell event: drag-to-pan is unaffected.
+    // Double-clicking a cell selects and copies its value (e.g. a GST number). Only a cell event: drag-to-pan is unaffected.
     const { onDoubleClick: copyCell, toast: copyToast } = useDoubleClickCopy();
 
     // A page of 100 rows is thousands of elements: drawn in one go they froze the page for a quarter of a second or
