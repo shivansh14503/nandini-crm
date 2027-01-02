@@ -11,6 +11,11 @@ export interface DataTableColumn<T> {
     align?: 'left' | 'center' | 'right';
     sortable?: boolean;
     sortKey?: string;
+    /**
+     * Draws the cell. A row is drawn again only when its record, its selection or the `columns` array changes, so
+     * draw from `row` and from what the columns were built with; anything else that changes (the clock, a value kept
+     * outside React) belongs in a component of its own that reads it with a hook.
+     */
     render?: (row: T, index: number) => React.ReactNode;
     accessor?: keyof T | ((row: T) => React.ReactNode);
     /** Hidden on first load and after Reset in the column manager. */

@@ -12,6 +12,7 @@ import {
     TableHead,
     TableRow,
 } from '@mui/material';
+import { styled } from '@mui/material/styles';
 import ArrowDropUpIcon from '@mui/icons-material/ArrowDropUp';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import UnfoldMoreIcon from '@mui/icons-material/UnfoldMore';
@@ -24,6 +25,7 @@ import { FINE_POINTER_QUERY, useStickyScrollbar } from './useStickyScrollbar';
 import { useFrozenColumns } from './useFrozenColumns';
 import { TablePageScrollContext, pageScrollHeadSx, usePageScrollHeader } from './usePageScrollHeader';
 import { useDisplayFormats } from '@/utils/formats';
+import type { DisplayFormats } from '@/lib/display-formats/displayFormats';
 
 /**
  * Widest a cell gets (unless its column sets `width`). The table sizes columns to their content, so without
@@ -45,57 +47,359 @@ const FIRST_ROWS = 25;
 const ROW_CLICK_DELAY_MS = 200;
 
 /**
- * Rows whose record has a page get a hidden link filling each data cell, beneath the cell's content, so a right-click
- * anywhere on the row shows the browser's own link menu (Open link in new tab…) and middle / Ctrl / Shift clicks are
- * the browser's. The cell's content lets the pointer through to it; links in the content (RecordLink) opt back in
- * with their own `pointer-events: auto`, and columns holding other controls are marked `interactive` instead.
- *
- * No descendant selector re-enables pointer events here: one (e.g. `'& a, & button': { pointerEvents: 'auto' }`)
- * froze the whole page in Chromium / Brave once the rows rendered.
+ * Class names of the body rows and cells. They are plain `tr` / `td` / `a` / `div` elements styled by the one set of
+ * rules on the table (`RowsTable`), not MUI `TableRow` / `TableCell` / `Box` components with an `sx` each: a page of
+ * 100 rows is about 1,300 cells, and as components every cell ran the styling engine three times and cost 13 React
+ * nodes. The header row, a single row, keeps the MUI components.
  */
-const rowLinkContentSx = {
-    position: 'relative',
-    zIndex: 1,
-    pointerEvents: 'none',
+const cx = {
+    row: 'crm-dt-row',
+    rowClickable: 'crm-dt-row-clickable',
+    rowSelected: 'crm-dt-row-selected',
+    rowActive: 'crm-dt-row-active',
+    cell: 'crm-dt-cell',
+    checkboxCell: 'crm-dt-cell-checkbox',
+    actionsCell: 'crm-dt-cell-actions',
+    dataCell: 'crm-dt-cell-data',
+    center: 'crm-dt-cell-center',
+    right: 'crm-dt-cell-right',
+    linked: 'crm-dt-cell-linked',
+    frozen: 'crm-dt-cell-frozen',
+    frozenEdge: 'crm-dt-cell-frozen-edge',
+    rowLink: 'crm-dt-row-link',
+    content: 'crm-dt-content',
+    contentLinked: 'crm-dt-content-linked',
+    customActions: 'crm-dt-custom-actions',
 } as const;
 
-function RowLink({ href }: { href: string }) {
+const linkedContentClass = `${cx.content} ${cx.contentLinked}`;
+
+/** The last frozen column's edge: a line and a soft shadow over the cells that scroll beneath it. */
+const frozenEdgeSx = {
+    borderRight: '1px solid var(--mui-palette-border-main)',
+    boxShadow: '6px 0 8px -6px rgba(15, 23, 42, 0.18)',
+} as const;
+
+const RowsTable = styled(Table)(({ theme }) => ({
+    minWidth: 'max-content',
+    width: '100%',
+    tableLayout: 'auto',
+
+    // ── Rows
+    [`& .${cx.row}`]: {
+        // Explicit so frozen cells (background: inherit) cover what scrolls beneath them.
+        backgroundColor: 'var(--crm-table-row-bg, var(--mui-palette-background-paper))',
+        cursor: 'default',
+        transition: 'background-color 0.12s ease',
+    },
+    // Opaque: frozen cells inherit the row colour, so a translucent one would let scrolled cells show through them.
+    [`& .${cx.row}:hover`]: { backgroundColor: 'var(--crm-table-row-hover-bg, var(--mui-palette-background-subtle))' },
+    [`& .${cx.rowClickable}`]: { cursor: 'pointer' },
+    [`& .${cx.rowSelected}`]: { backgroundColor: 'var(--mui-palette-primary-soft)' },
+    [`& .${cx.rowSelected}:hover`]: { backgroundColor: 'var(--crm-blue-100)' },
+    [`& .${cx.rowActive}`]: { boxShadow: 'inset 3px 0 0 var(--mui-palette-primary-main)' },
+
+    // ── Cells
+    [`& .${cx.cell}`]: {
+        ...theme.typography.body2,
+        padding: theme.spacing(1),
+        borderBottom: '1px solid var(--mui-palette-border-light)',
+        color: 'var(--mui-palette-text-primary)',
+        textAlign: 'left',
+    },
+    [`& .${cx.checkboxCell}`]: {
+        width: 24,
+        padding: '0 12px 0 16px',
+        // MUI's own cell line, as this column has always had.
+        borderBottomColor: 'var(--mui-palette-TableCell-border)',
+    },
+    [`& .${cx.dataCell}`]: {
+        padding: `${theme.spacing(1.2)} 16px`,
+        fontSize: '0.8rem',
+        color: 'var(--crm-slate-700)',
+    },
+    [`& .${cx.center}`]: { textAlign: 'center' },
+    [`& .${cx.right}`]: { textAlign: 'right' },
+    // Anchors the row link; a frozen cell's sticky position (next rule) does too.
+    [`& .${cx.linked}`]: { position: 'relative' },
+    // Above scrolling cells (and anything positioned inside them). `left` is set on the cell itself.
+    [`& .${cx.frozen}`]: { position: 'sticky', zIndex: 2, backgroundColor: 'inherit' },
+    [`& .${cx.frozenEdge}`]: frozenEdgeSx,
+    [`& .${cx.customActions}`]: { display: 'flex', alignItems: 'center', width: '100%' },
+
+    /**
+     * Rows whose record has a page get a hidden link filling each data cell, beneath the cell's content, so a
+     * right-click anywhere on the row shows the browser's own link menu (Open link in new tab…) and middle / Ctrl /
+     * Shift clicks are the browser's. The cell's content lets the pointer through to it; links in the content
+     * (RecordLink) opt back in with their own `pointer-events: auto`, and columns holding other controls are marked
+     * `interactive` instead.
+     *
+     * No descendant selector re-enables pointer events here: one (e.g. `'& a, & button': { pointerEvents: 'auto' }`)
+     * froze the whole page in Chromium / Brave once the rows rendered.
+     */
+    [`& .${cx.rowLink}`]: { position: 'absolute', inset: 0, zIndex: 0, cursor: 'inherit' },
+    [`& .${cx.contentLinked}`]: { position: 'relative', zIndex: 1, pointerEvents: 'none' },
+
+    /**
+     * Cell text wraps within the column width, never cut off: full text is always visible. Applies inside custom
+     * cell renders too (overrides `noWrap`). Very long unbroken values (emails, URLs) break rather than overflow.
+     * Chip labels stay whole; a row of chips wraps onto the next line instead.
+     *
+     * `:where(&)` keeps these rules as weak as one class name, so what a cell draws can still override them
+     * (`& .x` would count the table's class too and win over a cell's own styles).
+     */
+    // max-width on a <td> is ignored by auto table layout: the box inside the cell is capped instead.
+    [`:where(&) .${cx.content}`]: { whiteSpace: 'normal', overflowWrap: 'anywhere', maxWidth: CELL_MAX_WIDTH },
+    [`:where(&) .${cx.content} *`]: { whiteSpace: 'normal !important', textOverflow: 'clip !important' },
+    // Text beside an icon wraps next to it instead of pushing the cell wider.
+    [`:where(&) .${cx.content} .MuiBox-root, :where(&) .${cx.content} .MuiTypography-root, :where(&) .${cx.content} a`]: {
+        minWidth: 0,
+    },
+    [`:where(&) .${cx.content} .MuiChip-label`]: { whiteSpace: 'nowrap !important' },
+    [`:where(&) .${cx.content} svg, :where(&) .${cx.content} .MuiChip-root, :where(&) .${cx.content} .MuiCheckbox-root`]: {
+        flexShrink: 0,
+    },
+}));
+
+/** A plain click on a row's hidden link keeps the row's own behaviour; any other click is the browser's. */
+function onRowLinkClick(e: React.MouseEvent<HTMLAnchorElement>) {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
+        // New tab / window: the browser opens the href; the row mustn't also open its drawer.
+        e.stopPropagation();
+        return;
+    }
+    // A plain click keeps the row's own behaviour (e.g. opening the drawer).
+    e.preventDefault();
+}
+
+/** Clicks on a row's checkbox and action buttons never open the row. */
+function stopPropagation(e: React.SyntheticEvent) {
+    e.stopPropagation();
+}
+
+const rowCheckboxSx = {
+    p: 0,
+    color: 'var(--crm-slate-300)',
+    '&.Mui-checked': { color: 'var(--crm-text-blue-600)' },
+} as const;
+
+/** Custom action buttons follow the same alignment as the built-in ones. */
+const CUSTOM_ACTIONS_STYLE = {
+    left: { justifyContent: 'flex-start' },
+    center: { justifyContent: 'center' },
+    right: { justifyContent: 'flex-end' },
+} as const;
+
+/**
+ * Frozen columns: pinned columns (listed first) stay at the left edge while the table scrolls sideways, together
+ * with the checkbox and left-hand actions columns before them. Each of those is a frozen "slot".
+ */
+interface FrozenLayout {
+    /** Number of frozen slots (0 when no column is pinned). */
+    count: number;
+    /** Left offset (px) of each frozen slot. */
+    lefts: number[];
+    /** Slot of the first data column, after the checkbox and left-hand actions slots. */
+    firstColumnSlot: number;
+    pinnedCount: number;
+}
+
+const isFrozen = (frozen: FrozenLayout, slot: number) => slot >= 0 && slot < frozen.count;
+
+/** Frozen slot of the data column at `columnIndex` (-1 when it isn't pinned). */
+const columnSlot = (frozen: FrozenLayout, columnIndex: number) =>
+    columnIndex < frozen.pinnedCount ? frozen.firstColumnSlot + columnIndex : -1;
+
+/**
+ * Header cell stacking: unfrozen sticky header cells (MUI: 2) sit above the frozen body cells (2) too, and frozen
+ * header cells above both.
+ */
+const headerSx = (frozen: FrozenLayout, slot: number) =>
+    isFrozen(frozen, slot)
+        ? ({
+              position: 'sticky',
+              left: frozen.lefts[slot] ?? 0,
+              zIndex: 4,
+              ...(slot === frozen.count - 1 && frozenEdgeSx),
+          } as const)
+        : { zIndex: 3 };
+
+/** Class names that freeze a body cell in frozen slot `slot` (none when the slot isn't frozen). */
+const frozenClass = (frozen: FrozenLayout, slot: number) =>
+    !isFrozen(frozen, slot) ? '' : slot === frozen.count - 1 ? ` ${cx.frozen} ${cx.frozenEdge}` : ` ${cx.frozen}`;
+
+/** Where a frozen body cell sticks: the only part of its look that can't be a class. */
+const frozenLeft = (frozen: FrozenLayout, slot: number) => (isFrozen(frozen, slot) ? frozen.lefts[slot] ?? 0 : undefined);
+
+const alignClass = (align: 'left' | 'center' | 'right' | undefined) =>
+    align === 'center' ? ` ${cx.center}` : align === 'right' ? ` ${cx.right}` : '';
+
+/** What the body cells of one column share. */
+interface BodyColumn<T> {
+    col: DataTableColumn<T>;
+    className: string;
+    /** Class names of the cell in a row that has a page (the cell then holds the row's hidden link). */
+    linkedClassName: string;
+    style: React.CSSProperties;
+    /** A column's own width replaces the cap every other cell's content has. */
+    contentStyle: React.CSSProperties | undefined;
+}
+
+/**
+ * What a row does on a click, as functions that never change: each calls the handler the list passed on its latest
+ * draw. Lists often pass new functions on every draw, and a new function alone must not draw 100 rows again.
+ */
+interface RowEvents<T> {
+    toggle: (rowId: string) => void;
+    click: (row: T, e: React.MouseEvent) => void;
+    view: (row: T) => void;
+    edit: (row: T) => void;
+    remove: (row: T) => void;
+}
+
+/**
+ * Everything the rows of a table share, worked out once per table instead of for every row. It stays the very same
+ * object until one of its parts changes, which is what lets a row skip being drawn again (`BodyRow`).
+ */
+interface RowShared<T> {
+    rowClass: string;
+    /** Rows open on a click (a drawer, or the record's page in a new tab with Ctrl / Cmd). */
+    clickable: boolean;
+    columns: BodyColumn<T>[];
+    /** The checkbox cell, when rows can be selected. */
+    checkbox: { className: string; style: React.CSSProperties } | null;
+    /** The actions cell: the side of the row it sits on and which buttons the list offers. */
+    actions: {
+        side: 'left' | 'right';
+        className: string;
+        style: React.CSSProperties;
+        align: 'left' | 'center' | 'right';
+        /** The list's own buttons, in place of the built-in ones. */
+        custom: ((row: T, index: number) => React.ReactNode) | undefined;
+        view: boolean;
+        edit: boolean;
+        remove: boolean;
+        viewTooltip: string | undefined;
+        editTooltip: string | undefined;
+        deleteTooltip: string | undefined;
+    } | null;
+    on: RowEvents<T>;
+    copyCell: (e: React.MouseEvent<HTMLElement>) => void;
+    /** Cells format dates and amounts while they are drawn: new company formats draw every row again. */
+    formats: DisplayFormats;
+}
+
+interface BodyRowProps<T> {
+    row: T;
+    index: number;
+    rowId: string;
+    selected: boolean;
+    /** The row whose record is open in the drawer. */
+    active: boolean;
+    /** The record's page, when it has one: the row's hidden link. */
+    href: string | undefined;
+    viewHref: string | undefined;
+    editHref: string | undefined;
+    canEdit: boolean;
+    canDelete: boolean;
+    shared: RowShared<T>;
+}
+
+function BodyRowInner<T>({ row, index, rowId, selected, active, href, viewHref, editHref, canEdit, canDelete, shared }: BodyRowProps<T>) {
+    const { rowClass, checkbox, actions, on } = shared;
+    const actionsCell = actions && (
+        <td className={actions.className} style={actions.style} onClick={stopPropagation}>
+            {actions.custom ? (
+                <div className={cx.customActions} style={CUSTOM_ACTIONS_STYLE[actions.align]}>
+                    {actions.custom(row, index)}
+                </div>
+            ) : (
+                <TableRowActions
+                    onView={actions.view ? () => on.view(row) : undefined}
+                    onEdit={actions.edit && canEdit ? () => on.edit(row) : undefined}
+                    viewHref={viewHref}
+                    editHref={editHref}
+                    onDelete={actions.remove && canDelete ? () => on.remove(row) : undefined}
+                    viewTooltip={actions.viewTooltip}
+                    editTooltip={actions.editTooltip}
+                    deleteTooltip={actions.deleteTooltip}
+                    align={actions.align}
+                />
+            )}
+        </td>
+    );
+
     return (
-        <Box
-            component="a"
-            href={href}
-            data-row-link=""
-            tabIndex={-1}
-            aria-hidden
-            draggable={false}
-            onClick={(e: React.MouseEvent<HTMLAnchorElement>) => {
-                if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) {
-                    // New tab / window: the browser opens the href; the row mustn't also open its drawer.
-                    e.stopPropagation();
-                    return;
+        <tr
+            className={
+                active ? `${rowClass} ${cx.rowSelected} ${cx.rowActive}` : selected ? `${rowClass} ${cx.rowSelected}` : rowClass
+            }
+            onClick={shared.clickable ? (e) => on.click(row, e) : undefined}
+        >
+            {checkbox && (
+                <td className={checkbox.className} style={checkbox.style} onClick={stopPropagation}>
+                    <Checkbox
+                        size="small"
+                        checked={selected}
+                        onChange={() => on.toggle(rowId)}
+                        onClick={stopPropagation}
+                        sx={rowCheckboxSx}
+                    />
+                </td>
+            )}
+
+            {actions?.side === 'left' && actionsCell}
+
+            {shared.columns.map(({ col, className, linkedClassName, style, contentStyle }) => {
+                let cellContent: React.ReactNode = null;
+
+                if (col.render) {
+                    cellContent = col.render(row, index);
+                } else if (typeof col.accessor === 'function') {
+                    cellContent = col.accessor(row);
+                } else if (col.accessor) {
+                    cellContent = (row as Record<string, React.ReactNode>)[String(col.accessor)];
+                } else {
+                    cellContent = (row as Record<string, React.ReactNode>)[col.id];
                 }
-                // A plain click keeps the row's own behaviour (e.g. opening the drawer).
-                e.preventDefault();
-            }}
-            sx={{ position: 'absolute', inset: 0, zIndex: 0, cursor: 'inherit' }}
-        />
+
+                const cellRowHref = col.interactive ? undefined : href;
+                return (
+                    <td
+                        key={col.id}
+                        className={cellRowHref ? linkedClassName : className}
+                        style={style}
+                        // Double-clicking a cell selects and copies its value (e.g. a GST number).
+                        onDoubleClick={shared.copyCell}
+                    >
+                        {cellRowHref && (
+                            <a
+                                className={cx.rowLink}
+                                href={cellRowHref}
+                                data-row-link=""
+                                tabIndex={-1}
+                                aria-hidden
+                                draggable={false}
+                                onClick={onRowLinkClick}
+                            />
+                        )}
+                        <div className={cellRowHref ? linkedContentClass : cx.content} style={contentStyle}>
+                            {cellContent}
+                        </div>
+                    </td>
+                );
+            })}
+
+            {actions?.side === 'right' && actionsCell}
+        </tr>
     );
 }
 
 /**
- * Cell text wraps within the column width, never cut off: full text is always visible. Applies inside custom
- * cell renders too (overrides `noWrap`). Very long unbroken values (emails, URLs) break rather than overflow.
- * Chip labels stay whole; a row of chips wraps onto the next line instead.
+ * One body row. Drawn again only when its own record, its selection or what all rows share changes: ticking a row
+ * or opening one in the drawer used to draw all 100 rows again (about 0.1 s on a fast PC, far more on a slow one).
  */
-const wrappingCellSx = {
-    whiteSpace: 'normal',
-    overflowWrap: 'anywhere',
-    '& *': { whiteSpace: 'normal !important', textOverflow: 'clip !important' },
-    // Text beside an icon wraps next to it instead of pushing the cell wider.
-    '& .MuiBox-root, & .MuiTypography-root, & a': { minWidth: 0 },
-    '& .MuiChip-label': { whiteSpace: 'nowrap !important' },
-    '& svg, & .MuiChip-root, & .MuiCheckbox-root': { flexShrink: 0 },
-} as const;
+const BodyRow = React.memo(BodyRowInner) as typeof BodyRowInner;
 
 /** Scrollbar look shared by the table's scroll box and its pinned bottom rail. */
 const tableScrollbarSx = {
@@ -165,8 +469,7 @@ export function DataTable<T>({
     stickyHeader = true,
     loading = false,
 }: DataTableProps<T>) {
-    // Cells format dates and amounts while rendering: re-render them when the company formats change.
-    useDisplayFormats();
+    const formats = useDisplayFormats();
     const { setContainer, isPanning, onPointerDown } = useTableScroll();
 
     // List pages scroll as a whole: no vertical scrollbar here, header docked under the navbar instead.
@@ -185,13 +488,51 @@ export function DataTable<T>({
 
     // A single click opens the row only once it's clear no second click follows (a double-click selects a value).
     const pendingRowClick = React.useRef<number | null>(null);
-    const cancelPendingRowClick = () => {
+    const cancelPendingRowClick = React.useCallback(() => {
         if (pendingRowClick.current !== null) window.clearTimeout(pendingRowClick.current);
         pendingRowClick.current = null;
-    };
-    React.useEffect(() => cancelPendingRowClick, []);
+    }, []);
+    React.useEffect(() => cancelPendingRowClick, [cancelPendingRowClick]);
 
-    // Double-clicking a cell selects and copies its value (e.g. a GST number). Only a cell event: drag-to-pan is unaffected.
+    // Row click opens the view.
+    const handleRowClick = onRowClick || onViewRow;
+    const rowsClickable = Boolean(handleRowClick || getRowHref);
+
+    // The handlers as the list passed them on its latest draw, for `rowEvents` (see RowEvents).
+    const latest = React.useRef({ onToggleSelectRow, handleRowClick, getRowHref, onViewRow, onEditRow, onDeleteRow });
+    React.useLayoutEffect(() => {
+        latest.current = { onToggleSelectRow, handleRowClick, getRowHref, onViewRow, onEditRow, onDeleteRow };
+    });
+    const rowEvents = React.useMemo<RowEvents<T>>(
+        () => ({
+            toggle: (rowId) => latest.current.onToggleSelectRow?.(rowId),
+            click: (row, e) => {
+                const { handleRowClick: open, getRowHref: hrefOf } = latest.current;
+                cancelPendingRowClick();
+                // Ctrl / Cmd + click anywhere on the row opens the record's page in a new tab.
+                if (e.ctrlKey || e.metaKey) {
+                    const href = hrefOf?.(row);
+                    if (href) {
+                        window.open(href, '_blank', 'noopener');
+                        return;
+                    }
+                }
+                if (!open) return;
+                // Second click of a double-click: the cell selects its value instead.
+                if (e.detail > 1) return;
+                pendingRowClick.current = window.setTimeout(() => {
+                    pendingRowClick.current = null;
+                    open(row);
+                }, ROW_CLICK_DELAY_MS);
+            },
+            view: (row) => latest.current.onViewRow?.(row),
+            edit: (row) => latest.current.onEditRow?.(row),
+            remove: (row) => latest.current.onDeleteRow?.(row),
+        }),
+        [cancelPendingRowClick]
+    );
+
+    // Only a cell event: drag-to-pan is unaffected.
     const { onDoubleClick: copyCell, toast: copyToast } = useDoubleClickCopy();
 
     // A page of 100 rows is thousands of elements: drawn in one go they froze the page for a quarter of a second or
@@ -206,8 +547,7 @@ export function DataTable<T>({
     // Action presence check (view is now triggered by clicking the row)
     const hasActions = Boolean(renderActions || onEditRow || getEditHref || onDeleteRow);
 
-    // ── Frozen columns: pinned columns (listed first) stay at the left edge while the table scrolls sideways,
-    // together with the checkbox and left-hand actions columns before them.
+    // ── Frozen columns (see FrozenLayout).
     const pinnedCount = columns.filter((c) => c.pinned).length;
     const checkboxSlot = pinnedCount > 0 && selectable ? 0 : -1;
     const actionsSlot = pinnedCount > 0 && hasActions && actionsPosition === 'left' ? (selectable ? 1 : 0) : -1;
@@ -217,25 +557,83 @@ export function DataTable<T>({
         frozenCount,
         `${columns.filter((c) => c.pinned).map((c) => c.id).join('|')}#${selectable}#${actionsSlot}`
     );
-    /** Sticky styles of a cell in frozen slot `slot` (none when the slot isn't frozen). */
-    const frozenSx = (slot: number, header: boolean) => {
-        if (slot < 0 || slot >= frozenCount) return {};
+    const frozen = React.useMemo<FrozenLayout>(
+        () => ({ count: frozenCount, lefts, firstColumnSlot, pinnedCount }),
+        [frozenCount, lefts, firstColumnSlot, pinnedCount]
+    );
+
+    const hasView = Boolean(onViewRow);
+    const hasEdit = Boolean(onEditRow);
+    const hasDelete = Boolean(onDeleteRow);
+    const rowShared = React.useMemo<RowShared<T>>(() => {
+        const actionsCellClass = `${cx.cell} ${cx.actionsCell}${alignClass(actionsAlign)}`;
+        const actionsCellStyle = { width: actionsWidth, minWidth: actionsWidth };
+        const actionButtons = {
+            align: actionsAlign,
+            custom: renderActions,
+            view: hasView,
+            edit: hasEdit,
+            remove: hasDelete,
+            viewTooltip,
+            editTooltip,
+            deleteTooltip,
+        };
         return {
-            position: 'sticky',
-            left: lefts[slot] ?? 0,
-            // Above scrolling cells (and anything positioned inside them); frozen header cells also above the
-            // (sticky) header row and the frozen body cells.
-            zIndex: header ? 4 : 2,
-            ...(header ? {} : { backgroundColor: 'inherit' }),
-            ...(slot === frozenCount - 1 && {
-                borderRight: '1px solid var(--mui-palette-border-main)',
-                boxShadow: '6px 0 8px -6px rgba(15, 23, 42, 0.18)',
+            rowClass: rowsClickable ? `${cx.row} ${cx.rowClickable}` : cx.row,
+            clickable: rowsClickable,
+            columns: columns.map((col: DataTableColumn<T>, columnIndex: number) => {
+                const slot = columnSlot(frozen, columnIndex);
+                const className = `${cx.cell} ${cx.dataCell}${alignClass(col.align)}${frozenClass(frozen, slot)}`;
+                return {
+                    col,
+                    className,
+                    linkedClassName: `${className} ${cx.linked}`,
+                    style: { left: frozenLeft(frozen, slot) },
+                    contentStyle: col.width === undefined ? undefined : { maxWidth: col.width },
+                };
             }),
-        } as const;
-    };
-    /** Header cell stacking: unfrozen sticky header cells (MUI: 2) sit above the frozen body cells (2) too. */
-    const headerSx = (slot: number) => ({ zIndex: 3, ...frozenSx(slot, true) });
-    const columnSlot =(columnIndex: number) => (columnIndex < pinnedCount ? firstColumnSlot + columnIndex : -1);
+            checkbox: selectable
+                ? {
+                      className: `${cx.cell} ${cx.checkboxCell}${frozenClass(frozen, checkboxSlot)}`,
+                      style: { left: frozenLeft(frozen, checkboxSlot) },
+                  }
+                : null,
+            actions: !hasActions
+                ? null
+                : actionsPosition === 'left'
+                ? {
+                      side: 'left',
+                      className: `${actionsCellClass}${frozenClass(frozen, actionsSlot)}`,
+                      style: { ...actionsCellStyle, left: frozenLeft(frozen, actionsSlot) },
+                      ...actionButtons,
+                  }
+                : { side: 'right', className: actionsCellClass, style: actionsCellStyle, ...actionButtons },
+            on: rowEvents,
+            copyCell,
+            formats,
+        };
+    }, [
+        columns,
+        frozen,
+        checkboxSlot,
+        actionsSlot,
+        selectable,
+        hasActions,
+        actionsPosition,
+        actionsAlign,
+        actionsWidth,
+        renderActions,
+        hasView,
+        hasEdit,
+        hasDelete,
+        viewTooltip,
+        editTooltip,
+        deleteTooltip,
+        rowsClickable,
+        rowEvents,
+        copyCell,
+        formats,
+    ]);
 
     // Determine row selection state helper
     const isRowSelected = (rowId: string): boolean => {
@@ -278,52 +676,13 @@ export function DataTable<T>({
         );
     }
 
-    // Row click handler: row click opens the view
-    const handleRowClick = onRowClick || onViewRow;
-
-    const renderActionButtons = (row: T, index: number) => {
-        if (renderActions) {
-            // Wrap custom actions so they follow the same alignment as the built-in ones
-            return (
-                <Box
-                    sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent:
-                            actionsAlign === 'left'
-                                ? 'flex-start'
-                                : actionsAlign === 'right'
-                                ? 'flex-end'
-                                : 'center',
-                        width: '100%',
-                    }}
-                >
-                    {renderActions(row, index)}
-                </Box>
-            );
-        }
-        return (
-            <TableRowActions
-                onView={onViewRow ? () => onViewRow(row) : undefined}
-                onEdit={onEditRow && (canEditRow?.(row) ?? true) ? () => onEditRow(row) : undefined}
-                viewHref={getViewHref?.(row)}
-                editHref={getEditHref?.(row)}
-                onDelete={onDeleteRow && (canDeleteRow?.(row) ?? true) ? () => onDeleteRow(row) : undefined}
-                viewTooltip={viewTooltip}
-                editTooltip={editTooltip}
-                deleteTooltip={deleteTooltip}
-                align={actionsAlign}
-            />
-        );
-    };
-
     // Actions cell renderer
     const renderActionsHeader = (slot = -1) => (
         <TableCell
             align={actionsAlign}
             ref={slot >= 0 ? registerHeaderCell(slot) : undefined}
             sx={{
-                ...headerSx(slot),
+                ...headerSx(frozen, slot),
                 backgroundColor: 'var(--crm-table-header-bg, var(--mui-palette-background-subtle))',
                 borderBottom: '1px solid var(--crm-table-header-border, var(--mui-palette-border-main))',
                 color: 'var(--crm-slate-600)',
@@ -378,15 +737,7 @@ export function DataTable<T>({
                 }),
             }}
         >
-            <Table
-                stickyHeader={stickyHeader}
-                size="small"
-                sx={{
-                    minWidth: 'max-content',
-                    width: '100%',
-                    tableLayout: 'auto',
-                }}
-            >
+            <RowsTable stickyHeader={stickyHeader} size="small">
                 {/* ── Table Header ───────────────────────────────────────────── */}
                 <TableHead ref={headRef} sx={pageScroll ? pageScrollHeadSx : undefined}>
                     <TableRow sx={{ backgroundColor: 'var(--crm-table-header-bg, var(--mui-palette-background-subtle))' }}>
@@ -396,7 +747,7 @@ export function DataTable<T>({
                                 padding="checkbox"
                                 ref={checkboxSlot >= 0 ? registerHeaderCell(checkboxSlot) : undefined}
                                 sx={{
-                                    ...headerSx(checkboxSlot),
+                                    ...headerSx(frozen, checkboxSlot),
                                     backgroundColor: 'var(--crm-table-header-bg, var(--mui-palette-background-subtle))',
                                     borderBottom: '1px solid var(--crm-table-header-border, var(--mui-palette-border-main))',
                                     width: 40,
@@ -424,7 +775,7 @@ export function DataTable<T>({
                         {columns.map((col: DataTableColumn<T>, columnIndex: number) => {
                             const isSorted = sortField && (col.sortKey || col.id) === sortField;
                             const isSortable = col.sortable && onSort;
-                            const slot = columnSlot(columnIndex);
+                            const slot = columnSlot(frozen, columnIndex);
 
                             return (
                                 <TableCell
@@ -437,7 +788,7 @@ export function DataTable<T>({
                                             : undefined
                                     }
                                     sx={{
-                                        ...headerSx(slot),
+                                        ...headerSx(frozen, slot),
                                         backgroundColor: 'var(--crm-table-header-bg, var(--mui-palette-background-subtle))',
                                         borderBottom: '1px solid var(--crm-table-header-border, var(--mui-palette-border-main))',
                                         color: isSorted ? 'var(--crm-text-blue-900)' : 'var(--crm-slate-600)',
@@ -521,166 +872,29 @@ export function DataTable<T>({
                                 )}
                             </TableRow>
                         ))}
-                    {!loading && rowsToDraw.map((row: T, index: number) => {
-                        const rowId = keyExtractor(row, index);
-                        const isSelected = isRowSelected(rowId);
-                        const isActive = Boolean(activeRowId && activeRowId === rowId);
-                        const rowHref = getRowHref?.(row);
-
-                        return (
-                            <TableRow
-                                key={rowId}
-                                hover
-                                selected={isSelected || isActive}
-                                onClick={
-                                    handleRowClick || getRowHref
-                                        ? (e) => {
-                                              cancelPendingRowClick();
-                                              // Ctrl / Cmd + click anywhere on the row opens the record's page in a new tab.
-                                              if (e.ctrlKey || e.metaKey) {
-                                                  const href = getRowHref?.(row);
-                                                  if (href) {
-                                                      window.open(href, '_blank', 'noopener');
-                                                      return;
-                                                  }
-                                              }
-                                              if (!handleRowClick) return;
-                                              // Second click of a double-click: the cell selects its value instead.
-                                              if (e.detail > 1) return;
-                                              pendingRowClick.current = window.setTimeout(() => {
-                                                  pendingRowClick.current = null;
-                                                  handleRowClick(row);
-                                              }, ROW_CLICK_DELAY_MS);
-                                          }
-                                        : undefined
-                                }
-                                sx={{
-                                    // Explicit so frozen cells (background: inherit) cover what scrolls beneath them.
-                                    backgroundColor: 'var(--crm-table-row-bg, var(--mui-palette-background-paper))',
-                                    cursor: handleRowClick || getRowHref ? 'pointer' : 'default',
-                                    transition: 'background-color 0.12s ease',
-                                    // Opaque, and as specific as MUI's own `hover` rule (a translucent action.hover): frozen
-                                    // cells inherit the row colour, so a translucent one let scrolled cells show through them.
-                                    '&:hover, &.MuiTableRow-hover:hover': { backgroundColor: 'var(--crm-table-row-hover-bg, var(--mui-palette-background-subtle))' },
-                                    ...(isActive && {
-                                        backgroundColor: 'var(--mui-palette-primary-soft) !important',
-                                        boxShadow: 'inset 3px 0 0 var(--mui-palette-primary-main)',
-                                    }),
-                                    '&.Mui-selected': {
-                                        backgroundColor: 'var(--mui-palette-primary-soft) !important',
-                                    },
-                                    '&.Mui-selected:hover': {
-                                        backgroundColor: 'var(--crm-blue-100) !important',
-                                    },
-                                }}
-                            >
-                                {/* Checkbox Cell */}
-                                {selectable && (
-                                    <TableCell
-                                        padding="checkbox"
-                                        sx={{ ...frozenSx(checkboxSlot, false), pl: 1.5, py: 1 }}
-                                        onClick={(e) => e.stopPropagation()}
-                                    >
-                                        <Checkbox
-                                            size="small"
-                                            checked={isSelected}
-                                            onChange={() => onToggleSelectRow?.(rowId)}
-                                            onClick={(e) => e.stopPropagation()}
-                                            sx={{
-                                                p: 0.5,
-                                                color: 'var(--crm-slate-300)',
-                                                '&.Mui-checked': { color: 'var(--crm-text-blue-600)' },
-                                            }}
-                                        />
-                                    </TableCell>
-                                )}
-
-                                {/* Actions Cell Left */}
-                                {hasActions && actionsPosition === 'left' && (
-                                    <TableCell
-                                        align={actionsAlign}
-                                        sx={{
-                                            ...frozenSx(actionsSlot, false),
-                                            py: 1,
-                                            px: 1,
-                                            borderBottom: '1px solid var(--mui-palette-border-light)',
-                                            width: actionsWidth,
-                                            minWidth: actionsWidth,
-                                        }}
-                                        onClick={(e) => e.stopPropagation()}
-                                    >
-                                        {renderActionButtons(row, index)}
-                                    </TableCell>
-                                )}
-
-                                {/* Column Data Cells */}
-                                {columns.map((col: DataTableColumn<T>, columnIndex: number) => {
-                                    let cellContent: React.ReactNode = null;
-
-                                    if (col.render) {
-                                        cellContent = col.render(row, index);
-                                    } else if (typeof col.accessor === 'function') {
-                                        cellContent = col.accessor(row);
-                                    } else if (col.accessor) {
-                                        cellContent = (row as Record<string, React.ReactNode>)[
-                                            String(col.accessor)
-                                        ];
-                                    } else {
-                                        cellContent = (row as Record<string, React.ReactNode>)[col.id];
-                                    }
-
-                                    const cellRowHref = col.interactive ? undefined : rowHref;
-                                    return (
-                                        <TableCell
-                                            key={col.id}
-                                            align={col.align || 'left'}
-                                            onDoubleClick={copyCell}
-                                            sx={{
-                                                // Anchors the row link; frozen cells' sticky position (below) does too.
-                                                ...(cellRowHref && { position: 'relative' as const }),
-                                                ...frozenSx(columnSlot(columnIndex), false),
-                                                py: 1.2,
-                                                fontSize: '0.8rem',
-                                                color: 'var(--crm-slate-700)',
-                                                borderBottom: '1px solid var(--mui-palette-border-light)',
-                                            }}
-                                        >
-                                            {cellRowHref && <RowLink href={cellRowHref} />}
-                                            {/* max-width on a <td> is ignored by auto table layout: cap an inner box instead. */}
-                                            <Box
-                                                sx={{
-                                                    ...wrappingCellSx,
-                                                    maxWidth: col.width ?? CELL_MAX_WIDTH,
-                                                    ...(cellRowHref && rowLinkContentSx),
-                                                }}
-                                            >
-                                                {cellContent}
-                                            </Box>
-                                        </TableCell>
-                                    );
-                                })}
-
-                                {/* Actions Cell Right */}
-                                {hasActions && actionsPosition === 'right' && (
-                                    <TableCell
-                                        align={actionsAlign}
-                                        sx={{
-                                            py: 1,
-                                            px: 1,
-                                            borderBottom: '1px solid var(--mui-palette-border-light)',
-                                            width: actionsWidth,
-                                            minWidth: actionsWidth,
-                                        }}
-                                        onClick={(e) => e.stopPropagation()}
-                                    >
-                                        {renderActionButtons(row, index)}
-                                    </TableCell>
-                                )}
-                            </TableRow>
-                        );
-                    })}
+                    {!loading &&
+                        rowsToDraw.map((row: T, index: number) => {
+                            const rowId = keyExtractor(row, index);
+                            return (
+                                <BodyRow
+                                    key={rowId}
+                                    row={row}
+                                    index={index}
+                                    rowId={rowId}
+                                    selected={isRowSelected(rowId)}
+                                    active={Boolean(activeRowId && activeRowId === rowId)}
+                                    // Worked out here, so a row compares the answers, not the list's functions.
+                                    href={getRowHref?.(row)}
+                                    viewHref={getViewHref?.(row)}
+                                    editHref={getEditHref?.(row)}
+                                    canEdit={canEditRow?.(row) ?? true}
+                                    canDelete={canDeleteRow?.(row) ?? true}
+                                    shared={rowShared}
+                                />
+                            );
+                        })}
                 </TableBody>
-            </Table>
+            </RowsTable>
         </TableContainer>
         {pageScroll && (
             <Box

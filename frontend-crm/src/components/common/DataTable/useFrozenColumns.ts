@@ -11,6 +11,9 @@ export interface FrozenColumns {
     frozenWidth: number;
 }
 
+/** No frozen columns: always the same array, so what is built from the offsets isn't rebuilt on every draw. */
+const NO_LEFTS: number[] = [];
+
 /**
  * Left offsets for the first `count` columns of a table, measured from their header cells and kept up to date
  * while they resize (wrapping text, data changes, window resizes). `layoutKey` changes whenever the set of frozen
@@ -48,5 +51,5 @@ export function useFrozenColumns(count: number, layoutKey: string): FrozenColumn
         return () => observer.disconnect();
     }, [count, layoutKey]);
 
-    return { registerHeaderCell, lefts: count === 0 ? [] : layout.lefts, frozenWidth: count === 0 ? 0 : layout.width };
+    return { registerHeaderCell, lefts: count === 0 ? NO_LEFTS : layout.lefts, frozenWidth: count === 0 ? 0 : layout.width };
 }
