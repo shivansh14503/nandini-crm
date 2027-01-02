@@ -7,7 +7,7 @@ import DifferenceOutlinedIcon from '@mui/icons-material/DifferenceOutlined';
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import AddRoundedIcon from '@mui/icons-material/AddRounded';
 import { ClampedText } from '@/components/common/ClampedText';
-import { errorMessage, primaryButtonSx, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, primaryButtonSx } from '@/components/settings/form-customization/builderUi';
 import { TONES } from '@/components/settings/audit-log/auditLogUi';
 import { useBackupStatus, useHealthWarningsSetting } from '@/hooks/queries/useSystemHealth';
 import {
@@ -23,6 +23,7 @@ import { fmtDay, fmtInstant } from '@/utils/formats';
 import { RestoreDrillDialog } from './RestoreDrillDialog';
 import { useNow } from '@/hooks/useNow';
 import { Ago, cellSx, formatBytes, headCellSx, hintSx, hoursLabel, minutesLabel, monoSx, PanelSkeleton, SectionCard, SectionUnavailable, Tile, tookLabel, TonePill, WarningsList } from './systemHealthUi';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
 
 type Notify = (message: string, severity?: 'success' | 'error') => void;
 
@@ -270,17 +271,7 @@ export function BackupsPanel({ notify }: { notify: Notify }) {
     if (!b) {
         if (query.isError) {
             return (
-                <Alert
-                    severity="error"
-                    sx={{ borderRadius: '10px', alignItems: 'center' }}
-                    action={
-                        <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, minHeight: 36 }} onClick={() => void query.refetch()}>
-                            Try again
-                        </Button>
-                    }
-                >
-                    {errorMessage(query.error, 'Could not read the backup status.')}
-                </Alert>
+                <LoadErrorAlert error={query.error} fallback="Could not read the backup status." onRetry={() => void query.refetch()} retrying={query.isFetching} />
             );
         }
         return <PanelSkeleton />;

@@ -10,7 +10,7 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
 import { UserAvatar } from '@/components/common/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
 import { AgoInSentence } from '@/components/profile/profileUi';
-import { Badge, ConfirmDeleteDialog, errorMessage, inputSx, panelHeaderSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { Badge, ConfirmDeleteDialog, errorMessage, inputSx, panelHeaderSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useAdminRevokeAllSessions, useAdminRevokeSession, useAdminSessions } from '@/hooks/queries/useSessionsAdmin';
 import { useAdminUsersMeta } from '@/hooks/queries/useUserAdmin';
 import type { AdminSessionDto } from '@/types/sessionsAdmin.types';
@@ -18,6 +18,7 @@ import { formatDateTime } from '@/utils/date';
 import { adminGrantOf, mayManageRole } from '@/utils/adminRoles';
 import { isSuperAdminRole, normalizeRole } from '@/utils/roleAccess';
 import { groupByPerson, type SignedInPerson as Person } from './sessionPeople';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
 
 type Notify = (message: string, severity?: 'success' | 'error') => void;
 
@@ -133,17 +134,7 @@ export function WhoIsSignedIn({ notify }: { notify: Notify }) {
     }
     if (query.isError && !query.data) {
         return (
-            <Alert
-                severity="error"
-                sx={{ borderRadius: '10px', alignItems: 'center' }}
-                action={
-                    <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, minHeight: 36 }} onClick={() => void query.refetch()}>
-                        Try again
-                    </Button>
-                }
-            >
-                {errorMessage(query.error, 'Could not load who’s signed in.')}
-            </Alert>
+            <LoadErrorAlert error={query.error} fallback="Could not load who’s signed in." onRetry={() => void query.refetch()} retrying={query.isFetching} />
         );
     }
     const data = query.data!;

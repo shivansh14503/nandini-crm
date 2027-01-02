@@ -8,15 +8,15 @@ import { AppToast } from '@/components/common/AppToast';
 import { ConfirmDeleteDialog, errorMessage, panelHeaderSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useLeaveGuard } from '@/components/settings/useLeaveGuard';
 import { useAdminSetting } from '@/hooks/queries/useAdminSetting';
-import { MASTER_DATA_QUERY_KEY, useMasterData } from '@/hooks/queries/useMasterData';
+import { MASTER_DATA_QUERY_KEY } from '@/hooks/queries/useMasterData';
 import { ApiClientError } from '@/services/apiClient';
-import { findCrmUser } from '@/services/masterData.store';
 import type { AdminSettingDto } from '@/types/adminSettings.types';
 import { ASSIGNMENT_RULES_SETTING_KEY, type AssignmentPolicy, type AssignTo } from '@/types/assignmentRules.types';
-import { fmtInstant } from '@/utils/formats';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
 import { SaveActions } from '@/components/common/SaveActions';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
+import { SettingLastChanged } from '@/components/settings/SettingEditor';
 
 const LEAVE_MESSAGE = 'You have unsaved assignment rule changes. Leave this page and lose them?';
 
@@ -63,7 +63,6 @@ function Section({ id, title, subtitle, children }: { id: string; title: string;
 export function AssignmentRulesView() {
     const queryClient = useQueryClient();
     const { query, save, reset } = useAdminSetting<AssignmentPolicy>(ASSIGNMENT_RULES_SETTING_KEY);
-    useMasterData();
     const [draft, setDraft] = useState<AssignmentPolicy | null>(null);
     const [conflict, setConflict] = useState(false);
     const [confirmReset, setConfirmReset] = useState(false);
@@ -107,23 +106,11 @@ export function AssignmentRulesView() {
     }
     if (!draft || !query.data) {
         return (
-            <Alert
-                severity="error"
-                sx={{ borderRadius: '10px', alignItems: 'center' }}
-                action={
-                    <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize }} onClick={() => void query.refetch()} disabled={query.isFetching}>
-                        Try again
-                    </Button>
-                }
-            >
-                {errorMessage(query.error, 'Could not load the assignment rules.')}
-            </Alert>
+            <LoadErrorAlert error={query.error} fallback="Could not load the assignment rules." onRetry={() => void query.refetch()} retrying={query.isFetching} />
         );
     }
 
     const setting = query.data;
-    const changedBy = setting.updatedBy ? findCrmUser(setting.updatedBy)?.name || setting.updatedBy : null;
-    const changedAt = fmtInstant(setting.updatedAt);
 
     // Everyone's pickers follow the rules: this tab's user list refreshes now, other people's when theirs next loads.
     const afterWrite = (message: string) => {
@@ -199,10 +186,7 @@ export function AssignmentRulesView() {
                     Using the CRM&apos;s built-in rules: anyone can assign records to anyone. Change anything below and save to set your company&apos;s own.
                 </Alert>
             ) : (
-                <Alert severity="success" sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>
-                    Last changed{changedBy ? ` by ${changedBy}` : ''}
-                    {changedAt ? ` on ${changedAt}` : ''}.
-                </Alert>
+                <SettingLastChanged updatedBy={setting.updatedBy} updatedAt={setting.updatedAt} />
             )}
 
             <Section id="assignment-rules-assign-to" title="Who people can assign records to" subtitle="Applies to Assigned to (Contract Manager on contracts) in every module, imports included.">

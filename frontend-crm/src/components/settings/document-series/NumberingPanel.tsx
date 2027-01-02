@@ -46,6 +46,7 @@ import {
     type NumberingDraft,
 } from './numberingDraft';
 import { SeriesEditorRow } from './SeriesEditorRow';
+import { LoadErrorAlert, RefreshWarningAlert } from '@/components/settings/LoadErrorAlert';
 
 const fieldLabelSx = { fontSize: '0.75rem', fontWeight: 600, color: 'var(--crm-slate-700)', mb: 0.5 } as const;
 const monoSx = { fontFamily: 'monospace', fontWeight: 700, overflowWrap: 'anywhere' } as const;
@@ -230,17 +231,7 @@ export function NumberingPanel({ tabs, onDirtyChange }: { tabs: React.ReactNode;
         return (
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
                 {tabs}
-                <Alert
-                    severity="error"
-                    sx={{ borderRadius: '10px', alignItems: 'center' }}
-                    action={
-                        <Button size="small" variant="outlined" sx={secondaryButtonSx} onClick={() => void query.refetch()} disabled={query.isFetching}>
-                            Try again
-                        </Button>
-                    }
-                >
-                    {errorMessage(query.error, 'Could not load document series.')}
-                </Alert>
+                <LoadErrorAlert error={query.error} fallback="Could not load document series." onRetry={() => void query.refetch()} retrying={query.isFetching} />
             </Box>
         );
     }
@@ -336,17 +327,9 @@ export function NumberingPanel({ tabs, onDirtyChange }: { tabs: React.ReactNode;
             {tabs}
 
             {query.isError && (
-                <Alert
-                    severity="warning"
-                    sx={{ borderRadius: '10px', fontSize: '0.8rem', alignItems: 'center' }}
-                    action={
-                        <Button size="small" variant="outlined" sx={secondaryButtonSx} onClick={() => void query.refetch()} disabled={query.isFetching}>
-                            Try again
-                        </Button>
-                    }
-                >
+                <RefreshWarningAlert onRetry={() => void query.refetch()} retrying={query.isFetching}>
                     Could not refresh document series. Showing the last loaded settings.
-                </Alert>
+                </RefreshWarningAlert>
             )}
 
             <Alert severity="info" icon={<InfoOutlinedIcon fontSize="small" />} sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>

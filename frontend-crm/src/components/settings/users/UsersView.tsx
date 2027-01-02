@@ -3,7 +3,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
-    Alert,
     Box,
     Button,
     IconButton,
@@ -63,6 +62,7 @@ import { DeleteUserDialog } from './DeleteUserDialog';
 import { LastSignIn, RoleAccessBadges, UserStatusChips, userLabel } from './userAdminUi';
 import { ReportsTo, USERS_TABLE_ID, UserIdentity, buildUserColumns } from './userColumns';
 import type { UserImportSummary } from './UserImportDialog';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
 
 // Bulk add (file parsing, column mapping, the check) is fetched the first time "Bulk add" opens it, not with the page.
 const UserImportDialog = dynamic(() => import('./UserImportDialog').then((m) => m.UserImportDialog), { ssr: false });
@@ -454,17 +454,7 @@ export function UsersView() {
                         <TableSkeleton rows={6} columns={6} toolbar={false} />
                     </Box>
                 ) : list.isError && !list.data ? (
-                    <Alert
-                        severity="error"
-                        sx={{ m: 2, borderRadius: '10px' }}
-                        action={
-                            <Button size="small" variant="outlined" onClick={() => void list.refetch()} sx={{ ...secondaryButtonSx, minHeight: 32 }}>
-                                Try again
-                            </Button>
-                        }
-                    >
-                        {errorMessage(list.error, 'Could not load the users.')}
-                    </Alert>
+                    <LoadErrorAlert error={list.error} fallback="Could not load the users." onRetry={() => void list.refetch()} retrying={list.isFetching} sx={{ m: 2 }} />
                 ) : rows.length === 0 ? (
                     <EmptyState
                         icon={<ManageAccountsOutlinedIcon />}

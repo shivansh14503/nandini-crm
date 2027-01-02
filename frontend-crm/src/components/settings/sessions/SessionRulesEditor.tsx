@@ -5,10 +5,6 @@ import {
     Alert,
     Box,
     Button,
-    Dialog,
-    DialogActions,
-    DialogContent,
-    DialogTitle,
     FormControlLabel,
     InputAdornment,
     MenuItem,
@@ -18,8 +14,7 @@ import {
     TextField,
     Typography,
 } from '@mui/material';
-import { phoneDialogPaperSx } from '@/components/profile/profileUi';
-import { errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, inputSx, panelHeaderSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useLeaveGuard } from '@/components/settings/useLeaveGuard';
 import { useAdminSetting } from '@/hooks/queries/useAdminSetting';
 import { useRoles } from '@/hooks/queries/useRoles';
@@ -31,6 +26,8 @@ import type { AdminSettingDto } from '@/types/adminSettings.types';
 import { fmtInstant } from '@/utils/formats';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 import { SaveActions } from '@/components/common/SaveActions';
+import { LoadErrorAlert, RefreshWarningAlert } from '@/components/settings/LoadErrorAlert';
+import { ResetSettingDialog, ResetSettingRow } from '@/components/settings/SettingEditor';
 
 type Notify = (message: string, severity?: 'success' | 'error') => void;
 
@@ -193,34 +190,6 @@ function RulesFields({
     );
 }
 
-function ResetDialog({ open, pending, onClose, onConfirm }: { open: boolean; pending: boolean; onClose: () => void; onConfirm: () => void }) {
-    return (
-        <Dialog open={open} onClose={pending ? undefined : onClose} fullWidth maxWidth="xs" aria-labelledby="session-rules-reset-title" slotProps={{ paper: { sx: phoneDialogPaperSx } }}>
-            <DialogTitle id="session-rules-reset-title" sx={{ fontWeight: 700, fontSize: '1rem', color: 'var(--crm-slate-900)' }}>
-                Go back to the built-in session rules?
-            </DialogTitle>
-            <DialogContent>
-                <Typography sx={{ fontSize: '0.85rem', color: 'var(--crm-slate-700)', lineHeight: 1.55 }}>
-                    No limit on sessions, no idle timeout, and sessions last as long as the server&apos;s default. Every role follows them.
-                </Typography>
-            </DialogContent>
-            <DialogActions sx={{ px: 3, pb: 2, gap: 1, flexWrap: 'wrap' }}>
-                <Button variant="outlined" onClick={onClose} disabled={pending} sx={{ ...secondaryButtonSx, ...buttonSize, flex: { xs: 1, sm: 'none' } }}>
-                    Cancel
-                </Button>
-                <Button
-                    variant="contained"
-                    onClick={onConfirm}
-                    disabled={pending}
-                    sx={{ ...primaryButtonSx, ...buttonSize, color: '#ffffff', background: 'var(--crm-fill-red-700)', '&:hover': { background: 'var(--crm-fill-red-800)', boxShadow: 'none' }, flex: { xs: 1, sm: 'none' } }}
-                >
-                    {pending ? 'Resetting…' : 'Reset'}
-                </Button>
-            </DialogActions>
-        </Dialog>
-    );
-}
-
 /**
  * Admin › Sessions › Session rules (SEC-02): how many sessions at once, what happens at the limit, idle timeout and
  * longest session, for everyone and per role. One company setting (versioned: a save after another admin's answers
@@ -261,17 +230,7 @@ export function SessionRulesEditor({ notify, onDirtyChange }: { notify: Notify; 
     }
     if (!draft || !query.data) {
         return (
-            <Alert
-                severity="error"
-                sx={{ borderRadius: '10px', alignItems: 'center' }}
-                action={
-                    <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize }} onClick={() => void query.refetch()}>
-                        Try again
-                    </Button>
-                }
-            >
-                {errorMessage(query.error, 'Could not load the session rules.')}
-            </Alert>
+            <LoadErrorAlert error={query.error} fallback="Could not load the session rules." onRetry={() => void query.refetch()} retrying={query.isFetching} />
         );
     }
 
@@ -383,17 +342,9 @@ export function SessionRulesEditor({ notify, onDirtyChange }: { notify: Notify; 
                     </Typography>
                 </Box>
                 {roles.isError && !rolesLoaded && (
-                    <Alert
-                        severity="warning"
-                        sx={{ m: 2, borderRadius: '10px', fontSize: '0.8rem', alignItems: 'center' }}
-                        action={
-                            <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize }} onClick={() => void roles.refetch()}>
-                                Try again
-                            </Button>
-                        }
-                    >
+                    <RefreshWarningAlert onRetry={() => void roles.refetch()} retrying={roles.isFetching} sx={{ m: 2 }}>
                         Could not load the roles, so the rules can&apos;t be saved yet. Your changes are kept.
-                    </Alert>
+                    </RefreshWarningAlert>
                 )}
                 <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none' }}>
                     {roleList.map((role) => {
@@ -437,22 +388,19 @@ export function SessionRulesEditor({ notify, onDirtyChange }: { notify: Notify; 
             </Box>
 
             {!setting.isDefault && (
-                <Box sx={{ ...surfaceSx, px: 2, py: 1.5, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
-                    <Typography sx={{ flex: 1, minWidth: 200, fontSize: '0.75rem', color: 'var(--mui-palette-text-secondary)' }}>
-                        Go back to the rules the CRM had before session rules were saved.
-                    </Typography>
-                    <Button
-                        variant="outlined"
-                        disabled={pending}
-                        onClick={() => setConfirmReset(true)}
-                        sx={{ ...secondaryButtonSx, ...buttonSize, '&:hover': { color: 'var(--mui-palette-error-main)', backgroundColor: 'var(--mui-palette-error-soft)', borderColor: 'var(--mui-palette-error-softBorder)' } }}
-                    >
-                        Reset to built-in rules
-                    </Button>
-                </Box>
+                <ResetSettingRow hint="Go back to the rules the CRM had before session rules were saved." label="Reset to built-in rules" disabled={pending} onReset={() => setConfirmReset(true)} sx={surfaceSx} />
             )}
 
-            <ResetDialog open={confirmReset} pending={reset.isPending} onClose={() => setConfirmReset(false)} onConfirm={() => void onReset()} />
+            <ResetSettingDialog
+                open={confirmReset}
+                pending={reset.isPending}
+                titleId="session-rules-reset-title"
+                title="Go back to the built-in session rules?"
+                onClose={() => setConfirmReset(false)}
+                onConfirm={() => void onReset()}
+            >
+                No limit on sessions, no idle timeout, and sessions last as long as the server&apos;s default. Every role follows them.
+            </ResetSettingDialog>
         </Box>
     );
 }

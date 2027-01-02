@@ -42,7 +42,7 @@ import {
     useLayoutHeader,
     type DrawerFieldDef,
 } from '@/components/common/Drawer/layout';
-import { ConfirmDeleteDialog, errorMessage, inputSx, secondaryButtonSx, surfaceSx } from '../builderUi';
+import { ConfirmDeleteDialog, errorMessage, inputSx, surfaceSx } from '../builderUi';
 import { BuilderCanvas, type CanvasTab } from './BuilderCanvas';
 import { BuilderPalette } from './BuilderPalette';
 import { BuilderSettings } from './BuilderSettings';
@@ -52,6 +52,7 @@ import { findBadge, findBlock, findSection, insertBlock, insertSection, moveBadg
 import { SAMPLE_RECORDS, SAMPLE_RECORD_ID } from './sampleRecords';
 import { previewRecordLabel, usePreviewRecord, usePreviewRecords } from './previewRecords';
 import { SaveActions } from '@/components/common/SaveActions';
+import { RefreshWarningAlert } from '@/components/settings/LoadErrorAlert';
 
 /**
  * Form Customization → Drawer Layout: the admin designs what a record's side drawer shows (header, badges and each
@@ -152,17 +153,9 @@ export function DrawerLayoutPanel({
     return (
         <>
             {error && (
-                <Alert
-                    severity="warning"
-                    sx={{ mb: 2, borderRadius: '8px', fontSize: '0.8rem', alignItems: 'center' }}
-                    action={
-                        <Button size="small" variant="outlined" sx={secondaryButtonSx} onClick={() => void refetch()} disabled={isFetching}>
-                            Try again
-                        </Button>
-                    }
-                >
+                <RefreshWarningAlert onRetry={() => void refetch()} retrying={isFetching} sx={{ mb: 2 }}>
                     Could not refresh the drawer layout. Showing the last loaded one.
-                </Alert>
+                </RefreshWarningAlert>
             )}
             <LayoutBuilder
                 key={module}

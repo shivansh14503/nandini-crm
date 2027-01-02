@@ -15,6 +15,7 @@ import { isFullAdmin } from '@/utils/adminRoles';
 import { fmtInstant } from '@/utils/formats';
 import { buttonSize, fieldLabelSx, hintSx, StatusChip } from './emailUi';
 import { SaveActions, saveActionButtonSx } from '@/components/common/SaveActions';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
 
 type FieldKey = keyof EmailTemplateContent;
 
@@ -62,9 +63,7 @@ export function EmailTemplatesPanel() {
     if (query.isPending) return <Skeleton variant="rounded" height={480} sx={{ borderRadius: '12px' }} aria-busy="true" />;
     if (!query.data) {
         return (
-            <Alert severity="error" sx={{ borderRadius: '10px' }} action={<Button size="small" onClick={() => void query.refetch()}>Try again</Button>}>
-                {errorMessage(query.error, 'Could not load the email templates.')}
-            </Alert>
+            <LoadErrorAlert error={query.error} fallback="Could not load the email templates." onRetry={() => void query.refetch()} retrying={query.isFetching} />
         );
     }
     const templates = query.data;

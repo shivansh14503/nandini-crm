@@ -23,6 +23,7 @@ import { fmtInstant } from '@/utils/formats';
 import { GlobalSearchModulePanel } from './GlobalSearchModulePanel';
 import { builtInSettings, fitToCatalog, hasIssues, listedFields, sameSettings, settingsIssues } from './globalSearchDraft';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
 
 const LEAVE_MESSAGE = 'You have unsaved global search changes. Leave this page and lose them?';
 const isConflict = (err: unknown) => err instanceof ApiClientError && (err.status === 409 || err.details?.code === 'SETTING_VERSION_CONFLICT');
@@ -75,26 +76,15 @@ export function GlobalSearchView() {
     const failed = query.isError || catalogQuery.isError;
     if (failed) {
         return (
-            <Alert
-                severity="error"
-                sx={{ borderRadius: '10px', alignItems: 'center' }}
-                action={
-                    <Button
-                        size="small"
-                        variant="outlined"
-                        sx={{ ...secondaryButtonSx, ...buttonSize }}
-                        onClick={() => {
-                            void query.refetch();
-                            void catalogQuery.refetch();
-                        }}
-                        disabled={query.isFetching || catalogQuery.isFetching}
-                    >
-                        Try again
-                    </Button>
-                }
-            >
-                {errorMessage(query.error ?? catalogQuery.error, 'Could not load the global search settings.')}
-            </Alert>
+            <LoadErrorAlert
+                error={query.error ?? catalogQuery.error}
+                fallback="Could not load the global search settings."
+                onRetry={() => {
+                    void query.refetch();
+                    void catalogQuery.refetch();
+                }}
+                retrying={query.isFetching || catalogQuery.isFetching}
+            />
         );
     }
     if (!draft || !catalog || !query.data) {

@@ -10,7 +10,7 @@ import MarkEmailReadOutlinedIcon from '@mui/icons-material/MarkEmailReadOutlined
 import SupportAgentOutlinedIcon from '@mui/icons-material/SupportAgentOutlined';
 import { AppToast } from '@/components/common/AppToast';
 import { deleteIconButtonSx, iconButtonSx } from '@/components/settings/duplicate-rules/duplicateRulesUi';
-import { Badge, ConfirmDeleteDialog, EmptyState, errorMessage, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { Badge, ConfirmDeleteDialog, EmptyState, errorMessage, panelHeaderSx, primaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { ROUTES } from '@/config/constants';
 import { useHelpdeskTeamsAdmin, useRemoveHelpdeskTeam } from '@/hooks/queries/useHelpdeskTeams';
 import type { HelpdeskTeam } from '@/types/helpdeskTeam.types';
@@ -18,6 +18,7 @@ import { fmtCount, fmtInstant } from '@/utils/formats';
 import { HelpdeskTeamDialog } from './HelpdeskTeamDialog';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
 
 const buttonSize = { minHeight: 40 } as const;
 const linkSx = { color: 'var(--crm-text-blue-700)', fontWeight: 600 } as const;
@@ -106,17 +107,7 @@ export function HelpdeskTeamsView() {
     }
     if (!query.data) {
         return (
-            <Alert
-                severity="error"
-                sx={{ borderRadius: '10px', alignItems: 'center' }}
-                action={
-                    <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize }} onClick={() => void query.refetch()} disabled={query.isFetching}>
-                        Try again
-                    </Button>
-                }
-            >
-                {errorMessage(query.error, 'Could not load the helpdesk teams.')}
-            </Alert>
+            <LoadErrorAlert error={query.error} fallback="Could not load the helpdesk teams." onRetry={() => void query.refetch()} retrying={query.isFetching} />
         );
     }
 

@@ -11,6 +11,7 @@ import type { AdminSettingDto } from '@/types/adminSettings.types';
 import { HEALTH_WARNING_LIMITS, STORAGE_CRITICAL_PERCENT, STORAGE_WARNING_PERCENT, type HealthWarnings, type StorageStatus } from '@/types/systemHealth.types';
 import { fmtInstant } from '@/utils/formats';
 import { formatBytes, storageLimitLabel } from './systemHealthUi';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
 
 type Notify = (message: string, severity?: 'success' | 'error') => void;
 
@@ -353,17 +354,7 @@ export function HealthWarningSettingsDialog({ open, onClose, notify }: { open: b
                         ))}
                     </Box>
                 ) : !draft ? (
-                    <Alert
-                        severity="error"
-                        sx={{ borderRadius: '10px', alignItems: 'center' }}
-                        action={
-                            <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize }} onClick={() => void query.refetch()}>
-                                Try again
-                            </Button>
-                        }
-                    >
-                        {errorMessage(query.error, 'Could not load the warning settings.')}
-                    </Alert>
+                    <LoadErrorAlert error={query.error} fallback="Could not load the warning settings." onRetry={() => void query.refetch()} retrying={query.isFetching} />
                 ) : (
                     <>
                         <WarningSection

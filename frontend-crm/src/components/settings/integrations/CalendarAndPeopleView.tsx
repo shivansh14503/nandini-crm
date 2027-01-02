@@ -2,9 +2,9 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Alert, AlertTitle, Box, Button, Skeleton, Typography } from '@mui/material';
+import { Alert, AlertTitle, Box, Skeleton, Typography } from '@mui/material';
 import { AppToast } from '@/components/common/AppToast';
-import { errorMessage, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage, surfaceSx } from '@/components/settings/form-customization/builderUi';
 import { useLeaveGuard } from '@/components/settings/useLeaveGuard';
 import { useIntegrationsAdmin } from '@/hooks/queries/useIntegrationsAdmin';
 import type { IntegrationsAdmin } from '@/types/integration.types';
@@ -16,6 +16,7 @@ import { PeopleTable, isPeopleFilter, type PeopleFilter } from './PeopleTable';
 import { ProviderCard } from './ProviderCard';
 import { SyncTypesCard } from './SyncTypesCard';
 import { CopyField, formatDateTime, hintSx, StatusChip, WEBHOOKS_OFF_LABELS, webhooksOffSentence } from './integrationUi';
+import { LoadErrorAlert, RefreshWarningAlert } from '@/components/settings/LoadErrorAlert';
 
 /** The command the owner runs once to make the key (also in backend-crm/.env.example). */
 export const KEY_GENERATE_COMMAND = `node -e "console.log('k1:'+require('crypto').randomBytes(32).toString('base64'))"`;
@@ -273,30 +274,13 @@ export function CalendarAndPeopleView({ part, onOpenPeople }: { part: CalendarAn
             ) : !data ? (
                 // Full-page error only when nothing is cached: a failed background refetch keeps the cards (and their
                 // unsaved edits) mounted and shows the inline alert below instead.
-                <Alert
-                    severity="error"
-                    action={
-                        <Button size="small" variant="outlined" sx={secondaryButtonSx} onClick={() => void query.refetch()}>
-                            Try again
-                        </Button>
-                    }
-                >
-                    {errorMessage(query.error, 'Could not load the calendar and email settings.')}
-                </Alert>
+                <LoadErrorAlert error={query.error} fallback="Could not load the calendar and email settings." onRetry={() => void query.refetch()} retrying={query.isFetching} />
             ) : (
                 <>
                     {query.isError && (
-                        <Alert
-                            severity="warning"
-                            action={
-                                <Button size="small" variant="outlined" sx={secondaryButtonSx} onClick={() => void query.refetch()} disabled={query.isFetching}>
-                                    Try again
-                                </Button>
-                            }
-                            sx={{ '& .MuiAlert-message': { minWidth: 0 }, flexWrap: 'wrap' }}
-                        >
+                        <RefreshWarningAlert onRetry={() => void query.refetch()} retrying={query.isFetching} sx={{ '& .MuiAlert-message': { minWidth: 0 }, flexWrap: 'wrap' }}>
                             {errorMessage(query.error, 'Could not refresh the calendar and email settings.')} The values below may be out of date; unsaved edits are kept.
-                        </Alert>
+                        </RefreshWarningAlert>
                     )}
                     <ReadinessAlerts data={data} />
 

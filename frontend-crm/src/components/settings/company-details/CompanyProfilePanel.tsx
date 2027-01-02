@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
-import { Alert, Box, Button, MenuItem, Skeleton, TextField, Typography } from '@mui/material';
+import { Box, Button, MenuItem, Skeleton, TextField, Typography } from '@mui/material';
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded';
 import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 import { errorMessage, inputSx, panelHeaderSx, primaryButtonSx, secondaryButtonSx, surfaceSx } from '@/components/settings/form-customization/builderUi';
@@ -9,6 +9,7 @@ import { companyLogoSrc, useCompanySettings, useSaveCompanyLogo, useSaveCompanyS
 import { MONTH_NAMES } from '@/types/companySettings.types';
 import { fmtInstant } from '@/utils/formats';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
 
 const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const LOGO_MAX_BYTES = 1024 * 1024;
@@ -80,17 +81,7 @@ export function CompanyProfilePanel({ notify }: { notify: Notify }) {
                 {query.isPending ? (
                     <Skeleton variant="rounded" height={120} sx={{ borderRadius: '10px' }} />
                 ) : query.isError || !query.data ? (
-                    <Alert
-                        severity="error"
-                        sx={{ borderRadius: '10px', alignItems: 'center' }}
-                        action={
-                            <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSx }} onClick={() => void query.refetch()} disabled={query.isFetching}>
-                                Try again
-                            </Button>
-                        }
-                    >
-                        {errorMessage(query.error, 'Could not load the company profile.')}
-                    </Alert>
+                    <LoadErrorAlert error={query.error} fallback="Could not load the company profile." onRetry={() => void query.refetch()} retrying={query.isFetching} />
                 ) : (
                     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 3fr) minmax(0, 2fr)' }, gap: { xs: 2.5, md: 3 } }}>
                         {/* Logo */}

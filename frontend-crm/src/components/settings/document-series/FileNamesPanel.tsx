@@ -32,6 +32,7 @@ import { useBusinessToday } from '@/utils/userAvailability';
 import { holdUnsavedWork } from '@/utils/unsavedWork';
 import { DocumentSeriesHeader } from './DocumentSeriesHeader';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
 
 /** The series whose numbers a document's file carries. */
 const SERIES_OF: Record<FileNameDocument, SeriesModule> = {
@@ -367,17 +368,7 @@ export function FileNamesPanel({ tabs, onDirtyChange }: { tabs: React.ReactNode;
             {tabs}
 
             {query.isError && !draft ? (
-                <Alert
-                    severity="error"
-                    sx={{ borderRadius: '10px', alignItems: 'center' }}
-                    action={
-                        <Button size="small" variant="outlined" sx={secondaryButtonSx} onClick={() => void query.refetch()} disabled={query.isFetching}>
-                            Try again
-                        </Button>
-                    }
-                >
-                    {errorMessage(query.error, 'Could not load the file names.')}
-                </Alert>
+                <LoadErrorAlert error={query.error} fallback="Could not load the file names." onRetry={() => void query.refetch()} retrying={query.isFetching} />
             ) : (
                 <>
                     <Alert severity="info" icon={<InfoOutlinedIcon fontSize="small" />} sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>

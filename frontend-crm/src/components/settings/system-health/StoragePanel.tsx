@@ -1,11 +1,11 @@
 'use client';
 
 import React from 'react';
-import { Alert, Box, Button, LinearProgress, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from '@mui/material';
+import { Alert, Box, LinearProgress, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from '@mui/material';
 import ArticleOutlinedIcon from '@mui/icons-material/ArticleOutlined';
 import HistoryEduOutlinedIcon from '@mui/icons-material/HistoryEduOutlined';
 import TrendingUpRoundedIcon from '@mui/icons-material/TrendingUpRounded';
-import { errorMessage, secondaryButtonSx } from '@/components/settings/form-customization/builderUi';
+import { errorMessage } from '@/components/settings/form-customization/builderUi';
 import { useHealthWarningsSetting, useStorageStatus } from '@/hooks/queries/useSystemHealth';
 import { STORAGE_CRITICAL_PERCENT, STORAGE_WARNING_PERCENT, type StorageStatus } from '@/types/systemHealth.types';
 import { fmtCount, fmtInstant, fmtNumber, fmtShortDay } from '@/utils/formats';
@@ -25,6 +25,7 @@ import {
     Tile,
     WarningsList,
 } from './systemHealthUi';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
 
 const pct = (value: number) => `${fmtNumber(value, { minDecimals: 0, maxDecimals: value < 10 ? 1 : 0 })}%`;
 
@@ -368,17 +369,7 @@ export function StoragePanel() {
     if (!s) {
         if (query.isError) {
             return (
-                <Alert
-                    severity="error"
-                    sx={{ borderRadius: '10px', alignItems: 'center' }}
-                    action={
-                        <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, minHeight: 36 }} onClick={() => void query.refetch()}>
-                            Try again
-                        </Button>
-                    }
-                >
-                    {errorMessage(query.error, 'Could not read the database size.')}
-                </Alert>
+                <LoadErrorAlert error={query.error} fallback="Could not read the database size." onRetry={() => void query.refetch()} retrying={query.isFetching} />
             );
         }
         return <PanelSkeleton />;

@@ -17,6 +17,7 @@ import { CompanyProfilePanel } from './CompanyProfilePanel';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
 import { saveActionButtonSx } from '@/components/common/SaveActions';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
 
 const buttonSize = { minHeight: 40 } as const;
 const smallButtonSx = { ...secondaryButtonSx, minHeight: 36, fontSize: '0.78rem' } as const;
@@ -145,17 +146,7 @@ export function CompanyDetailsView() {
     if (query.isPending) return <LoadingState />;
     if (query.isError || !query.data) {
         return (
-            <Alert
-                severity="error"
-                sx={{ borderRadius: '10px', alignItems: 'center' }}
-                action={
-                    <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize }} onClick={() => void query.refetch()} disabled={query.isFetching}>
-                        Try again
-                    </Button>
-                }
-            >
-                {errorMessage(query.error, 'Could not load company details.')}
-            </Alert>
+            <LoadErrorAlert error={query.error} fallback="Could not load company details." onRetry={() => void query.refetch()} retrying={query.isFetching} />
         );
     }
 

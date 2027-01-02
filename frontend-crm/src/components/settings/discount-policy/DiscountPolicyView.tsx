@@ -19,6 +19,7 @@ import { EXEMPT_FROM_DISCOUNT_POLICY, FOLLOW_DISCOUNT_POLICY, OWN_DISCOUNT_LIMIT
 import { ApiClientError } from '@/services/apiClient';
 import type { AdminSettingDto } from '@/types/adminSettings.types';
 import { DISCOUNT_POLICY_SETTING_KEY, type DiscountPolicy } from '@/types/discountPolicy.types';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
 
 const LEAVE_MESSAGE = 'You have unsaved discount policy changes. Leave this page and lose them?';
 
@@ -118,17 +119,7 @@ export function DiscountPolicyView() {
     }
     if (!draft || !saved) {
         return (
-            <Alert
-                severity="error"
-                sx={{ borderRadius: '10px', alignItems: 'center' }}
-                action={
-                    <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize }} onClick={() => void query.refetch()} disabled={query.isFetching}>
-                        Try again
-                    </Button>
-                }
-            >
-                {errorMessage(query.error, 'Could not load the discount policy.')}
-            </Alert>
+            <LoadErrorAlert error={query.error} fallback="Could not load the discount policy." onRetry={() => void query.refetch()} retrying={query.isFetching} />
         );
     }
 

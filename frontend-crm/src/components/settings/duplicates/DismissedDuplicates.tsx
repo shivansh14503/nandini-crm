@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Alert, Box, Button, Skeleton, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
+import { Box, Button, Skeleton, Table, TableBody, TableCell, TableHead, TableRow, Typography } from '@mui/material';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import { AppToast } from '@/components/common/AppToast';
 import { RecordLink } from '@/components/common/RecordLink';
@@ -14,6 +14,7 @@ import { useDuplicateDismissals, useUndismissDuplicates } from '@/hooks/queries/
 import { findCrmUser } from '@/services/masterData.store';
 import { FINDER_MODULES, type DuplicateDismissal, type DuplicateGroupMember, type FinderModule } from '@/types/duplicates.types';
 import { fmtInstant } from '@/utils/formats';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
 
 const headCellSx = {
     fontSize: '0.68rem',
@@ -61,17 +62,7 @@ function ModuleDismissals({ module }: { module: FinderModule }) {
     if (query.isPending) return <Skeleton variant="rounded" height={220} sx={{ borderRadius: '12px' }} aria-busy="true" />;
     if (query.isError) {
         return (
-            <Alert
-                severity="error"
-                sx={{ borderRadius: '10px', alignItems: 'center' }}
-                action={
-                    <Button size="small" variant="outlined" sx={outlinedActionSx} onClick={() => void query.refetch()} disabled={query.isFetching}>
-                        Try again
-                    </Button>
-                }
-            >
-                {errorMessage(query.error, 'Could not load the dismissed duplicates.')}
-            </Alert>
+            <LoadErrorAlert error={query.error} fallback="Could not load the dismissed duplicates." onRetry={() => void query.refetch()} retrying={query.isFetching} />
         );
     }
 
