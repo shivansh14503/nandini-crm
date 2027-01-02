@@ -134,7 +134,7 @@ export function PdfTemplatesListView() {
             // System templates are read-only: no Edit action (the row's preview drawer links to the builder).
             editHref={t.isSystem ? undefined : ROUTES.PDF_TEMPLATE_EDIT(t.id)}
             editTooltip="Edit"
-            onDelete={t.isSystem ? undefined : () => setToDelete(t)}
+            onDelete={() => setToDelete(t)}
             deleteTooltip="Delete"
         >
             <Tooltip title="History">
@@ -245,7 +245,7 @@ export function PdfTemplatesListView() {
                     activeRowId={previewId}
                     getRowHref={(t) => ROUTES.PDF_TEMPLATE_EDIT(t.id)}
                     emptyTitle="No PDF templates"
-                    emptyDescription="Create a template, or restart the API to restore the built-in ones."
+                    emptyDescription="Create a template, or import one from a file."
                     minHeight={260}
                     loading={query.isLoading}
                 />
@@ -273,7 +273,11 @@ export function PdfTemplatesListView() {
             <CommonActionModal
                 open={Boolean(toDelete)}
                 title={`Delete "${toDelete?.name ?? ''}"?`}
-                description="The template is removed for everyone. PDFs already downloaded are not affected."
+                description={
+                    toDelete?.isSystem
+                        ? 'This built-in template is removed for everyone and can\'t be restored or duplicated afterwards. PDFs already downloaded are not affected.'
+                        : 'The template is removed for everyone. PDFs already downloaded are not affected.'
+                }
                 reasonLabel="Reason (optional)"
                 confirmLabel="Delete template"
                 confirmColor="error"

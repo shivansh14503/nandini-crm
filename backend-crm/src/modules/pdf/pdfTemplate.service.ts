@@ -59,8 +59,8 @@ import {
 /**
  * Admin-managed PDF templates (block documents, see document/schema.ts). Every mutation is audited (entityType
  * PdfTemplate) and bumps `version`, the optimistic-concurrency token clients must send back on update
- * (409 VERSION_CONFLICT when stale). System templates are seeded from code: only isActive may change;
- * admins duplicate them to edit. No template is a module default (CRM-451): users pick one in the Print / PDF menu.
+ * (409 VERSION_CONFLICT when stale). System templates are seeded from code: only isActive may change, and they can be
+ * deleted (CRM-765); admins duplicate them to edit. No template is a module default (CRM-451): users pick one in the Print / PDF menu.
  *
  * Draft and Publish (CRM-366): saving the builder writes `draftJson`; PDFs keep printing `documentJson` until Publish
  * copies the draft there as a new PdfTemplateVersion. Creating or duplicating a template publishes its version 1.
@@ -493,10 +493,10 @@ export const pdfTemplateService = {
         return toPdfTemplateListItem(row);
     },
 
+    /** Soft delete, system templates included: the boot seed leaves a deleted one deleted (CRM-765). */
     async remove(id: string, user: AuthUser): Promise<{ id: string }> {
         await runInTransaction(async (tx) => {
             const current = await findTemplate(tx, id);
-            if (current.isSystem) throw HttpError.forbidden('System templates cannot be deleted. Deactivate it instead.');
             const deleted = await tx.pdfTemplate.update({
                 where: { id },
                 data: { isDeleted: true, deletedAt: new Date(), isActive: false, version: { increment: 1 }, updatedBy: user.username },
