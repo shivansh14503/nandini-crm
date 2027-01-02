@@ -1,17 +1,20 @@
-import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister';
-import { persistQueryClientRestore, persistQueryClientSubscribe, type Persister } from '@tanstack/react-query-persist-client';
+import { persistQueryClientRestore, persistQueryClientSave, type Persister } from '@tanstack/react-query-persist-client';
 import { clearMasterData, setFormConfigs } from '@/services/masterData.store';
 import type { FormConfigsPayload } from '@/types/formConfig.types';
 import type { CompanyFormatsDto } from '@/types/companyFormats.types';
 import { setCompanyFormats } from '@/utils/formats';
+import { changesStoredCopy, dehydrateOptions, isPersistedQueryKey, PERSISTED_QUERY_KEYS } from './queryPersistenceRules';
 
 /**
  * Keeps the slow-changing configuration queries across reloads (CRM-158), so a reload paints forms, dropdowns and
  * scorecards from this browser's copy while the live requests refresh them in the background.
  *
  * - Only the queries in PERSISTED_QUERY_KEYS are written (an allow-list): admin configuration and dropdowns. Record
- *   data (lists, records, activities, notifications, search, the lookup masters) never is.
+ *   data (lists, records, activities, notifications, search, the lookup masters) never is, and neither is a save
+ *   that is waiting for the network (`queryPersistenceRules.ts`).
+ * - The copy is written again only when one of those queries changes, at most once a second.
  * - The copy belongs to one signed-in user and one build: its buster is `<build id>:<user id>`. It is restored only
  *   for the user who last signed in on this browser, and `claimQueryCache` drops it (before the user is set) when
  *   GET /api/auth/me or a sign-in answers with anyone else. Sign out and any session ending (401) remove it
@@ -22,35 +25,11 @@ import { setCompanyFormats } from '@/utils/formats';
  * localStorage only holds this browser's copy; nothing here is required: blocked storage simply means no copy.
  */
 
-/**
- * The queries kept across reloads (prefix match on the query key). Configuration only, never record data: the lookup
- * masters (`['masters']`: users with their phones and emails) are records, so
- * they are fetched on every load (started alongside the session check) and never written to storage.
- */
-export const PERSISTED_QUERY_KEYS: readonly QueryKey[] = [
-    ['form-configs'],
-    ['drawer-layouts'],
-    ['scorecards'],
-    ['company-formats'],
-    ['company-settings'],
-    ['document-series', 'shown-modules'],
-    // The quotation Currency dropdown (CRM-375): offered from this copy when a later request fails.
-    ['currencies', 'quotation'],
-];
-
 export const PERSIST_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const STORAGE_KEY = 'crm.queryCache';
 /** The id of the user the stored copy belongs to (set when someone signs in, removed on sign-out / 401). */
 const OWNER_KEY = 'crm.queryCache.owner';
 const BUILD_ID = process.env.NEXT_PUBLIC_CRM_BUILD_ID || 'dev';
-
-function keyMatches(prefix: QueryKey, key: QueryKey): boolean {
-    return prefix.length <= key.length && prefix.every((part, i) => part === key[i]);
-}
-
-export function isPersistedQueryKey(key: QueryKey): boolean {
-    return PERSISTED_QUERY_KEYS.some((prefix) => keyMatches(prefix, key));
-}
 
 function readOwner(): string | null {
     try {
@@ -102,10 +81,6 @@ function getPersister(): Persister | null {
     return persister;
 }
 
-const dehydrateOptions = {
-    shouldDehydrateQuery: (query: Query) => query.state.status === 'success' && isPersistedQueryKey(query.queryKey),
-};
-
 /**
  * Non-React code reads form configs and display formats from module stores that the query functions fill. A restored
  * query never ran its function, so the restored data is copied into the stores here.
@@ -125,7 +100,14 @@ function subscribe(queryClient: QueryClient, owner: string | null): void {
     unsubscribe = null;
     const store = getPersister();
     if (!store || !owner) return;
-    unsubscribe = persistQueryClientSubscribe({ queryClient, persister: store, buster: busterFor(owner), dehydrateOptions });
+    const copy = { queryClient, persister: store, buster: busterFor(owner), dehydrateOptions };
+    const save = () => void persistQueryClientSave(copy);
+    // Not the library's own subscription: that one writes on every change of any query or mutation in the cache.
+    unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+        if (changesStoredCopy(event)) save();
+    });
+    // What the cache already holds (restored, or fetched before this user's copy was claimed) is this owner's copy.
+    save();
 }
 
 /**

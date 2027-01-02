@@ -7,7 +7,7 @@ import SystemUpdateAltRoundedIcon from '@mui/icons-material/SystemUpdateAltRound
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { useAuth } from '@/context/AuthContext';
 import { ENV } from '@/config/env';
-import { isPersistedQueryKey } from '@/lib/queryPersistence';
+import { isPersistedQueryKey } from '@/lib/queryPersistenceRules';
 
 /**
  * Keeps an open tab current without a manual reload (CRM-554). Mounted once in the root layout; works only while
