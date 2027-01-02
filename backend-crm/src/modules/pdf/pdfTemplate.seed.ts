@@ -20,8 +20,8 @@ function contentOf(t: SystemTemplate) {
 
 /**
  * Idempotent: inserts missing system templates, refreshes the content of existing ones when the code changed
- * (bumping their version; isActive is left as admins set it). Non-system templates are never touched. No template
- * is a module default (CRM-451).
+ * (bumping their version; isActive is left as admins set it). One an admin deleted stays deleted (CRM-765).
+ * Non-system templates are never touched. No template is a module default (CRM-451).
  */
 export async function ensurePdfTemplatesSeeded(): Promise<void> {
     let created = 0;
@@ -40,9 +40,10 @@ export async function ensurePdfTemplatesSeeded(): Promise<void> {
             created++;
             continue;
         }
+        if (existing.isDeleted) continue;
         const stored = parseStoredDocument(existing.documentJson);
         const sameDocument = stored !== null && withoutIds(stored) === withoutIds(document);
-        const unchanged = !existing.isDeleted && existing.description === data.description && sameDocument;
+        const unchanged = existing.description === data.description && sameDocument;
         if (unchanged) continue;
         // A changed built-in layout is published as the template's next version (CRM-366), so its history shows it.
         await prisma.$transaction(async (tx) => {
@@ -52,8 +53,6 @@ export async function ensurePdfTemplatesSeeded(): Promise<void> {
                 data: {
                     ...(sameDocument ? { description: data.description } : { ...data, publishedVersionNo: versionNo }),
                     draftJson: null,
-                    isDeleted: false,
-                    deletedAt: null,
                     version: { increment: 1 },
                     updatedBy: SEED_USER,
                 },
