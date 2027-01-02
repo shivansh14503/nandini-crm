@@ -22,9 +22,7 @@ import {
     type DupModule,
 } from '@/lib/duplicates/rules';
 import { ApiClientError } from '@/services/apiClient';
-import { findCrmUser } from '@/services/masterData.store';
 import type { AdminSettingDto } from '@/types/adminSettings.types';
-import { fmtInstant } from '@/utils/formats';
 import { DuplicateRuleCard } from './DuplicateRuleCard';
 import { DuplicateRuleDialog } from './DuplicateRuleDialog';
 import { DuplicateTestPanel } from './DuplicateTestPanel';
@@ -32,6 +30,8 @@ import { DUPLICATE_RULES_SETTING_KEY, newRule, storedRules, useRuleFields } from
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
 import { SaveActions } from '@/components/common/SaveActions';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
+import { SettingLastChanged } from '@/components/settings/SettingEditor';
 
 const LEAVE_MESSAGE = 'You have unsaved duplicate rule changes. Leave this page and lose them?';
 
@@ -99,23 +99,11 @@ export function DuplicateRulesView() {
     }
     if (!draft || !query.data) {
         return (
-            <Alert
-                severity="error"
-                sx={{ borderRadius: '10px', alignItems: 'center' }}
-                action={
-                    <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize }} onClick={() => void query.refetch()} disabled={query.isFetching}>
-                        Try again
-                    </Button>
-                }
-            >
-                {errorMessage(query.error, 'Could not load the duplicate rules.')}
-            </Alert>
+            <LoadErrorAlert error={query.error} fallback="Could not load the duplicate rules." onRetry={() => void query.refetch()} retrying={query.isFetching} />
         );
     }
 
     const setting = query.data;
-    const changedBy = setting.updatedBy ? findCrmUser(setting.updatedBy)?.name || setting.updatedBy : null;
-    const changedAt = fmtInstant(setting.updatedAt);
     const rules = draft[module];
     const moduleIssues = issuesByModule[module] ?? [];
     const ruleIssues = (index: number) => moduleIssues.filter((issue) => issue.path[0] === index).map((issue) => issue.message);
@@ -237,10 +225,7 @@ export function DuplicateRulesView() {
                     Using the CRM&apos;s built-in rules. Change anything below and save to set your company&apos;s own.
                 </Alert>
             ) : (
-                <Alert severity="success" sx={{ borderRadius: '10px', fontSize: '0.8rem' }}>
-                    Last changed{changedBy ? ` by ${changedBy}` : ''}
-                    {changedAt ? ` on ${changedAt}` : ''}.
-                </Alert>
+                <SettingLastChanged updatedBy={setting.updatedBy} updatedAt={setting.updatedAt} />
             )}
 
             <Box component="section" aria-labelledby="duplicate-rules-list" sx={{ ...surfaceSx, overflow: 'hidden', minWidth: 0 }}>

@@ -18,6 +18,7 @@ import { SmtpServerSection, smtpDraftOf, type SmtpDraft } from './SmtpServerSect
 import { CustomerEmailsCard } from './CustomerEmailsCard';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
 import { SaveActions } from '@/components/common/SaveActions';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
 
 interface Draft extends SmtpDraft {
     provider: OutboundProvider;
@@ -87,9 +88,7 @@ export function OutboundEmailPanel({ onOpenQueue }: { onOpenQueue: () => void })
     }
     if (!query.data || !draft) {
         return (
-            <Alert severity="error" sx={{ borderRadius: '10px' }} action={<Button size="small" onClick={() => void query.refetch()}>Try again</Button>}>
-                {errorMessage(query.error, 'Could not load the outbound email settings.')}
-            </Alert>
+            <LoadErrorAlert error={query.error} fallback="Could not load the outbound email settings." onRetry={() => void query.refetch()} retrying={query.isFetching} />
         );
     }
 

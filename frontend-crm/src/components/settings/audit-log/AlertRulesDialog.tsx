@@ -10,6 +10,7 @@ import { findCrmUser } from '@/services/masterData.store';
 import type { AdminSettingDto } from '@/types/adminSettings.types';
 import { ALERT_RULE_LIMITS as L, ALERT_RULES_SETTING_KEY, type AlertRules } from '@/types/securityAlert.types';
 import { fmtCount, fmtInstant } from '@/utils/formats';
+import { LoadErrorAlert } from '@/components/settings/LoadErrorAlert';
 
 type Notify = (message: string, severity?: 'success' | 'error') => void;
 
@@ -336,17 +337,7 @@ export function AlertRulesDialog({ open, onClose, notify }: { open: boolean; onC
                         ))}
                     </Box>
                 ) : !draft ? (
-                    <Alert
-                        severity="error"
-                        sx={{ borderRadius: '10px', alignItems: 'center' }}
-                        action={
-                            <Button size="small" variant="outlined" sx={{ ...secondaryButtonSx, ...buttonSize }} onClick={() => void query.refetch()}>
-                                Try again
-                            </Button>
-                        }
-                    >
-                        {errorMessage(query.error, 'Could not load the alert rules.')}
-                    </Alert>
+                    <LoadErrorAlert error={query.error} fallback="Could not load the alert rules." onRetry={() => void query.refetch()} retrying={query.isFetching} />
                 ) : (
                     <>
                         <RuleSection

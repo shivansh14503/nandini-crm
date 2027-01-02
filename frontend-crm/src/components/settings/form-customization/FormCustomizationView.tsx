@@ -53,6 +53,7 @@ import { DrawerLayoutPanel } from './drawer-layout/DrawerLayoutPanel';
 import { DRAWER_LAYOUT_MODULES, type DrawerFormModule } from '@/lib/drawer-layout';
 import { useLeaveGuard } from '../useLeaveGuard';
 import { CONTRACT_RENEWAL_SETTING } from '@/utils/contractRenewal';
+import { RefreshWarningAlert } from '@/components/settings/LoadErrorAlert';
 
 const NO_CODED_DEFAULTS: CodedFieldDefaultsMap = {};
 
@@ -471,17 +472,9 @@ export function FormCustomizationView() {
 
             {/* A failed background refetch keeps the loaded configuration: the editor (and the draft) stay, with this warning. */}
             {error && configs && (
-                <Alert
-                    severity="warning"
-                    sx={{ mb: 2, borderRadius: '8px', fontSize: '0.8rem', alignItems: 'center' }}
-                    action={
-                        <Button size="small" variant="outlined" sx={secondaryButtonSx} onClick={() => void refetch()} disabled={isFetching}>
-                            Try again
-                        </Button>
-                    }
-                >
+                <RefreshWarningAlert onRetry={() => void refetch()} retrying={isFetching} sx={{ mb: 2 }}>
                     Could not refresh the form configuration. Showing the last loaded settings.
-                </Alert>
+                </RefreshWarningAlert>
             )}
 
             {!module && !isLoading && (!error || configs) && (

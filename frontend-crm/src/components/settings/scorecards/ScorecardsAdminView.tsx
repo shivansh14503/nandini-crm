@@ -42,6 +42,7 @@ import { draftMode, draftPayload, useScorecardDraft, type DraftMode } from './sc
 import { fmtInstant, useDisplayFormats } from '@/utils/formats';
 import { AdminPageHeader } from '@/components/settings/AdminPageHeader';
 import { SaveActions, saveActionButtonSx } from '@/components/common/SaveActions';
+import { LoadErrorAlert, RefreshWarningAlert } from '@/components/settings/LoadErrorAlert';
 
 /**
  * Admin › List Scorecards: the summary cards above each module's list. Pick a module, switch its cards on or off,
@@ -201,21 +202,14 @@ export function ScorecardsAdminView({ module }: { module: CrmModuleKey }) {
                 }
             />
 
-            {loadError && (
-                <Alert
-                    severity={loadFailed ? 'error' : 'warning'}
-                    sx={{ borderRadius: '10px', fontSize: '0.8rem', alignItems: 'center' }}
-                    action={
-                        <Button size="small" variant="outlined" sx={secondaryButtonSx} onClick={retryLoad} disabled={refetching}>
-                            Try again
-                        </Button>
-                    }
-                >
-                    {loadFailed
-                        ? errorMessage(loadError, 'Could not load the scorecard settings.')
-                        : 'Could not refresh the scorecard settings. Showing the last loaded ones.'}
-                </Alert>
-            )}
+            {loadError &&
+                (loadFailed ? (
+                    <LoadErrorAlert error={loadError} fallback="Could not load the scorecard settings." onRetry={retryLoad} retrying={refetching} />
+                ) : (
+                    <RefreshWarningAlert onRetry={retryLoad} retrying={refetching}>
+                        Could not refresh the scorecard settings. Showing the last loaded ones.
+                    </RefreshWarningAlert>
+                ))}
 
             {!loadFailed && (
                 <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: '248px minmax(0, 1fr)' }, alignItems: 'start' }}>

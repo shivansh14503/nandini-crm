@@ -62,6 +62,7 @@ import {
 } from '@/services/emailValidationAdmin.service';
 import { businessWallClock, fmtCount, fmtInstant, fmtTime, getDisplayFormats, useDisplayFormats } from '@/utils/formats';
 import { sectionTitleCaseSx } from '@/components/forms/SectionCard';
+import { LoadErrorAlert, RefreshWarningAlert } from '@/components/settings/LoadErrorAlert';
 
 const SUMMARY_KEY = ['email-validation', 'summary'] as const;
 const ADDRESSES_KEY = ['email-validation', 'addresses'] as const;
@@ -324,17 +325,7 @@ export function EmailValidationView() {
     // the page, its selection and its inputs, with a warning below the header.
     if (!summary.data) {
         return (
-            <Alert
-                severity="error"
-                sx={{ borderRadius: '10px', alignItems: 'center' }}
-                action={
-                    <Button size="small" variant="outlined" sx={secondaryButtonSx} onClick={() => void summary.refetch()} disabled={summary.isFetching}>
-                        Try again
-                    </Button>
-                }
-            >
-                {errorMessage(summary.error, 'Could not load email validation.')}
-            </Alert>
+            <LoadErrorAlert error={summary.error} fallback="Could not load email validation." onRetry={() => void summary.refetch()} retrying={summary.isFetching} />
         );
     }
 
@@ -409,17 +400,9 @@ export function EmailValidationView() {
             </Box>
 
             {summary.isError && (
-                <Alert
-                    severity="warning"
-                    sx={{ borderRadius: '10px', fontSize: '0.8rem', alignItems: 'center' }}
-                    action={
-                        <Button size="small" variant="outlined" sx={secondaryButtonSx} onClick={() => void summary.refetch()} disabled={summary.isFetching}>
-                            Try again
-                        </Button>
-                    }
-                >
+                <RefreshWarningAlert onRetry={() => void summary.refetch()} retrying={summary.isFetching}>
                     Could not refresh email validation. Showing the last loaded counts.
-                </Alert>
+                </RefreshWarningAlert>
             )}
 
             {!enabled && <Alert severity="warning" sx={{ overflowWrap: 'anywhere' }}>Email verification is turned off on the server (EMAIL_VERIFICATION_ENABLED=false), so checks can&apos;t run.</Alert>}
