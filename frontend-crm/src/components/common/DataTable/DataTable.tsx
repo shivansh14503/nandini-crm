@@ -708,7 +708,7 @@ export function DataTable<T>({
         <TableContainer
             ref={setContainerRef}
             onPointerDown={onPointerDown}
-            // Middle (scroll-wheel) button pans the table; stop the browser's autoscroll cursor.
+            // A drag with the middle (scroll-wheel) button pans the table; stop the browser's autoscroll cursor.
             onMouseDown={(e) => {
                 if (e.button === 1) e.preventDefault();
             }}

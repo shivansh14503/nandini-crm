@@ -7,7 +7,7 @@ const INTERACTIVE_SELECTOR =
     // The row's hidden full-cell link (DataTable) isn't a control: dragging on it still pans.
     'a:not([data-row-link]), button, input, textarea, select, label, [role="button"], [role="checkbox"], [contenteditable="true"], .MuiCheckbox-root';
 
-/** Pixels the pointer must travel before a left-button press becomes a pan (below it, it stays a click). */
+/** Pixels the pointer must travel before a press becomes a pan (below it, it stays a click, or a middle-click). */
 const DRAG_THRESHOLD = 5;
 
 /** Nearest vertically scrollable ancestor, else the document's scrolling element. */
@@ -24,14 +24,14 @@ export interface TableScrollState {
     setContainer: (el: HTMLDivElement | null) => void;
     /** True while the user is panning the table with the mouse. */
     isPanning: boolean;
-    /** Pointer-down handler for the container (left-drag on empty areas, or middle-button hold, pans the table). */
+    /** Pointer-down handler for the container (a left-drag on empty areas, or a middle-button drag anywhere, pans the table). */
     onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => void;
 }
 
 /**
  * Horizontal scrolling helpers for wide tables: hands the wheel back to the page at the table's top / bottom, and
- * lets the user grab-and-drag the table (left button on a non-interactive area, or holding the middle /
- * scroll-wheel button anywhere).
+ * lets the user grab-and-drag the table (left button on a non-interactive area, or the middle / scroll-wheel button
+ * anywhere). A press that doesn't move stays what it was: a middle-click on a row still opens its record in a new tab.
  */
 export function useTableScroll(): TableScrollState {
     const [el, setEl] = useState<HTMLDivElement | null>(null);
@@ -70,7 +70,7 @@ export function useTableScroll(): TableScrollState {
             if (!isMiddle && e.button !== 0) return;
             if (!isMiddle && (e.target as HTMLElement).closest(INTERACTIVE_SELECTOR)) return;
             if (el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight) return;
-            // Middle button: suppress the browser's own autoscroll so it pans like a drag instead.
+            // Middle button: suppress the browser's own autoscroll so that a drag pans instead.
             if (isMiddle) e.preventDefault();
 
             cleanupPan.current?.();
@@ -78,8 +78,7 @@ export function useTableScroll(): TableScrollState {
             const startY = e.clientY;
             const startLeft = el.scrollLeft;
             const startTop = el.scrollTop;
-            let panning = isMiddle;
-            if (panning) setIsPanning(true);
+            let panning = false;
 
             const onMove = (ev: PointerEvent) => {
                 const dx = ev.clientX - startX;
