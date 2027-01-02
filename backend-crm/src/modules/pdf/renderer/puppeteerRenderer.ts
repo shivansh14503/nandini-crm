@@ -1,4 +1,4 @@
-import puppeteer, { type Browser, type HTTPRequest, type Page } from 'puppeteer';
+import type { Browser, HTTPRequest, Page } from 'puppeteer';
 import { StatusCodes } from 'http-status-codes';
 import { ENV } from '../../../config/env.js';
 import { logger } from '../../../config/logger.js';
@@ -9,6 +9,7 @@ import { fitMarginsToBands } from '../document/bandFit.js';
 import { bandMeasureHtml, pageWidthPx, pxToMm } from './bandFit.js';
 import { footerSwaps, pdfPageCount, swapPages } from './pageFooters.js';
 import { explainLaunchFailure, resolveChromium, startWithoutSandbox, type LaunchFailure } from './chromiumLaunch.js';
+import { IdleClose } from './idleClose.js';
 import { Semaphore } from './semaphore.js';
 
 /**
@@ -17,6 +18,10 @@ import { Semaphore } from './semaphore.js';
  * with JavaScript disabled and every request except data: / about:blank aborted. Pages and contexts are
  * always closed in `finally`. The header / footer are measured first and the top / bottom margins grown to fit
  * them (document/bandFit.ts), so a tall header never covers the body.
+ *
+ * Chromium is several processes (about 280 MB next to the API's 300): it is closed once no PDF was made for
+ * PDF_BROWSER_IDLE_SECONDS and launched again by the next one (CRM-769). Puppeteer itself is loaded with the first
+ * launch, not with the API.
  */
 
 const ALLOWED_URL = /^(data:|about:blank)/i;
@@ -32,6 +37,13 @@ function unavailable(failure: LaunchFailure): HttpError {
 class PuppeteerPdfRenderer implements PdfRenderer {
     private browserPromise: Promise<Browser> | null = null;
     private readonly semaphore = new Semaphore(ENV.PDF.MAX_CONCURRENCY);
+    private readonly idle = new IdleClose(ENV.PDF.BROWSER_IDLE_MS, () => {
+        this.idleClosing = this.closeIdleBrowser();
+    });
+    /** The idle close under way, if any (it never rejects): a shutdown waits for it. */
+    private idleClosing: Promise<void> = Promise.resolve();
+    /** Browsers closed here for sitting unused: their `disconnected` is not a crash. */
+    private readonly closedIdle = new WeakSet<Browser>();
     private closing = false;
 
     private launch(): Promise<Browser> {
@@ -39,7 +51,7 @@ class PuppeteerPdfRenderer implements PdfRenderer {
             (browser) => {
                 browser.on('disconnected', () => {
                     if (this.browserPromise === promise) this.browserPromise = null;
-                    if (!this.closing) logger.warn('PDF renderer browser disconnected; it will be relaunched on the next render');
+                    if (!this.closing && !this.closedIdle.has(browser)) logger.warn('PDF renderer browser disconnected; it will be relaunched on the next render');
                 });
                 return browser;
             },
@@ -57,6 +69,7 @@ class PuppeteerPdfRenderer implements PdfRenderer {
      * the real error, the path, how it was found, every path tried and the likely fix, and throws a 503 naming the cause.
      */
     private async startBrowser(): Promise<Browser> {
+        const { default: puppeteer } = await import('puppeteer');
         const platform = process.platform;
         const { candidate, tried } = resolveChromium({
             configuredPath: ENV.PDF.PUPPETEER_EXECUTABLE_PATH,
@@ -106,12 +119,33 @@ class PuppeteerPdfRenderer implements PdfRenderer {
         return this.browserPromise;
     }
 
-    async check(): Promise<{ browser: string }> {
-        const browser = await this.getBrowser();
-        return { browser: await browser.version() };
+    /** No PDF for PDF_BROWSER_IDLE_SECONDS: Chromium's memory goes back to the server. The next render launches it again. */
+    private async closeIdleBrowser(): Promise<void> {
+        const pending = this.browserPromise;
+        if (!pending || this.closing) return;
+        this.browserPromise = null;
+        try {
+            const browser = await pending;
+            this.closedIdle.add(browser);
+            await browser.close();
+            logger.info({ idleSeconds: ENV.PDF.BROWSER_IDLE_MS / 1000 }, 'PDF renderer browser closed after sitting unused; the next PDF starts it again');
+        } catch {
+            // Launch failed or the browser is already gone.
+        }
     }
 
-    async renderPdf(input: PdfRenderInput): Promise<Buffer> {
+    check(): Promise<{ browser: string }> {
+        return this.idle.use(async () => {
+            const browser = await this.getBrowser();
+            return { browser: await browser.version() };
+        });
+    }
+
+    renderPdf(input: PdfRenderInput): Promise<Buffer> {
+        return this.idle.use(() => this.render(input));
+    }
+
+    private async render(input: PdfRenderInput): Promise<Buffer> {
         const queuedAt = Date.now();
         return this.semaphore.run(async () => {
             const startedAt = Date.now();
@@ -204,6 +238,8 @@ class PuppeteerPdfRenderer implements PdfRenderer {
 
     async shutdown(): Promise<void> {
         this.closing = true;
+        this.idle.stop();
+        await this.idleClosing;
         const pending = this.browserPromise;
         this.browserPromise = null;
         if (!pending) return;

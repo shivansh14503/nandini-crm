@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Writable } from 'node:stream';
 import type { Response } from 'express';
-import { configure, TextReader, Uint8ArrayReader, ZipWriter } from '@zip.js/zip.js';
 import { z } from 'zod';
 import { ENV } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
@@ -31,7 +30,12 @@ import { noteListExport } from '../security-alerts/securityAlert.signals.js';
  * Explorer's built-in ZIP folder can't.
  */
 
-configure({ useWebWorkers: false });
+/** The ZIP library, loaded by the first export, not with the API (CRM-769). */
+async function loadZip() {
+    const zip = await import('@zip.js/zip.js');
+    zip.configure({ useWebWorkers: false });
+    return zip;
+}
 
 export const FILE_EXPORT_MODULES = { opportunities: 'Opportunities', 'development-projects': 'Development Projects' } as const;
 export type FileExportModule = keyof typeof FILE_EXPORT_MODULES;
@@ -272,6 +276,8 @@ export const fileExportService = {
             const entries = await fileExportStore.list(ticket.filter);
             const paths = zipPaths(entries).map((p, i) => (entries[i].scanStatus === 'infected' ? null : p));
             const now = new Date();
+            // Before the headers: a library that fails to load still answers as JSON.
+            const { TextReader, Uint8ArrayReader, ZipWriter } = await loadZip();
             res.status(200).set({
                 'Content-Type': 'application/zip',
                 'Content-Disposition': contentDisposition('attachment', zipName(now)),

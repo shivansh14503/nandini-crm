@@ -88,6 +88,8 @@ const envSchema = z
         PDF_MAX_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(3),
         PDF_RENDER_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(15_000),
         PDF_CACHE_TTL_SECONDS: z.coerce.number().int().min(0).max(86_400).default(600),
+        /** Chromium is closed after this long without a PDF and started again by the next one (0 keeps it open). */
+        PDF_BROWSER_IDLE_SECONDS: z.coerce.number().int().min(0).max(86_400).default(300),
         /** Use an installed Chrome / Chromium instead of the browser Puppeteer downloads. */
         PUPPETEER_EXECUTABLE_PATH: z.string().trim().min(1).optional(),
         /**
@@ -388,6 +390,7 @@ export const ENV = {
         MAX_CONCURRENCY: env.PDF_MAX_CONCURRENCY,
         RENDER_TIMEOUT_MS: env.PDF_RENDER_TIMEOUT_MS,
         CACHE_TTL_SECONDS: env.PDF_CACHE_TTL_SECONDS,
+        BROWSER_IDLE_MS: env.PDF_BROWSER_IDLE_SECONDS * 1000,
         PUPPETEER_EXECUTABLE_PATH: env.PUPPETEER_EXECUTABLE_PATH,
         CHROMIUM_NO_SANDBOX: env.PDF_CHROMIUM_NO_SANDBOX,
     },
