@@ -3408,7 +3408,8 @@ flowchart LR
   on phones): the saved template printed with sample data through `POST /api/pdf-templates/preview` (the builder's
   PDF pane), cached per template version (`queryKeys.pdfTemplates.preview(id, updatedAt)`), with Open PDF and a link
   to the builder. Only editable (custom) templates show the Edit (pencil) action; system templates are read-only and
-  show none (the drawer's "View in builder" opens them read-only).
+  show none (the drawer's "View in builder" opens them read-only). Every template has Delete, system ones included
+  (CRM-765): the boot seed (`ensurePdfTemplatesSeeded`) skips a deleted system template instead of restoring it.
   Each row's History (info) action opens `PdfTemplateHistoryDrawer`: the template's audit trail
   (`GET /api/audit-logs/pdf-templates/:id`, admins only) in the shared `AuditTrailTimeline`, newest first (CRM-330;
   this replaced the list's date columns, and migration `20270212090000_drop_pdf_template_active_dates` drops the
